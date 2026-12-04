@@ -1,9 +1,14 @@
+<<<<<<< HEAD
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/gestures.dart';
 
 import 'package:file_selector/file_selector.dart';
+=======
+import 'dart:io';
+
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,7 +17,10 @@ import 'package:share_plus/share_plus.dart';
 
 import 'add_tab.dart';
 import 'creds.dart';
+<<<<<<< HEAD
 import 'crop_screen.dart';
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 import 'engine/engine.dart';
 import 'login_screen.dart';
 import 'upload_tab.dart';
@@ -27,7 +35,11 @@ class DonorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+<<<<<<< HEAD
       title: 'أمة واحدة',
+=======
+      title: 'سجل الذبائح',
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -54,7 +66,11 @@ class _MainScreenState extends State<MainScreen> {
   bool _hasCreds = false;
   bool _skippedLogin = false;
   final GlobalKey<_HomeTabState> _homeKey = GlobalKey();
+<<<<<<< HEAD
   final GlobalKey<RecordsTabState> _recordsKey = GlobalKey();
+=======
+  final GlobalKey<_RecordsTabState> _recordsKey = GlobalKey();
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   final GlobalKey<AddTabState> _addKey = GlobalKey();
   final GlobalKey<UploadTabState> _uploadKey = GlobalKey();
 
@@ -303,6 +319,7 @@ class _HomeTabState extends State<HomeTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+<<<<<<< HEAD
                           ...() {
                             final lines = approvalCardLines(rec);
                             final tail = <Widget>[
@@ -314,11 +331,24 @@ class _HomeTabState extends State<HomeTab> {
                             ];
                             final all = [...lines, ...tail];
                             final action = done
+=======
+                          ...approvalCardLines(rec),
+                          if (flags.isNotEmpty) ...[
+                            const Divider(),
+                            ...flags.map((f) => Text('⚠ $f',
+                                style: const TextStyle(color: Colors.orange))),
+                          ],
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: done
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                                 ? const Text('✓ اتحفظ',
                                     style: TextStyle(color: Colors.green))
                                 : FilledButton(
                                     onPressed: () => _approve(i),
                                     child: const Text('اعتماد'),
+<<<<<<< HEAD
                                   );
                             if (all.isEmpty) return <Widget>[action];
                             // الزرار عائم أسفل الشمال ومبياخدش مساحة
@@ -355,6 +385,10 @@ class _HomeTabState extends State<HomeTab> {
                               ),
                             ];
                           }(),
+=======
+                                  ),
+                          ),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                         ],
                       ),
                     ),
@@ -552,6 +586,7 @@ class RecordsTab extends StatefulWidget {
   final void Function(List<int> numbers) onUploadSelected;
 
   @override
+<<<<<<< HEAD
   State<RecordsTab> createState() => RecordsTabState();
 }
 
@@ -561,6 +596,15 @@ class RecordsTabState extends State<RecordsTab> {
   String _filter = 'الكل';
   // فلتر النوع: 0 الكل، 1 أضاحي بس، 2 ذبائح بس
   int _typeFilter = 0;
+=======
+  State<RecordsTab> createState() => _RecordsTabState();
+}
+
+class _RecordsTabState extends State<RecordsTab> {
+  List<Map<String, dynamic>> _records = [];
+  String? _error;
+  String _filter = 'الكل';
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   // السجلات المحددة بالكود — الضغط على أي سجل يحدده/يلغي تحديده
   final Set<String> _selected = {};
 
@@ -582,6 +626,7 @@ class RecordsTabState extends State<RecordsTab> {
 
   String _code(Map<String, dynamic> r) => str_(r['code']);
 
+<<<<<<< HEAD
   // ضغط مطوّل نص ثانية: Timer على Listener (مش بيدخل في تنافس الإيماءات
   // فمبيتأثرش بالسكرول أو الـInkWell)، والاهتزاز من قناة أصلية.
   Timer? _lpTimer;
@@ -626,6 +671,8 @@ class RecordsTabState extends State<RecordsTab> {
     super.dispose();
   }
 
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   void _toggleSelect(Map<String, dynamic> rec) {
     final c = _code(rec);
     setState(() {
@@ -662,11 +709,15 @@ class RecordsTabState extends State<RecordsTab> {
   }
 
   String _status(Map<String, dynamic> r) {
+<<<<<<< HEAD
     if (r['deleted'] == true) return 'محذوف';
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     if (r['uploaded'] == true) return 'مرفوع';
     return str_(r['status']).isNotEmpty ? str_(r['status']) : 'معتمد';
   }
 
+<<<<<<< HEAD
   static Color statusColor(String st) {
     switch (st) {
       case 'مرفوع':
@@ -810,6 +861,8 @@ class RecordsTabState extends State<RecordsTab> {
     visualDensity: VisualDensity.compact,
   );
 
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   Future<void> _export() async {
     final lr = loadRecords();
     final records = lr.$1 ?? [];
@@ -818,10 +871,15 @@ class RecordsTabState extends State<RecordsTab> {
     final res = exportRecords(records, dir.path);
     if (!mounted) return;
     if (res.$1) {
+<<<<<<< HEAD
       // ملف JSON حقيقي يتشارك زي أي ملف
       await Share.shareXFiles(
           [XFile(res.$2!.$2, mimeType: 'application/json')],
           subject: 'تصدير السجل',
+=======
+      await Share.shareXFiles(
+          [XFile(res.$2!.$1), XFile(res.$2!.$2)],
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
           text: 'تصدير السجل');
     } else {
       ScaffoldMessenger.of(context)
@@ -829,6 +887,7 @@ class RecordsTabState extends State<RecordsTab> {
     }
   }
 
+<<<<<<< HEAD
   Future<void> _import() async {
     try {
       const group = XTypeGroup(label: 'JSON', extensions: ['json']);
@@ -877,6 +936,8 @@ class RecordsTabState extends State<RecordsTab> {
     }
   }
 
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   Future<void> _archive() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -943,6 +1004,7 @@ class RecordsTabState extends State<RecordsTab> {
   @override
   Widget build(BuildContext context) {
     final totals = _totals();
+<<<<<<< HEAD
     final filtered = _records.where((r) {
       if (_filter != 'الكل' && _status(r) != _filter) return false;
       final adahi = str_(r['purpose']).trim() == 'أضحية';
@@ -950,6 +1012,11 @@ class RecordsTabState extends State<RecordsTab> {
       if (_typeFilter == 2 && adahi) return false;
       return true;
     }).toList();
+=======
+    final filtered = _filter == 'الكل'
+        ? _records
+        : _records.where((r) => _status(r) == _filter).toList();
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     return SafeArea(
       child: Column(
         children: [
@@ -986,12 +1053,15 @@ class RecordsTabState extends State<RecordsTab> {
                       ),
                     ),
                   ],
+<<<<<<< HEAD
                   ActionChip(
                     avatar: const Icon(Icons.filter_list, size: 16),
                     label: Text('النوع: ${const ['الكل', 'أضاحي', 'ذبائح'][_typeFilter]}'),
                     onPressed: () =>
                         setState(() => _typeFilter = (_typeFilter + 1) % 3),
                   ),
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                 ],
               ),
             ),
@@ -1002,6 +1072,7 @@ class RecordsTabState extends State<RecordsTab> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
+<<<<<<< HEAD
                     style: _toolBtnStyle,
                     onPressed: _records.isEmpty ? null : _export,
                     icon: const Icon(Icons.upload_file, size: 18),
@@ -1023,6 +1094,18 @@ class RecordsTabState extends State<RecordsTab> {
                     style: _toolBtnStyle,
                     onPressed: _records.isEmpty ? null : _archive,
                     icon: const Icon(Icons.archive, size: 18),
+=======
+                    onPressed: _records.isEmpty ? null : _export,
+                    icon: const Icon(Icons.share),
+                    label: const Text('تصدير'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _records.isEmpty ? null : _archive,
+                    icon: const Icon(Icons.archive),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                     label: const Text('أرشفة'),
                   ),
                 ),
@@ -1042,8 +1125,13 @@ class RecordsTabState extends State<RecordsTab> {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF176B43)),
+<<<<<<< HEAD
                   icon: const Icon(Icons.drive_file_move_outline),
                   label: Text('انتقال بالمحدد إلى تبويب رفع (${_selected.length})'),
+=======
+                  icon: const Icon(Icons.cloud_upload_outlined),
+                  label: Text('رفع المحدد (${_selected.length})'),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                   onPressed: () =>
                       widget.onUploadSelected(_selectedNumbers()),
                 ),
@@ -1061,6 +1149,7 @@ class RecordsTabState extends State<RecordsTab> {
                           ((rec['flags'] as List?) ?? []).cast<String>();
                       final review = status == 'مراجعة' || flags.isNotEmpty;
                       final isSel = _selected.contains(_code(rec));
+<<<<<<< HEAD
                       return Stack(children: [
                        Card(
                         margin: const EdgeInsets.symmetric(
@@ -1169,6 +1258,50 @@ class RecordsTabState extends State<RecordsTab> {
                            ),
                          ),
                       ]);
+=======
+                      return Card(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        color: isSel
+                            ? const Color(0xFFD8E8DC)
+                            : review
+                                ? Colors.orange[50]
+                                : null,
+                        child: ListTile(
+                          onTap: () => _toggleSelect(rec),
+                          // مربع التحديد مخفي — يظهر بس في وضع التحديد
+                          leading: _selected.isEmpty
+                              ? null
+                              : Checkbox(
+                                  value: isSel,
+                                  onChanged: (_) => _toggleSelect(rec),
+                                ),
+                          title: Text(titleSentence(rec)),
+                          subtitle: Text([
+                            ...homeCardLines(rec).skip(1),
+                            'الحالة: $status',
+                          ].join('\n')),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () {
+                                  final displayIdx = _records.indexOf(rec);
+                                  final originalIndex =
+                                      _records.length - 1 - displayIdx;
+                                  widget.onEdit(originalIndex, rec);
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => _delete(rec),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                     },
                   ),
           ),
@@ -1199,6 +1332,7 @@ class _ListsTabState extends State<ListsTab> {
   String _key = 'agents';
   Set<String> _adahiOnly = {};
   List<String> _items = [];
+<<<<<<< HEAD
   // تراجع: لقطات من ملف القوائم قبل كل تعديل في تبويب القوائم بس
   final List<String> _undo = [];
 
@@ -1224,6 +1358,8 @@ class _ListsTabState extends State<ListsTab> {
     } catch (_) {}
     _loadItems();
   }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 
   @override
   void initState() {
@@ -1287,7 +1423,10 @@ class _ListsTabState extends State<ListsTab> {
       ),
     );
     if (v != null && v.isNotEmpty) {
+<<<<<<< HEAD
       _snap();
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       addOption(_key == 'agents'
           ? (kind == 'adahi' ? 'adahi_categories' : 'categories')
           : _key, v);
@@ -1307,10 +1446,16 @@ class _ListsTabState extends State<ListsTab> {
     var defaultCoop = (st["default_coop"] ?? "").toString();
     var logoPath = (st["logo_path"] ?? "").toString();
     final codeCtrl = TextEditingController(
+<<<<<<< HEAD
         text: agentCodeFor({"category": agent}));
     final counterCtrl = TextEditingController(
         text: currentSerial(agentCodeFor({"category": agent})).toString());
     final counter0 = counterCtrl.text;
+=======
+        text: (st["code_letter"] ?? "").toString().isNotEmpty
+            ? (st["code_letter"] ?? "").toString()
+            : codeCategoryLetter({"category": agent}));
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     final coopOptions = readOptions("coop_options");
     if (defaultCoop.isNotEmpty && !coopOptions.contains(defaultCoop)) {
       coopOptions.add(defaultCoop);
@@ -1366,6 +1511,7 @@ class _ListsTabState extends State<ListsTab> {
                 ),
                 TextField(
                   controller: codeCtrl,
+<<<<<<< HEAD
                   maxLength: 4,
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(
@@ -1377,6 +1523,12 @@ class _ListsTabState extends State<ListsTab> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                       labelText: "عداد الشهر (آخر رقم وصل له، بيتصفّر أول كل شهر)"),
+=======
+                  maxLength: 1,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                      labelText: "حرف الكود في الـ PDF (مثال: O)"),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -1384,7 +1536,11 @@ class _ListsTabState extends State<ListsTab> {
                     Expanded(
                       child: Text(
                         logoPath.isEmpty
+<<<<<<< HEAD
                             ? "لوجو الوكيل: الافتراضي"
+=======
+                            ? "لوجو الوكيل: غير محدد"
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                             : "اللوجو: ${logoPath.split("/").last}",
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1395,11 +1551,14 @@ class _ListsTabState extends State<ListsTab> {
                         final picked = await ImagePicker()
                             .pickImage(source: ImageSource.gallery);
                         if (picked == null) return;
+<<<<<<< HEAD
                         final raw = await File(picked.path).readAsBytes();
                         if (!ctx.mounted) return;
                         final cropped = await CropScreen.open(ctx, raw,
                             title: "قص لوجو الوكيل");
                         if (cropped == null) return;
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                         final dir =
                             await getApplicationDocumentsDirectory();
                         final logosDir =
@@ -1407,9 +1566,18 @@ class _ListsTabState extends State<ListsTab> {
                         await logosDir.create(recursive: true);
                         final safe = agent
                             .replaceAll(RegExp(r"[^\w\u0600-\u06FF]+"), "_");
+<<<<<<< HEAD
                         final dest =
                             "${logosDir.path}/${safe}_${DateTime.now().millisecondsSinceEpoch}.png";
                         await writeCropped(dest, cropped);
+=======
+                        final ext = picked.name.contains(".")
+                            ? picked.name.split(".").last
+                            : "png";
+                        final dest =
+                            "${logosDir.path}/$safe.$ext";
+                        await File(picked.path).copy(dest);
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                         setDlg(() => logoPath = dest);
                       },
                       child: const Text("اختيار صورة"),
@@ -1437,7 +1605,10 @@ class _ListsTabState extends State<ListsTab> {
     );
 
     if (saved == true) {
+<<<<<<< HEAD
       _snap();
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       writeAgentSettings(agent, {
         "use_custom": useCustom,
         "org_name": useCustom ? agent : "",
@@ -1449,12 +1620,15 @@ class _ListsTabState extends State<ListsTab> {
         "logo_path": logoPath,
         "code_letter": codeCtrl.text.trim().toUpperCase(),
       });
+<<<<<<< HEAD
       final ctxt = counterCtrl.text.trim().replaceAllMapped(
           RegExp(r'[٠-٩]'), (m) => (m.group(0)!.codeUnitAt(0) - 0x0660).toString());
       final cn = int.tryParse(ctxt);
       if (cn != null && ctxt != counter0) {
         setSerialFloor(codeCtrl.text.trim().toUpperCase(), cn);
       }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       if (kind != kind0) {
         // نقل الوكيل بين قايمة الذبائح وقايمة الأضاحي
         removeOption(kind0 == 'adahi' ? 'adahi_categories' : 'categories', agent);
@@ -1476,6 +1650,7 @@ class _ListsTabState extends State<ListsTab> {
         children: [
           Padding(
             padding: const EdgeInsets.all(8),
+<<<<<<< HEAD
             child: Row(
               children: [
                 Expanded(
@@ -1501,10 +1676,25 @@ class _ListsTabState extends State<ListsTab> {
                       ? null
                       : _undoLast,
                 ),
+=======
+            child: Wrap(
+              spacing: 4,
+              children: [
+                for (final e in _lists.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: _key == e.key,
+                    onSelected: (_) {
+                      _key = e.key;
+                      _loadItems();
+                    },
+                  ),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
               ],
             ),
           ),
           Expanded(
+<<<<<<< HEAD
             child: Builder(builder: (context) {
               // الوكلاء: عنوان مجموعة واحد لكل نوع بدل تسمية جنب كل وكيل
               final rows = <(bool, String)>[];
@@ -1561,14 +1751,47 @@ class _ListsTabState extends State<ListsTab> {
                           removeOption('adahi_categories', text);
                         } else {
                           removeOption(_key, text);
+=======
+            child: ListView.builder(
+              itemCount: _items.length,
+              itemBuilder: (ctx, i) => ListTile(
+                title: Text(_items[i]),
+                onTap: _key == 'agents'
+                    ? () => _editAgentSettings(_items[i])
+                    : null,
+                leading: _key == 'agents'
+                    ? const Icon(Icons.settings_outlined)
+                    : null,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: () {
+                        if (_key == 'agents') {
+                          removeOption('categories', _items[i]);
+                          removeOption('adahi_categories', _items[i]);
+                        } else {
+                          removeOption(_key, _items[i]);
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                         }
                         _loadItems();
                       },
                     ),
+<<<<<<< HEAD
                   );
                 },
               );
             }),
+=======
+                    if (_key == 'agents')
+                      Text(_adahiOnly.contains(_items[i]) ? 'أضاحي' : 'ذبائح',
+                          style: const TextStyle(fontSize: 14)),
+                  ],
+                ),
+              ),
+            ),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
           ),
         ],
         ),

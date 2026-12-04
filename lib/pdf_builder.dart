@@ -1,6 +1,10 @@
 // إنشاء ملف PDF للطباعة (صفحة لكل سجل) — منقول من PdfBuilder في donor_patched8.
 // الفروق عن سطح المكتب: بدون رمز الدعاء (مفيش خط إيموجي)، والخطوط المدمجة Tajawal
+<<<<<<< HEAD
 // بدل خطوط الويندوز. اللوجو = علامة الموقع (logo_default.jpg) + نص "أمة واحدة" تحتها.
+=======
+// بدل خطوط الويندوز. اللوجو = علامة الموقع (logo_pdf.png) + نص "أمة واحدة" تحتها.
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -137,39 +141,57 @@ class DonorPdfBuilder {
     f.tajawalBlack = await t("Tajawal-Black.ttf");
     final b = DonorPdfBuilder._(f, doc);
     try {
+<<<<<<< HEAD
       final bytes = await fontLoader("logo_default.jpg");
+=======
+      final bytes = await fontLoader("logo_pdf.png");
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       b.logoImage = PdfImage.file(doc, bytes: bytes.buffer.asUint8List());
     } catch (_) {
       b.logoImage = null; // بدون لوجو: نفس سلوك سطح المكتب لما logo.jpg مش موجود
     }
+<<<<<<< HEAD
     try {
       final bytes = await fontLoader("logo_noor.jpg");
       b.noorLogoImage = PdfImage.file(doc, bytes: bytes.buffer.asUint8List());
     } catch (_) {
       b.noorLogoImage = null;
     }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     return b;
   }
 
   final PdfFonts fonts;
   final PdfDocument doc;
   PdfImage? logoImage;
+<<<<<<< HEAD
   PdfImage? noorLogoImage;
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   final Map<String, PdfImage?> _logoCache = {};
 
   /// لوجو السجل: لوجو الوكيل لو متسجل بمسار صورة صالح، غير كده لوجو المؤسسة الافتراضي.
   PdfImage? _logoFor(Map<String, dynamic> record) {
     final path = str_(record["logo_override_path"]).trim();
+<<<<<<< HEAD
     if (path.isEmpty) {
       return isNoor(record) ? (noorLogoImage ?? logoImage) : logoImage;
     }
+=======
+    if (path.isEmpty) return logoImage;
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     if (_logoCache.containsKey(path)) return _logoCache[path];
     PdfImage? img;
     try {
       final bytes = File(path).readAsBytesSync();
       if (bytes.isNotEmpty) img = PdfImage.file(doc, bytes: bytes);
     } catch (_) {}
+<<<<<<< HEAD
     img ??= (isNoor(record) ? (noorLogoImage ?? logoImage) : logoImage);
+=======
+    img ??= logoImage;
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     _logoCache[path] = img;
     return img;
   }
@@ -1137,7 +1159,13 @@ class DonorPdfBuilder {
       g.drawImage(logo, (cr - logoW) * PdfPageFormat.mm,
           (cardHMm - top - imgH) * PdfPageFormat.mm,
           logoW * PdfPageFormat.mm, imgH * PdfPageFormat.mm);
+<<<<<<< HEAD
       logoH = imgH;
+=======
+      _drawText(g, shapeText("أمة واحدة"), orgFont, txtSize, black,
+          cr - logoW / 2, top + imgH + gap, txtH, cardHMm);
+      logoH = imgH + gap + txtH;
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     }
     final headerH = [logoH, cMarginTop + cLh * cLines.length, centerH]
         .reduce((a, b) => a > b ? a : b);

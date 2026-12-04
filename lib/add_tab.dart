@@ -1,6 +1,9 @@
 // تبويب "إضافة": إدخال/تعديل سجل يدويًا — منقول من نموذج الإدخال في donor_patched8.
 import 'package:flutter/material.dart';
+<<<<<<< HEAD
 import 'package:flutter/services.dart';
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 
 import 'engine/engine.dart';
 
@@ -48,6 +51,7 @@ class AddTabState extends State<AddTab> {
   String _adahiSessionAnimal = "";
 
   static const _animals = ["خروف", "ماعز", "بقرة"];
+<<<<<<< HEAD
   // وضع الأضاحي: "أضحية" بس. وضع الذبائح: صدقة/عقيقة/نذر/أخرى بدون "أضحية"
   // (بس لو بنعدّل سجل قديم غرضه "أضحية" بنسيبه في القائمة عشان القائمة ماتقعش)
   List<String> get _purposes {
@@ -60,6 +64,9 @@ class AddTabState extends State<AddTab> {
       "أخرى"
     ];
   }
+=======
+  static const _purposes = ["صدقة", "عقيقة", "نذر", "أضحية", "أخرى"];
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 
   List<String> get _categories =>
       readOptions(_mode == kModeAdahi ? "adahi_categories" : "categories");
@@ -97,6 +104,7 @@ class AddTabState extends State<AddTab> {
     }
   }
 
+<<<<<<< HEAD
   @visibleForTesting
   String get modeForTest => _mode;
   @visibleForTesting
@@ -114,6 +122,8 @@ class AddTabState extends State<AddTab> {
     }
   }
 
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   void _setMode(String mode) {
     if (_mode == mode) return;
     setState(() {
@@ -147,10 +157,13 @@ class AddTabState extends State<AddTab> {
   void startEdit(int index, Map<String, dynamic> record) {
     setState(() {
       _editIndex = index;
+<<<<<<< HEAD
       // النوع (ذبائح/أضاحي) يتبع السجل الحالي
       _mode = str_(record["purpose"]).trim() == "أضحية"
           ? kModeAdahi
           : kModeDhabaih;
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       _category = str_(record["category"]);
       _coop = str_(record["coop"]);
       _quantity = str_(record["quantity"]).isEmpty ? "1" : str_(record["quantity"]);
@@ -419,9 +432,28 @@ class AddTabState extends State<AddTab> {
                       ],
                     ),
                   ),
+<<<<<<< HEAD
                   _ModeToggle(
                     mode: _mode,
                     onChanged: _setMode,
+=======
+                  SegmentedButton<String>(
+                    // كلمة الزرار غير المفعّل بتتكتب بلون تعبئة الزرار المفعّل
+                    // عشان تبان على الخلفية الغامقة (طلب إسلام 12:20).
+                    style: ButtonStyle(
+                      foregroundColor: WidgetStateProperty.resolveWith(
+                        (states) => states.contains(WidgetState.selected)
+                            ? null
+                            : Theme.of(context).colorScheme.secondaryContainer,
+                      ),
+                    ),
+                    segments: const [
+                      ButtonSegment(value: kModeDhabaih, label: Text("ذبائح")),
+                      ButtonSegment(value: kModeAdahi, label: Text("أضاحي")),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: (s) => _setMode(s.first),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                   ),
                 ],
               ),
@@ -483,10 +515,15 @@ class AddTabState extends State<AddTab> {
                                     final q = (_parseIntAr(_quantity) ?? 0) + 1;
                                     _quantity = (q > 999 ? 999 : q).toString();
                                   }),
+<<<<<<< HEAD
                                   onLongPress: () {
                                     setState(() => _quantity = "0");
                                     _buzzZero();
                                   },
+=======
+                                  onLongPress: () =>
+                                      setState(() => _quantity = "0"),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                                   child: InputDecorator(
                                     decoration: _dec("العدد"),
                                     child: Text(
@@ -619,6 +656,7 @@ class AddTabState extends State<AddTab> {
                     child: const Text("التالي"),
                   ),
                   const Spacer(),
+<<<<<<< HEAD
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: _editIndex == null
@@ -632,6 +670,13 @@ class AddTabState extends State<AddTab> {
                         _editIndex == null ? Icons.save : Icons.update,
                         size: 18),
                     label: Text(_editIndex == null ? "حفظ" : "تحديث"),
+=======
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF176B43)),
+                    onPressed: _save,
+                    child: Text(_editIndex == null ? "💾 حفظ" : "تحديث"),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                   ),
                 ],
               ),
@@ -685,10 +730,15 @@ class AddTabState extends State<AddTab> {
                                   final v = (_parseIntAr(d.sook) ?? 0) + 1;
                                   d.sook = (v > max ? 0 : v).toString();
                                 }),
+<<<<<<< HEAD
                                 onLongPress: () {
                                   setState(() => d.sook = "0");
                                   _buzzZero();
                                 },
+=======
+                                onLongPress: () =>
+                                    setState(() => d.sook = "0"),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                                 child: InputDecorator(
                                   decoration: _dec("الصك").copyWith(
                                       contentPadding: const EdgeInsets.symmetric(
@@ -871,6 +921,7 @@ class _HorizontalClip extends CustomClipper<Rect> {
   @override
   bool shouldReclip(covariant CustomClipper<Rect> oldClipper) => false;
 }
+<<<<<<< HEAD
 
 
 /// مفتاح ذبائح/أضاحي: عرض ثابت (عرض وضع الأضاحي) في كل الأوضاع، الزرارين
@@ -955,3 +1006,5 @@ class _ModeToggle extends StatelessWidget {
     );
   }
 }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f

@@ -121,6 +121,7 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
+<<<<<<< HEAD
   file_selector:
     dependency: "direct main"
     description:
@@ -145,6 +146,8 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.5.3+4"
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   file_selector_linux:
     dependency: transitive
     description:
@@ -169,6 +172,7 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.7.0"
+<<<<<<< HEAD
   file_selector_web:
     dependency: transitive
     description:
@@ -177,6 +181,8 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.9.4+2"
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   file_selector_windows:
     dependency: transitive
     description:

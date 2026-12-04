@@ -43,6 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+<<<<<<< HEAD
 
 # Added for source release
 build/
@@ -61,3 +62,5 @@ key.properties
 *.zip
 *.zip.txt
 /tmp/
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f

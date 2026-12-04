@@ -24,6 +24,7 @@ const Map<String, String> kPurposeNameToId = {
   "نذر": "4", "nazr": "4", "4": "4",
 };
 
+<<<<<<< HEAD
 // أكواد قايمة "النوع" في فورم الموقع (اتقرت من /sacrifices/create):
 // 1 خروف، 2 بقرة، 3 ماعز. (كانت ماعز=2 وبقرة=3 بالغلط فالماعز كان بيتسجّل بقرة.)
 const Map<String, String> kAnimalNameToId = {
@@ -37,6 +38,12 @@ String animalTypeId(String name, [Map<String, String>? dynamicIds]) {
   return kAnimalNameToId[a] ?? "1";
 }
 
+=======
+const Map<String, String> kAnimalNameToId = {
+  "خروف": "1", "جدي": "2", "ماعز": "2", "بقرة": "3", "جمل": "4",
+};
+
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 class _Res {
   final int statusCode;
   final String body;
@@ -61,11 +68,17 @@ class OmmahApiClient {
   OmmahApiClient(
       {void Function(String msg)? log,
       this.sourceJsonPath,
+<<<<<<< HEAD
       http.Client? httpClient,
       required String username,
       required String password})
       : log = log ?? ((_) {}),
         _client = httpClient ?? http.Client(),
+=======
+      required String username,
+      required String password})
+      : log = log ?? ((_) {}),
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
         _username = username,
         _password = password;
 
@@ -74,7 +87,11 @@ class OmmahApiClient {
   final String _username;
   final String _password;
 
+<<<<<<< HEAD
   final http.Client _client;
+=======
+  final http.Client _client = http.Client();
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   final Map<String, String> _cookies = {};
   final Map<String, String> _headers = {
     "User-Agent":
@@ -359,7 +376,14 @@ class OmmahApiClient {
   }
 
   String _resolveTypeId(String animalName) {
+<<<<<<< HEAD
     return animalTypeId(animalName, animalIds);
+=======
+    final a = animalName.trim();
+    if (animalIds.containsKey(a)) return animalIds[a]!;
+    if (kAnimalNameToId.containsKey(a)) return kAnimalNameToId[a]!;
+    return "1";
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   }
 
   Future<String> _loadFormMetadata() async {
@@ -385,7 +409,11 @@ class OmmahApiClient {
   }
 
   // ---------- رفع سجل ----------
+<<<<<<< HEAD
   Future<(bool, String)> _uploadOnce(Map<String, dynamic> record, int index,
+=======
+  Future<(bool, String)> uploadRecord(Map<String, dynamic> record, int index,
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       {bool forceDuplicate = true}) async {
     if (!loggedIn && await login() != LoginResult.success) return (false, "login_failed");
     for (var attempt = 0; attempt < 2; attempt++) {
@@ -445,8 +473,12 @@ class OmmahApiClient {
         }
         for (var i = 0; i < donors.length; i++) {
           final d = donors[i];
+<<<<<<< HEAD
           // اسم الحقل في نموذج الموقع الحقيقي (DonorItem): discrimination
           payload["donors[$i][discrimination]"] = str_(d["title2"]).trim();
+=======
+          payload["donors[$i][distinction]"] = str_(d["title2"]).trim();
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
           payload["donors[$i][name]"] = str_(d["name"]).trim();
           payload["donors[$i][gender]"] = str_(d["gender"]) == "أنثى" ? "2" : "1";
           if (str_(d["sook"]).isNotEmpty) {
@@ -467,7 +499,10 @@ class OmmahApiClient {
         if (res.statusCode == 422) {
           final errMsg = res.body.substring(0, res.body.length > 350 ? 350 : res.body.length).replaceAll("\n", " ");
           log("⚠️ خطأ تحقق (422) في السجل $index: $errMsg");
+<<<<<<< HEAD
           if (_isCodeExistsBody(res.body)) return (false, "code_exists");
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
           return (false, "http_422");
         }
         if (res.statusCode == 200 || res.statusCode == 201 || res.statusCode == 302) {
@@ -482,12 +517,17 @@ class OmmahApiClient {
         return (false, "http_${res.statusCode}");
       } catch (e) {
         log("❌ خطأ أثناء رفع السجل $index: $e");
+<<<<<<< HEAD
         return (false, "net_error: $e");
+=======
+        return (false, e.toString());
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       }
     }
     return (false, "http_419");
   }
 
+<<<<<<< HEAD
   // ---------- تصادم الكود / أخطاء الاتصال ----------
   /// نص رد الخطأ (بيفك JSON لو الحروف العربية جاية escaped).
   static String _flattenBody(String body) {
@@ -623,6 +663,8 @@ class OmmahApiClient {
     }
   }
 
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   // ---------- حذف كل الذبائح ----------
   List<String> _extractSacrificeIds(String html, Map<String, dynamic> props) {
     final ids = <String>[];
@@ -648,6 +690,7 @@ class OmmahApiClient {
     return ids;
   }
 
+<<<<<<< HEAD
   // ---------- حذف محدد بالكود ----------
   /// بيدوّر على الذبائح بالكود (كل الأيام) ويرجّع الصفوف الخام {id, code, names}.
   Future<List<SiteRow>> _searchRowsByCode(String code) async {
@@ -718,6 +761,9 @@ class OmmahApiClient {
 
   Future<int> deleteAllSacrifices(bool Function() stopFlag) async {
     deletedCodes.clear();
+=======
+  Future<int> deleteAllSacrifices(bool Function() stopFlag) async {
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     if (!loggedIn && await login() != LoginResult.success) return 0;
     var deleted = 0;
     while (!stopFlag()) {
@@ -726,6 +772,7 @@ class OmmahApiClient {
       final page = _extractInertiaPage(res.body);
       final props = page["props"] is Map<String, dynamic> ? page["props"] as Map<String, dynamic> : <String, dynamic>{};
       final ids = _extractSacrificeIds(res.body, props);
+<<<<<<< HEAD
       final idToCode = <String, String>{};
       final sacAll = props["sacrifices"];
       final rowsAll = sacAll is Map && sacAll["data"] is List
@@ -736,6 +783,8 @@ class OmmahApiClient {
           idToCode[r["id"].toString()] = str_(r["code"]).trim();
         }
       }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       if (ids.isEmpty) {
         log("✅ لا توجد ذبائح متبقية للحذف.");
         break;
@@ -748,8 +797,11 @@ class OmmahApiClient {
             headers: headers, body: {"_token": token, "_method": "DELETE"}, timeoutSec: 15);
         if ([200, 204, 302].contains(delRes.statusCode)) {
           deleted++;
+<<<<<<< HEAD
           final dc = idToCode[sid] ?? "";
           if (dc.isNotEmpty) deletedCodes.add(dc);
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
           log("🗑 تم حذف الذبيحة رقم $sid (الإجمالي: $deleted)");
         }
       }
@@ -807,7 +859,11 @@ class OmmahApiClient {
 
   // تحويل صف المعاينة من الموقع لشكل سجل التطبيق اللي DonorPdfBuilder بيفهمه.
   // on_behalf بييجي جاهز من السيرفر، فبنمرر سطر العنوان كاملًا في override_title.
+<<<<<<< HEAD
   static const Map<int, String> _siteAnimals = {1: "خروف", 2: "بقرة", 3: "ماعز"};
+=======
+  static const Map<int, String> _siteAnimals = {1: "خروف", 2: "ماعز", 3: "بقرة", 4: "جمل"};
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 
   Map<String, dynamic> _siteRowToRecord(Map<String, dynamic> row) {
     int asInt(Object? v, [int d = 0]) => v is int ? v : int.tryParse("$v") ?? d;
@@ -881,6 +937,7 @@ class OmmahApiClient {
 
   void close() => _client.close();
 }
+<<<<<<< HEAD
 
 
 class SiteRow {
@@ -921,3 +978,5 @@ SiteMatchResult matchSiteRowsByCode(List<SiteRow> rows, List<String> codes) {
   }
   return SiteMatchResult(matched, missing, ambiguous);
 }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f

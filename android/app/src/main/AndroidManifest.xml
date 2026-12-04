@@ -1,8 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+<<<<<<< HEAD
     <uses-permission android:name="android.permission.VIBRATE"/>
     <application
         android:label="أمة واحدة"
+=======
+    <application
+        android:label="الذبائح والأضاحي"
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

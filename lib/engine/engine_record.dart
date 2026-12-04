@@ -53,6 +53,7 @@ int _donorOid = 0;
   final preJoined = _cmp(catText);
   final catsSorted = List<String>.from(CATEGORIES);
   stableSort(catsSorted, (a, b) => b.length.compareTo(a.length));
+<<<<<<< HEAD
   for (final al in CATEGORY_ALIAS_TEXTS) {
     catsSorted.add(al);
   }
@@ -73,6 +74,15 @@ int _donorOid = 0;
   }
 
   // القاعدة الثابتة لـ ش/ايهاب بتغلب لو الرقم ده موجود
+=======
+  for (final cat in catsSorted) {
+    if (preJoined.contains(_cmp(cat))) {
+      category = cat;
+      break;
+    }
+  }
+
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   final digits = reSubPlain(RegExp(r"[\s\-+()]"), preLines.join("\n"), "");
   PHONE_RULES.forEach((ph, rule) {
     if (digits.contains(sl(ph, 1))) {
@@ -109,6 +119,7 @@ int _donorOid = 0;
   return (category, coop);
 }
 
+<<<<<<< HEAD
 /// آخر 10 أرقام من رقم مصري (بيشيل +20 / 0020 / 0 الأولى)، أو "" لو مش رقم.
 String normPhone(String raw) {
   var d = raw.replaceAllMapped(RegExp(r"[\u0660-\u0669]"),
@@ -146,6 +157,8 @@ String normPhone(String raw) {
   return null;
 }
 
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 // ---------------------------------------------------------------------
 // اختيار النية
 // ---------------------------------------------------------------------
@@ -239,6 +252,7 @@ String _resolveIntention(
       }
     }
   }
+<<<<<<< HEAD
   // نية من ملاحظة دعاء: "والدعاء لها بالشفاء ..." -> الشفاء.
   // لو الملاحظة كلها نية بس بتتشال، ولو فيها أكتر من كده بتفضل كاملة.
   if (chosen.isEmpty && useNotes) {
@@ -252,11 +266,14 @@ String _resolveIntention(
       break;
     }
   }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   final fixed = <String>[];
   final seenLab = <String>{};
   for (var ci = 0; ci < chosen.length; ci++) {
     final r = canonIntentionItem(stripRecipient(chosen[ci]), first: ci == 0);
     var c1 = fixIntention(r.$1);
+<<<<<<< HEAD
     // "الشفا" من غير همزة في الآخر -> "الشفاء" + تسجيل في المراجعة
     final shifaFixed = c1.replaceAllMapped(
         RegExp(r"(?<![ء-ي])ال\s*شفا(?![ء-ي])"), (m) => "الشفاء");
@@ -265,6 +282,8 @@ String _resolveIntention(
       addFlag(flags, 'اتصلحت النية "$c1" إلى "$shifaFixed2" (الشفا -> الشفاء)');
       c1 = shifaFixed2;
     }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     final gone = r.$2;
     final picked = pickDuaIntentions(norm(c1));
     final lab = picked.isNotEmpty ? picked[0] : norm(c1);
@@ -293,6 +312,7 @@ String _resolveIntention(
   return intention;
 }
 
+<<<<<<< HEAD
 /// نية مستخرجة من ملاحظة دعاء.
 /// بيرجع (النية, هل الملاحظة نية وبس فتشال؟)
 final RegExp _NOTE_INTENT_RE = RegExp(
@@ -326,6 +346,8 @@ const Set<String> _NOTE_INTENT_FILLER = {
   return (canon, ws(rest).isEmpty);
 }
 
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 // ---------------------------------------------------------------------
 // تنضيف الأسماء
 // ---------------------------------------------------------------------
@@ -1547,6 +1569,7 @@ bool assignDuaIntentions(
 
 Map<String, dynamic> parseRecord(
     List<String> preLines, String startLine, List<String> postLines) {
+<<<<<<< HEAD
   final slaughter = <String>[];
   preLines = extractSlaughterLines(preLines, slaughter);
   postLines = extractSlaughterLines(postLines, slaughter);
@@ -1554,6 +1577,8 @@ Map<String, dynamic> parseRecord(
   for (final f in extractSlaughterFromLine(startLine).$2) {
     if (f.isNotEmpty && !slaughter.contains(f)) slaughter.add(f);
   }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   return isolatedCorrections(() {
     final ctx = RecordContext();
     final flags = ctx.flags, notes = ctx.notes, donors = ctx.donors;
@@ -1820,7 +1845,10 @@ Map<String, dynamic> parseRecord(
       "donors": donors,
       "notes": restoreNotes(notes),
       "flags": flags,
+<<<<<<< HEAD
       "slaughter": slaughter,
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     };
   });
 }

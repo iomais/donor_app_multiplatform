@@ -600,6 +600,7 @@ bool looksLikeSentence(String s) {
 // ---------------------------------------------------------------------
 
 final Map<String, String> ORIG_NOTE_TEXT = {};
+<<<<<<< HEAD
 final List<String> ORIG_LINES = [];
 
 void rememberOriginalLines(String raw) {
@@ -611,12 +612,23 @@ void rememberOriginalLines(String raw) {
     final key = ws(l2.replaceAll(_STRIP_CHARS, "").replaceAll(FROM_RE, "عن")).join(" ");
     final val = ws(l2).join(" ");
     if (val.isNotEmpty) ORIG_LINES.add(val);
+=======
+
+void rememberOriginalLines(String raw) {
+  ORIG_NOTE_TEXT.clear();
+  for (var line in raw.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n")) {
+    final l2 = translateChars(
+        line.replaceAll(_BIDI_ONLY, "").replaceAll(" ", " "), _FIX_CHARS);
+    final key = ws(l2.replaceAll(_STRIP_CHARS, "").replaceAll(FROM_RE, "عن")).join(" ");
+    final val = ws(l2).join(" ");
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     if (key.isNotEmpty && key != val) {
       ORIG_NOTE_TEXT.putIfAbsent(key, () => val);
     }
   }
 }
 
+<<<<<<< HEAD
 /// مفتاح مقارنة: من غير تشكيل ولا علامات.
 String _tashkeelKey(String w) => norm(w.replaceAll(_STRIP_CHARS, ""))
     .replaceAll(RegExp(r"[^\u0600-\u06FFA-Za-z0-9]"), "");
@@ -678,6 +690,8 @@ String restoreTashkeel(String name) {
   return name;
 }
 
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 List<String> restoreNotes(List<String> notes) {
   return notes
       .map((n) => ORIG_NOTE_TEXT[ws(n).join(" ")] ?? n)
@@ -690,6 +704,7 @@ String rahmaPronoun(String text) {
   if (m.group(2) != null) return _RAHMA_PRON_MAP[m.group(2)]!;
   return const {"رحمها": "لها", "رحمهم": "لهم", "رحمهما": "لهما"}[m.group(1)] ?? "";
 }
+<<<<<<< HEAD
 
 // ---------------------------------------------------------------------
 // توصيات الذبح: ولد/بنت/ذكر/أنثى، "ضروري ..." (أي يوم)، "ورقتين منفصلتين"
@@ -843,3 +858,5 @@ List<String> extractSlaughterLines(List<String> lines, List<String> out) {
   }
   return kept;
 }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f

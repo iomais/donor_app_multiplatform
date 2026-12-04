@@ -92,6 +92,7 @@ String genderHint(String t1, String t2) {
       i += 2;
       continue;
     }
+<<<<<<< HEAD
     // "طفله (تيا عوض ...)" - لقب طفل/طفلة قبل اسم بين قوسين
     if (i + 1 < tokens.length &&
         tokens[i + 1].startsWith("(") &&
@@ -100,6 +101,8 @@ String genderHint(String t1, String t2) {
       i += 1;
       continue;
     }
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     if (_T2_FULL.containsKey(tn[i])) {
       t2.add(_T2_FULL[tn[i]]!);
       i += 1;
@@ -331,7 +334,10 @@ Map<String, dynamic> parseDonorText(String text) {
       name = [sl(nt[0], 1), ...nt.sublist(1)].join(" ");
     }
   }
+<<<<<<< HEAD
   name = restoreTashkeel(name);
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   var t2txt = t2.join(" ").trim();
   if (norm(t2txt) == "الاستاذه" && nameGender(name) == "ذكر") {
     t2txt = "الأستاذ";
@@ -401,7 +407,10 @@ String _cmp(String s) {
 bool isCatText(String s) {
   final n = _cmp(s);
   if (reSearch(ORG_RE, n) != null) return true;
+<<<<<<< HEAD
   if (n.contains(_cmp(CATEGORY_NOOR_KEYWORD))) return true;
+=======
+>>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   return CATEGORIES.any((c) => n.contains(_cmp(c)));
 }
 
