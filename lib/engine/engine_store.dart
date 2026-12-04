@@ -1,0 +1,1048 @@
+part of engine;
+
+// ---------------------------------------------------------------------
+// التخزين (نسخة الموبايل: مجلد بيانات قابل للتحديد)
+// ---------------------------------------------------------------------
+
+String _appDir = ".";
+
+void setAppDir(String dir) {
+  _appDir = dir;
+}
+
+String getAppDirectory() => _appDir;
+
+Map<String, String> getPaths() {
+  final now = DateTime.now();
+  final dataName =
+      "sacrifices_${now.year}-${now.month.toString().padLeft(2, "0")}-${now.day.toString().padLeft(2, "0")}";
+  return {
+    "base": _appDir,
+    "json": "$_appDir/$dataName.json",
+    "options_json": "$_appDir/lists.json",
+    "old_options_json": "$_appDir/options.json",
+    "txt": "$_appDir/$dataName.txt",
+    "archive": "$_appDir/Archive",
+    "counters": "$_appDir/code_counters.json",
+    "code_rules": "$_appDir/code_rules.json",
+  };
+}
+
+void _atomicWriteJson(String path, Object data) {
+  final tmpPath = path + ".tmp";
+  final f = File(tmpPath);
+  f.writeAsStringSync(const JsonEncoder.withIndent("    ").convert(data));
+  f.renameSync(path);
+}
+
+Map<String, dynamic> loadRules() {
+  try {
+    final raw = jsonDecode(
+        File("${getAppDirectory()}/قواعد_التدريب.json").readAsStringSync());
+    RULES = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+  } catch (_) {
+    RULES = <String, dynamic>{};
+  }
+  _rulesVersion++;
+  return RULES;
+}
+
+// نقل وكلاء الذبائح من الأضاحي + توحيد اسم نور البخاري + إزالة التكرار
+void _migrateAgentsV20(Map<String, dynamic> data) {
+  const noor = "ذبائح نور البخاري";
+  String nk(String x) => x
+      .replaceAll(RegExp(r"[\u064B-\u065F\u0670]"), "")
+      .replaceAll("ـ", "")
+      .replaceAll(RegExp(r"\s+"), " ")
+      .trim();
+  String canon(String x) {
+    final k = nk(x);
+    if (k.contains("نور البخاري")) return noor;
+    return x.trim();
+  }
+  const moved = ["ذبائح امه واحده", "ذبائح يوم عرفه", noor, "ذبائح ش/ايهاب"];
+  final dh = <String>[];
+  final ad = <String>[];
+  for (final v in (data["categories"] as List? ?? [])) {
+    final c = canon(v.toString());
+    if (c.isNotEmpty && !dh.contains(c)) dh.add(c);
+  }
+  for (final v in (data["adahi_categories"] as List? ?? [])) {
+    final c = canon(v.toString());
+    if (c.isEmpty) continue;
+    if (moved.contains(c)) {
+      if (!dh.contains(c)) dh.add(c);
+    } else if (!ad.contains(c)) {
+      ad.add(c);
+    }
+  }
+  for (final m in moved) {
+    if (!dh.contains(m)) dh.add(m);
+  }
+  dh.removeWhere((e) => moved.contains(e));
+  dh.insertAll(0, moved);
+  data["categories"] = dh;
+  data["adahi_categories"] = ad;
+  final all = data["agent_settings"];
+  if (all is Map) {
+    final out = <String, dynamic>{};
+    all.forEach((k, v) {
+      final c = canon(k.toString());
+      if (c == noor && out.containsKey(c) && k.toString() != noor) return;
+      out[c] = v;
+    });
+    data["agent_settings"] = out;
+  }
+  data["agents_v20"] = true;
+}
+
+void ensureOptionsFile() {
+  final paths = getPaths();
+  final path = paths["options_json"]!;
+  final oldPath = paths["old_options_json"]!;
+  if (!File(path).existsSync() && File(oldPath).existsSync()) {
+    File(oldPath).renameSync(path);
+  }
+  if (!File(path).existsSync()) {
+    _atomicWriteJson(path, DEFAULTS);
+    return;
+  }
+  try {
+    final data =
+        jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+    var changed = false;
+    final items = data["intentions"];
+    if (items is List && items.contains("سعة الرزق")) {
+      if (items.contains("زيادة الرزق")) {
+        items.removeWhere((v) => v == "سعة الرزق");
+      } else {
+        for (var i = 0; i < items.length; i++) {
+          if (items[i] == "سعة الرزق") items[i] = "زيادة الرزق";
+        }
+      }
+      data["intentions"] = items;
+      changed = true;
+    }
+    if (data["agents_v20"] != true) {
+      _migrateAgentsV20(data);
+      changed = true;
+    }
+    if (data["agent_defaults_v23"] != true) {
+      final all = data["agent_settings"] is Map
+          ? Map<String, dynamic>.from(data["agent_settings"] as Map)
+          : <String, dynamic>{};
+      AGENT_DEFAULTS.forEach((name, d) {
+        final st = all[name] is Map
+            ? Map<String, dynamic>.from(all[name] as Map)
+            : <String, dynamic>{};
+        if (str_(st["code_letter"]).trim().length < 2) st["code_letter"] = d.code;
+        final ph = st["phones"];
+        if (!(ph is List && ph.any((p) => p.toString().trim().isNotEmpty)) &&
+            d.phones.isNotEmpty) {
+          st["phones"] = List<String>.from(d.phones);
+        }
+        if (str_(st["default_coop"]).trim().isEmpty && d.coop.isNotEmpty) {
+          st["default_coop"] = d.coop;
+        }
+        all[name] = st;
+      });
+      data["agent_settings"] = all;
+      data["agent_defaults_v23"] = true;
+      changed = true;
+    }
+    DEFAULTS.forEach((key, defaultValues) {
+      if (!data.containsKey(key)) {
+        data[key] = defaultValues;
+        changed = true;
+      }
+    });
+    if (changed) _atomicWriteJson(path, data);
+  } catch (_) {}
+}
+
+// ---------- إعدادات الوكيل للـ PDF (اسم مؤسسة/أرقام/لوجو/متعاون افتراضي) ----------
+Map<String, dynamic> _readOptionsData() {
+  try {
+    ensureOptionsFile();
+    final data = jsonDecode(File(getPaths()["options_json"]!).readAsStringSync());
+    if (data is Map<String, dynamic>) return data;
+  } catch (_) {}
+  return <String, dynamic>{};
+}
+
+/// الافتراضي المدمج للوكيل (كود/أرقام/متعاون) بالاسم، مع توحيد نور البخاري
+/// والمقارنة بدون تشكيل/همزات.
+AgentDefault? agentDefaultFor(String name) {
+  final n = name.trim();
+  if (n.isEmpty) return null;
+  final exact = AGENT_DEFAULTS[n];
+  if (exact != null) return exact;
+  final k = _normAr(n);
+  if (k.contains(_normAr(CATEGORY_NOOR_KEYWORD))) {
+    return AGENT_DEFAULTS["ذبائح نور البخاري"];
+  }
+  for (final e in AGENT_DEFAULTS.entries) {
+    if (_normAr(e.key) == k) return e.value;
+  }
+  return null;
+}
+
+/// إعدادات الوكيل: المحفوظ بيغلب، والفاضي بيتملا من الافتراضي المدمج.
+Map<String, dynamic> readAgentSettings(String category) {
+  final data = _readOptionsData();
+  final all = data["agent_settings"];
+  final out = <String, dynamic>{};
+  if (all is Map && all[category] is Map) {
+    out.addAll(Map<String, dynamic>.from(all[category] as Map));
+  }
+  final d = agentDefaultFor(category);
+  if (d != null) {
+    // كود قديم بحرف واحد (من النسخ السابقة) ما بيتحسبش
+    final saved = str_(out["code_letter"]).trim();
+    if (saved.length < 2) out["code_letter"] = d.code;
+    final ph = out["phones"];
+    final hasPh = ph is List && ph.any((p) => p.toString().trim().isNotEmpty);
+    if (!hasPh && d.phones.isNotEmpty) out["phones"] = List<String>.from(d.phones);
+    if (str_(out["default_coop"]).trim().isEmpty && d.coop.isNotEmpty) {
+      out["default_coop"] = d.coop;
+    }
+  }
+  return out;
+}
+
+Map<String, dynamic>? _rulesCache;
+String? _rulesCachePath;
+
+/// قواعد الكود من code_rules.json (بتتكتب بالافتراضي أول مرة، وأي تعديل فيها بيغلب).
+Map<String, dynamic> readCodeRules() {
+  final path = getPaths()["code_rules"]!;
+  if (_rulesCache != null && _rulesCachePath == path) return _rulesCache!;
+  var out = Map<String, dynamic>.from(CODE_RULES_DEFAULT);
+  try {
+    if (File(path).existsSync()) {
+      final d = jsonDecode(File(path).readAsStringSync());
+      if (d is Map) {
+        d.forEach((k, v) => out["$k"] = v);
+      }
+    } else {
+      _atomicWriteJson(path, CODE_RULES_DEFAULT);
+    }
+  } catch (_) {}
+  _rulesCache = out;
+  _rulesCachePath = path;
+  return out;
+}
+
+// ---------- عدادات الأكواد (ملف مستقل بيفضل بعد الأرشفة والمسح) ----------
+Map<String, dynamic> _readCounters() {
+  try {
+    final p = getPaths()["counters"]!;
+    if (File(p).existsSync()) {
+      final d = jsonDecode(File(p).readAsStringSync());
+      if (d is Map<String, dynamic>) return d;
+    }
+  } catch (_) {}
+  return <String, dynamic>{};
+}
+
+int peekCounter(String key) {
+  final v = _readCounters()[key];
+  return v is int ? v : int.tryParse("$v") ?? 0;
+}
+
+/// أكواد محجوزة (اترفعت أو موجودة على الموقع): ماينفعش يتعاد استخدامها.
+Set<String> reservedCodes() {
+  final v = _readCounters()["reserved"];
+  return v is List ? v.map((e) => e.toString()).toSet() : <String>{};
+}
+
+void reserveCode(String code) {
+  try {
+    final d = _readCounters();
+    final cur = reservedCodes()..add(code);
+    d["reserved"] = cur.toList();
+    final meta = d["reserved_ym"] is Map
+        ? Map<String, dynamic>.from(d["reserved_ym"] as Map)
+        : <String, dynamic>{};
+    meta[code] = _curYm();
+    d["reserved_ym"] = meta;
+    _atomicWriteJson(getPaths()["counters"]!, d);
+  } catch (_) {}
+}
+
+void setCounter(String key, int value) {
+  try {
+    final d = _readCounters();
+    d[key] = value;
+    _atomicWriteJson(getPaths()["counters"]!, d);
+  } catch (_) {}
+}
+
+void writeAgentSettings(String category, Map<String, dynamic> settings) {
+  final path = getPaths()["options_json"]!;
+  ensureOptionsFile();
+  final data = _readOptionsData();
+  final all = data["agent_settings"];
+  final map = all is Map ? Map<String, dynamic>.from(all) : <String, dynamic>{};
+  map[category] = settings;
+  data["agent_settings"] = map;
+  _atomicWriteJson(path, data);
+}
+
+List<String> readOptions(String key) {
+  List<String> result;
+  try {
+    ensureOptionsFile();
+    final data = jsonDecode(File(getPaths()["options_json"]!).readAsStringSync());
+    final values = data is Map<String, dynamic>
+        ? data[key] ?? DEFAULTS[key] ?? []
+        : DEFAULTS[key] ?? [];
+    result = [
+      for (final v in (values as List))
+        if (v.toString().trim().isNotEmpty) v.toString().trim()
+    ];
+  } catch (_) {
+    result = [for (final v in DEFAULTS[key] ?? <String>[]) if (v.isNotEmpty) v];
+  }
+  if (BLANK_FIRST_KEYS.contains(key)) result = ["", ...result];
+  return result;
+}
+
+bool addOption(String key, String value) {
+  value = value.trim();
+  if (value.isEmpty) return false;
+  final path = getPaths()["options_json"]!;
+  ensureOptionsFile();
+  final data =
+      jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>? ??
+          Map<String, dynamic>.from(DEFAULTS);
+  final current = (data[key] as List?) ?? [];
+  if (current.contains(value)) return false;
+  current.add(value);
+  data[key] = current;
+  _atomicWriteJson(path, data);
+  return true;
+}
+
+bool removeOption(String key, String value) {
+  value = value.trim();
+  if (value.isEmpty) return false;
+  final path = getPaths()["options_json"]!;
+  try {
+    ensureOptionsFile();
+    final data = jsonDecode(File(path).readAsStringSync());
+    if (data is! Map<String, dynamic>) return false;
+    final current = (data[key] as List?) ?? [];
+    if (!current.contains(value)) return false;
+    current.remove(value);
+    data[key] = current;
+    _atomicWriteJson(path, data);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+(List<Map<String, dynamic>>?, String?) loadRecords() {
+  final path = getPaths()["json"]!;
+  if (!File(path).existsSync()) return (<Map<String, dynamic>>[], null);
+  try {
+    final raw = jsonDecode(File(path).readAsStringSync());
+    if (raw is! List) {
+      throw const FormatException("محتوى JSON ليس قائمة سجلات صحيحة.");
+    }
+    final records = raw.map((r) => Map<String, dynamic>.from(r as Map)).toList();
+    for (final record in records) {
+      normalizeRecordTitle1(record);
+    }
+    if (syncRecordCodes(records)) {
+      final saved = saveJson(records);
+      if (saved.$1) regenerateTxt();
+    }
+    return (records, null);
+  } catch (error) {
+    try {
+      final now = DateTime.now();
+      final ts =
+          "${now.year}${now.month.toString().padLeft(2, "0")}${now.day.toString().padLeft(2, "0")}_${now.hour.toString().padLeft(2, "0")}${now.minute.toString().padLeft(2, "0")}${now.second.toString().padLeft(2, "0")}";
+      final backup = "$path.corrupt_$ts";
+      File(path).copySync(backup);
+      return (null,
+          "ملف البيانات تالف أو غير قابل للقراءة.\nتم الاحتفاظ بنسخة من الملف باسم:\n${backup.split("/").last}\n\nتفاصيل الخطأ: $error");
+    } catch (backupError) {
+      return (null,
+          "ملف البيانات تالف، وتعذر إنشاء نسخة احتياطية.\nالخطأ: $error\nخطأ النسخ الاحتياطي: $backupError");
+    }
+  }
+}
+
+(bool, String?) saveJson(List<Map<String, dynamic>> records) {
+  final path = getPaths()["json"]!;
+  try {
+    for (final record in records) {
+      normalizeRecordTitle1(record);
+    }
+    syncRecordCodes(records);
+    _atomicWriteJson(path, records);
+    return (true, null);
+  } catch (error) {
+    return (false, error.toString());
+  }
+}
+
+bool _saveRecordsFile(String path, List<Map<String, dynamic>> records) {
+  try {
+    for (final record in records) {
+      normalizeRecordTitle1(record);
+    }
+    syncRecordCodes(records);
+    _atomicWriteJson(path, records);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// بيغيّر كود سجل محفوظ (بعد تصادم مؤكد على الموقع).
+bool updateRecordCode(String oldCode, String newCode) {
+  final path = getPaths()["json"]!;
+  try {
+    final raw = jsonDecode(File(path).readAsStringSync());
+    if (raw is! List) return false;
+    var hit = false;
+    final recs = raw.map((r) => Map<String, dynamic>.from(r as Map)).toList();
+    for (final r in recs) {
+      if (str_(r["code"]).trim() == oldCode.trim()) {
+        r["code"] = newCode;
+        hit = true;
+      }
+    }
+    if (hit) _atomicWriteJson(path, recs);
+    return hit;
+  } catch (_) {
+    return false;
+  }
+}
+
+int markRecordsUploaded(List<String> codes, [String? sourcePath]) {
+  final codeSet = codes.map((c) => c.trim()).where((c) => c.isNotEmpty).toSet();
+  if (codeSet.isEmpty) return 0;
+  final nowText = DateTime.now().toIso8601String().split(".").first;
+  final todayPath = getPaths()["json"]!;
+  final targets = [todayPath];
+  if (sourcePath != null &&
+      File(sourcePath).existsSync() &&
+      sourcePath != todayPath) {
+    targets.add(sourcePath);
+  }
+  var marked = 0;
+  for (final path in targets) {
+    List<dynamic> records;
+    try {
+      final raw = jsonDecode(File(path).readAsStringSync());
+      if (raw is! List) continue;
+      records = raw;
+    } catch (_) {
+      continue;
+    }
+    var hits = 0;
+    final recs = records.map((r) => Map<String, dynamic>.from(r as Map)).toList();
+    for (final record in recs) {
+      if (!codeSet.contains(str_(record["code"]).trim())) continue;
+      record["uploaded"] = true;
+      record["uploaded_at"] = nowText;
+      record.remove("deleted");
+      record.remove("deleted_at");
+      hits++;
+    }
+    if (hits == 0) continue;
+    final saved = path == todayPath
+        ? saveJson(recs).$1
+        : _saveRecordsFile(path, recs);
+    if (saved && path == todayPath) marked += hits;
+  }
+  return marked;
+}
+
+/// بيعلّم السجلات إنها اتحذفت من الموقع (الحالة: محذوف).
+int markRecordsDeleted(List<String> codes, [String? sourcePath]) {
+  final codeSet = codes.map((c) => c.trim()).where((c) => c.isNotEmpty).toSet();
+  if (codeSet.isEmpty) return 0;
+  final nowText = DateTime.now().toIso8601String().split(".").first;
+  final todayPath = getPaths()["json"]!;
+  final targets = [todayPath];
+  if (sourcePath != null &&
+      File(sourcePath).existsSync() &&
+      sourcePath != todayPath) {
+    targets.add(sourcePath);
+  }
+  var marked = 0;
+  for (final path in targets) {
+    List<dynamic> records;
+    try {
+      final raw = jsonDecode(File(path).readAsStringSync());
+      if (raw is! List) continue;
+      records = raw;
+    } catch (_) {
+      continue;
+    }
+    var hits = 0;
+    final recs = records.map((r) => Map<String, dynamic>.from(r as Map)).toList();
+    for (final record in recs) {
+      if (!codeSet.contains(str_(record["code"]).trim())) continue;
+      record["deleted"] = true;
+      record["deleted_at"] = nowText;
+      hits++;
+    }
+    if (hits == 0) continue;
+    final saved = path == todayPath
+        ? saveJson(recs).$1
+        : _saveRecordsFile(path, recs);
+    if (saved && path == todayPath) marked += hits;
+  }
+  return marked;
+}
+
+List<String> _recordTxtBody(Map<String, dynamic> record) {
+  normalizeRecordTitle1(record);
+  final lines = ["=" * 40, ...codeLines(record)];
+  final fields = [
+    ("الفئة", record["category"]),
+    ("التعاون", record["coop"]),
+    ("العدد", record["quantity"]),
+    ("النوع", record["animal"]),
+    ("الغرض", record["purpose"]),
+    ("النية", record["intention"]),
+    ("اللقب الأول", recordTitle1(record)),
+  ];
+  for (final f in fields) {
+    if (str_(f.$2).isNotEmpty) lines.add("${f.$1}: ${f.$2}");
+  }
+  var index = 0;
+  for (final donor
+      in (((record["donors"] as List?) ?? []).cast<Map<String, dynamic>>())) {
+    index++;
+    var header = "المتبرع رقم $index";
+    if (str_(donor["sook"]).isNotEmpty) header += " (صك: ${donor["sook"]})";
+    lines.add(header);
+    if (str_(donor["sook"]).isNotEmpty) lines.add("رقم الصك: ${donor["sook"]}");
+    for (final lk in [
+      ("اللقب الثاني", "title2"), ("النوع", "gender"), ("الاسم", "name")
+    ]) {
+      if (str_(donor[lk.$2]).isNotEmpty) lines.add("${lk.$1}: ${donor[lk.$2]}");
+    }
+    lines.add("---");
+  }
+  final body = str_(record["body_text"]).trim();
+  if (body.isNotEmpty) {
+    lines.addAll(body.split("\n").where((l) => l.trim().isNotEmpty));
+  }
+  return lines;
+}
+
+(bool, String?) appendTxt(Map<String, dynamic> record) {
+  normalizeRecordTitle1(record);
+  final path = getPaths()["txt"]!;
+  try {
+    final lines = _recordTxtBody(record);
+    File(path).writeAsStringSync(lines.join("\n") + "\n", mode: FileMode.append);
+    return (true, null);
+  } catch (error) {
+    return (false, error.toString());
+  }
+}
+
+(bool, String?) regenerateTxt() {
+  final lr = loadRecords();
+  if (lr.$2 != null || lr.$1 == null) return (false, lr.$2);
+  final path = getPaths()["txt"]!;
+  try {
+    final allLines = <String>[];
+    for (final record in lr.$1!) {
+      allLines.addAll(_recordTxtBody(record));
+    }
+    File(path).writeAsStringSync(
+        allLines.isNotEmpty ? allLines.join("\n") + "\n" : "");
+    return (true, null);
+  } catch (error) {
+    return (false, error.toString());
+  }
+}
+
+(bool, String, String?) appendRecord(Map<String, dynamic> record) {
+  final lr = loadRecords();
+  if (lr.$2 != null) return (false, "corrupt", lr.$2);
+  final records = lr.$1!;
+  List<String> namesOf(Map<String, dynamic> r) => [
+        for (final d
+            in ((r["donors"] as List?) ?? []).cast<Map<String, dynamic>>())
+          if (str_(d["name"]).trim().isNotEmpty) str_(d["name"]).trim()
+      ]..sort();
+  final newNames = namesOf(record);
+  for (final old in records) {
+    if (old["category"] == record["category"] &&
+        old["animal"] == record["animal"] &&
+        old["purpose"] == record["purpose"] &&
+        _listEq(namesOf(old), newNames)) {
+      return (false, "duplicate", null);
+    }
+  }
+  records.add(record);
+  final saved = saveJson(records);
+  if (!saved.$1) return (false, "json_error", saved.$2);
+  final txt = appendTxt(record);
+  if (!txt.$1) return (true, "txt_error", txt.$2);
+  return (true, "success", null);
+}
+
+bool _listEq(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+(Map<String, int>?, String?) getAnimalTotals() {
+  final lr = loadRecords();
+  if (lr.$2 != null) return (null, lr.$2);
+  final totals = {"خروف": 0, "ماعز": 0, "بقرة": 0};
+  try {
+    for (final record in lr.$1!) {
+      final animal = record["animal"];
+      final quantity = pyInt(record["quantity"] ?? 0);
+      if (totals.containsKey(animal)) totals[animal] = totals[animal]! + quantity;
+    }
+    return (totals, null);
+  } catch (error) {
+    return (null, "تعذر حساب الحصر: $error");
+  }
+}
+
+String nextArchiveBase(String archiveDir, [String? dateText]) {
+  final now = DateTime.now();
+  final dt = dateText ??
+      "${now.year}-${now.month.toString().padLeft(2, "0")}-${now.day.toString().padLeft(2, "0")}";
+  final prefix = "sacrifices_${dt}_";
+  var highest = 0;
+  final dir = Directory(archiveDir);
+  if (dir.existsSync()) {
+    for (final e in dir.listSync()) {
+      final name = e.path.split("/").last;
+      final dot = name.lastIndexOf(".");
+      if (dot < 0) continue;
+      final stem = name.substring(0, dot), ext = name.substring(dot + 1);
+      if ((ext == "json" || ext == "txt") && stem.startsWith(prefix)) {
+        final tail = stem.substring(prefix.length);
+        if (RegExp(r"^[0-9]+$").hasMatch(tail)) {
+          highest = max(highest, int.parse(tail));
+        }
+      }
+    }
+  }
+  return "$prefix${highest + 1}";
+}
+
+(bool, String) archiveRecords([String categoryName = ""]) {
+  final paths = getPaths();
+  final jsonPath = paths["json"]!, txtPath = paths["txt"]!;
+  try {
+    final lr = loadRecords();
+    if (lr.$2 != null) return (false, lr.$2!);
+    if (lr.$1!.isEmpty) return (false, "لا توجد سجلات محفوظة لأرشفتها.");
+    for (final path in [jsonPath, txtPath]) {
+      if (!File(path).existsSync() || File(path).lengthSync() == 0) {
+        return (false,
+            "ملفات البيانات غير مكتملة أو فارغة.\nتم إلغاء الأرشفة حفاظاً على البيانات.");
+      }
+    }
+    Directory(paths["archive"]!).createSync(recursive: true);
+    final archiveBase = nextArchiveBase(paths["archive"]!);
+    final jsonArchive = "${paths["archive"]}/$archiveBase.json";
+    final txtArchive = "${paths["archive"]}/$archiveBase.txt";
+    File(jsonPath).copySync(jsonArchive);
+    try {
+      File(txtPath).copySync(txtArchive);
+    } catch (_) {
+      File(jsonArchive).deleteSync();
+      rethrow;
+    }
+    File(jsonPath).writeAsStringSync("[]");
+    File(txtPath).writeAsStringSync("");
+    return (true, archiveBase);
+  } catch (error) {
+    return (false, "تعذرت الأرشفة: $error");
+  }
+}
+
+String _recordKey(Map<String, dynamic> record) {
+  final donors = ((record["donors"] as List?) ?? [])
+      .cast<Map<String, dynamic>>()
+      .map((d) => [
+            str_(d["title2"]).trim(),
+            str_(d["name"]).trim(),
+            str_(d["gender"]).trim(),
+            str_(d["sook"]).trim()
+          ].join(""))
+      .join("||");
+  return [
+    str_(record["category"]).trim(),
+    str_(record["quantity"]).trim(),
+    str_(record["animal"]).trim(),
+    str_(record["purpose"]).trim(),
+    recordTitle1(record),
+    donors
+  ].join("|");
+}
+
+(List<Map<String, dynamic>>, int) filterNewRecords(
+    List<Map<String, dynamic>> existing, List<Map<String, dynamic>> incoming) {
+  for (final record in [...existing, ...incoming]) {
+    normalizeRecordTitle1(record);
+  }
+  final counts = <String, int>{};
+  for (final rec in existing) {
+    final key = _recordKey(rec);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  final fresh = <Map<String, dynamic>>[];
+  var skipped = 0;
+  for (final rec in incoming) {
+    final key = _recordKey(rec);
+    if ((counts[key] ?? 0) > 0) {
+      counts[key] = counts[key]! - 1;
+      skipped++;
+    } else {
+      fresh.add(rec);
+    }
+  }
+  return (fresh, skipped);
+}
+
+Set<String> existingCodes({bool includeProvisionedTxt = false}) {
+  final codes = <String>{};
+  final lr = loadRecords();
+  for (final r in lr.$1 ?? <Map<String, dynamic>>[]) {
+    final c = str_(r["code"]).trim();
+    if (c.isNotEmpty) codes.add(c);
+  }
+  if (includeProvisionedTxt) {
+    try {
+      final content = File(getPaths()["txt"]!).readAsStringSync();
+      for (final m
+          in RegExp("^$CODE_LINE_LABEL\\s*(\\S+)", multiLine: true)
+              .allMatches(content)) {
+        codes.add(m.group(1)!);
+      }
+    } catch (_) {}
+  }
+  return codes;
+}
+
+List<Map<String, dynamic>> parseTxtFile(String filePath) {
+  final content = File(filePath).readAsStringSync();
+  final blocks = content.split("=" * 40);
+  final records = <Map<String, dynamic>>[];
+  for (var block in blocks) {
+    block = block.trim();
+    if (block.isEmpty) continue;
+    final lines = block.split("\n");
+    var category = "ذبائح امه واحده";
+    var coop = "", quantity = "1", animal = "خروف", purpose = "صدقة";
+    var intention = "", title1 = "", code = "";
+    final donors = <Map<String, dynamic>>[];
+    final notesLines = <String>[], reviewLines = <String>[];
+    var currentDonor = <String, dynamic>{};
+    var inDonorsSection = false, inNotesSection = false;
+    for (final rawLine in lines) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      if (line.contains("للمراجعة:") || line.startsWith("⚠")) {
+        reviewLines.add(line);
+        continue;
+      }
+      if (line.startsWith("السجل رقم:")) {
+        continue;
+      } else if (line.startsWith(CODE_LINE_LABEL) &&
+          !inDonorsSection &&
+          !inNotesSection) {
+        code = line.split(":").sublist(1).join(":").trim();
+      } else if (line.startsWith("الفئة:")) {
+        category = line.split(":").sublist(1).join(":").trim();
+      } else if (line.startsWith("التعاون:")) {
+        coop = line.split(":").sublist(1).join(":").trim();
+      } else if (line.startsWith("العدد:")) {
+        quantity = line.split(":").sublist(1).join(":").trim();
+      } else if (line.startsWith("النوع:") && !inDonorsSection) {
+        animal = line.split(":").sublist(1).join(":").trim();
+      } else if (line.startsWith("الغرض:")) {
+        purpose = line.split(":").sublist(1).join(":").trim();
+      } else if (line.startsWith("النية:")) {
+        intention = line.split(":").sublist(1).join(":").trim();
+      } else if (line.startsWith("اللقب الأول:") &&
+          !inDonorsSection &&
+          !inNotesSection) {
+        title1 = line.split(":").sublist(1).join(":").trim();
+      } else if (line.startsWith("المتبرع رقم")) {
+        if (currentDonor.isNotEmpty) donors.add(currentDonor);
+        currentDonor = {
+          "sook": "", "title1": "", "title2": "", "gender": "ذكر", "name": ""
+        };
+        inDonorsSection = true;
+        inNotesSection = false;
+      } else if (line == "---") {
+        if (currentDonor.isNotEmpty) {
+          donors.add(currentDonor);
+          currentDonor = {};
+        }
+        inDonorsSection = false;
+        inNotesSection = true;
+      } else if (line.startsWith("الملاحظات:")) {
+        if (currentDonor.isNotEmpty) {
+          donors.add(currentDonor);
+          currentDonor = {};
+        }
+        inDonorsSection = false;
+        inNotesSection = true;
+      } else if (inDonorsSection) {
+        if (line.startsWith("رقم الصك:")) {
+          currentDonor["sook"] = line.split(":").sublist(1).join(":").trim();
+        } else if (line.startsWith("اللقب الأول:")) {
+          currentDonor["title1"] = line.split(":").sublist(1).join(":").trim();
+        } else if (line.startsWith("اللقب الثاني:")) {
+          currentDonor["title2"] = line.split(":").sublist(1).join(":").trim();
+        } else if (line.startsWith("النوع:")) {
+          currentDonor["gender"] = line.split(":").sublist(1).join(":").trim();
+        } else if (line.startsWith("الاسم:")) {
+          currentDonor["name"] = line.split(":").sublist(1).join(":").trim();
+        }
+      } else if (inNotesSection) {
+        if (!line.contains("للمراجعة:") && !line.startsWith("⚠")) {
+          notesLines.add(line);
+        } else {
+          reviewLines.add(line);
+        }
+      }
+    }
+    if (currentDonor.isNotEmpty && !donors.contains(currentDonor)) {
+      donors.add(currentDonor);
+    }
+    if (donors.isEmpty) {
+      donors.add({"title2": "", "gender": "ذكر", "name": "غير محدد"});
+    }
+    final record = <String, dynamic>{
+      "code": code,
+      "category": category,
+      "coop": coop,
+      "quantity": quantity,
+      "animal": animal,
+      "purpose": purpose,
+      "intention": intention,
+      "title1": title1,
+      "donors": donors,
+      "body_text": notesLines.join("\n").trim(),
+      "review_text": reviewLines.join("\n").trim(),
+      "timestamp": DateTime.now().toIso8601String().split(".").first,
+    };
+    normalizeRecordTitle1(record);
+    records.add(record);
+  }
+  return records;
+}
+
+List<String> recordTxtLines(Map<String, dynamic> record) {
+  return _recordTxtBody(record);
+}
+
+(bool, (String, String)?, String?) exportRecords(
+    List<Map<String, dynamic>> records, String folder) {
+  for (final record in records) {
+    normalizeRecordTitle1(record);
+  }
+  final now = DateTime.now();
+  String two(int v) => v.toString().padLeft(2, "0");
+  final stamp =
+      "${now.year}-${two(now.month)}-${two(now.day)}_${two(now.hour)}-${two(now.minute)}-${two(now.second)}";
+  final base = "sacrifices_export_$stamp";
+  final txtPath = "$folder/$base.txt";
+  final jsonPath = "$folder/$base.json";
+  final written = <String>[];
+  try {
+    File(jsonPath).writeAsStringSync(
+        const JsonEncoder.withIndent("    ").convert(records));
+    written.add(jsonPath);
+    final allLines = <String>[];
+    for (final record in records) {
+      allLines.addAll(recordTxtLines(record));
+    }
+    File(txtPath).writeAsStringSync(allLines.join("\n") + "\n");
+    written.add(txtPath);
+    // تحقق
+    final back = jsonDecode(File(jsonPath).readAsStringSync());
+    if (back is! List || back.length != records.length) {
+      throw const FormatException("JSON verify failed");
+    }
+    final backTxt = File(txtPath).readAsStringSync();
+    if (backTxt.trim() != allLines.join("\n").trim()) {
+      throw const FormatException("TXT verify failed");
+    }
+    return (true, (txtPath, jsonPath), null);
+  } catch (error) {
+    for (final p in written) {
+      try {
+        File(p).deleteSync();
+      } catch (_) {}
+    }
+    return (false, null, error.toString());
+  }
+}
+
+// ---------------------------------------------------------------------
+// ذاكرة الأسماء
+// ---------------------------------------------------------------------
+
+final Map<String, List<String>> MEMORY = {
+  "males": [], "females": [], "notes": [], "ignored": []
+};
+
+String memoryPath() => "${getAppDirectory()}/$MEMORY_FILE";
+
+void loadMemory() {
+  try {
+    final raw = jsonDecode(File(memoryPath()).readAsStringSync());
+    if (raw is Map) {
+      for (final k in MEMORY.keys) {
+        final v = raw[k];
+        if (v is List) MEMORY[k] = v.map((e) => e.toString()).toList();
+      }
+    }
+  } catch (_) {}
+}
+
+void saveMemory() {
+  try {
+    _atomicWriteJson(memoryPath(), MEMORY);
+  } catch (_) {}
+}
+
+String memoryGender(String key) {
+  if (MEMORY["females"]!.contains(key)) return "أنثى";
+  if (MEMORY["males"]!.contains(key)) return "ذكر";
+  return "";
+}
+
+void rememberGender(String key, String gender) {
+  final mine = gender == "أنثى" ? "females" : "males";
+  final other = gender == "أنثى" ? "males" : "females";
+  MEMORY[other]!.remove(key);
+  if (!MEMORY[mine]!.contains(key)) MEMORY[mine]!.add(key);
+  saveMemory();
+}
+
+String firstNameKey(String? name) {
+  final toks = ws(_cmp(name ?? ""));
+  if (toks.isEmpty) return "";
+  if (const {"عبد", "ابو", "ام", "ابي"}.contains(toks[0]) && toks.length > 1) {
+    return toks[0] + " " + toks[1];
+  }
+  return toks[0];
+}
+
+void applyMemoryHints(List<Map<String, dynamic>> records) {
+  for (final r in records) {
+    for (final d in (r["donors"] as List).cast<Map<String, dynamic>>()) {
+      if (str_(d["hint"]).isEmpty) {
+        d["hint"] = memoryGender(firstNameKey(str_(d["name"])));
+      }
+    }
+  }
+}
+
+String writeExcluded() {
+  final path = "${getAppDirectory()}/excluded_records_cleaner.txt";
+  if (EXCLUDED.isEmpty) return "";
+  final body = <String>[];
+  for (final r in EXCLUDED) {
+    final rr = Map<String, dynamic>.from(r);
+    rr["no"] = "-";
+    body.add(formatRecord(rr));
+  }
+  File(path).writeAsStringSync(body.join("\n") + "\n");
+  return path;
+}
+
+/// بيطبّق إعدادات الوكيل (لوجو / أرقام / اسم المؤسسة) على نسخة من السجل قبل
+/// بناء الـPDF، عشان اللوجو اللي اتحدد في تاب القوائم يظهر فعلًا في الملف.
+Map<String, dynamic> applyAgentSettings(Map<String, dynamic> record) {
+  final st = readAgentSettings(str_(record["category"]).trim());
+  if (st.isEmpty) return record;
+  final out = Map<String, dynamic>.from(record);
+  final logo = str_(st["logo_path"]).trim();
+  if (logo.isNotEmpty && File(logo).existsSync()) {
+    out["logo_override_path"] = logo;
+  }
+  final phones = st["phones"];
+  if (phones is List && phones.any((p) => p.toString().trim().isNotEmpty)) {
+    out["phones_override"] = phones;
+  }
+  final org = str_(st["org_name"]).trim();
+  if (st["use_custom"] == true && org.isNotEmpty) out["org_name_override"] = org;
+  return out;
+}
+
+/// أسماء المناديب: المحفوظين في القوائم + الافتراضيين.
+List<String> listAgentNames() {
+  final out = <String>[];
+  try {
+    final all = _readOptionsData()["agent_settings"];
+    if (all is Map) out.addAll(all.keys.map((k) => k.toString()));
+  } catch (_) {}
+  for (final k in AGENT_DEFAULTS.keys) {
+    if (!out.contains(k)) out.add(k);
+  }
+  return out;
+}
+
+String _curYm() {
+  final n = DateTime.now();
+  return "${n.year}${n.month.toString().padLeft(2, "0")}";
+}
+
+/// رقم البداية اللي ظبطه المستخدم لوكيل في الشهر الحالي (بيتصفّر لوحده الشهر الجاي).
+int serialFloor(String agent) {
+  final v = _readCounters()["serial_floor"];
+  if (v is Map && v["ym"] == _curYm() && v["agents"] is Map) {
+    final n = (v["agents"] as Map)[agent];
+    return n is int ? n : int.tryParse("$n") ?? 0;
+  }
+  return 0;
+}
+
+void setSerialFloor(String agent, int n) {
+  try {
+    final d = _readCounters();
+    final v = d["serial_floor"];
+    final agents = (v is Map && v["ym"] == _curYm() && v["agents"] is Map)
+        ? Map<String, dynamic>.from(v["agents"] as Map)
+        : <String, dynamic>{};
+    agents[agent] = n < 0 ? 0 : n;
+    d["serial_floor"] = {"ym": _curYm(), "agents": agents};
+    _atomicWriteJson(getPaths()["counters"]!, d);
+  } catch (_) {}
+}
+
+/// الأكواد المحجوزة اللي رقمها في شهر معين (قديم من غير تاريخ = بيتحسب لو الشهر بيطابق).
+Set<String> reservedCodesForMonth(String mm) {
+  final d = _readCounters();
+  final meta = d["reserved_ym"] is Map ? d["reserved_ym"] as Map : const {};
+  final cur = _curYm();
+  final curMm = cur.substring(4);
+  final out = <String>{};
+  for (final c in reservedCodes()) {
+    final m = RegExp(r"-(\d{2})(\d{2})-\d+$").firstMatch(c);
+    if (m == null || m.group(2) != mm) continue;
+    final y = meta[c];
+    if (y == null || mm != curMm || y == cur) out.add(c);
+  }
+  return out;
+}

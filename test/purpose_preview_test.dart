@@ -1,0 +1,28 @@
+import 'font_helper.dart';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:donor_app/engine/engine.dart';
+import 'package:donor_app/add_tab.dart';
+
+void main() {
+  setUpAll(loadFonts);
+  testWidgets('purpose list hides udhiyah in dhabaih mode', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final dir = Directory('/tmp/purpose_home');
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+    dir.createSync(recursive: true);
+    setAppDir(dir.path);
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(textDirection: TextDirection.rtl, child: AddTab(onSaved: () {})),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صدقة').first);
+    await tester.pumpAndSettle();
+    expect(find.text('أضحية'), findsNothing);
+    expect(find.text('عقيقة'), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('purpose_dhabaih.png'));
+  });
+}
