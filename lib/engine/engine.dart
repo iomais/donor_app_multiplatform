@@ -1,23 +1,36 @@
 // ============================================================
-// main_max (donor_patched8) — faithful Dart port of the data layer
-// Ported function-by-function from the Python source. No tkinter,
-// no neonize (listening removed at Islam's request).
+// نقطة الدخول للمحركين: محرك الدارت في dart/ ومحرك الراست في rust/.
+// parseAll بتختار المحرك الشغال، وبترجع لمحرك الدارت لو الراست مش متاح.
 // ============================================================
-library engine;
+library engine_dispatch;
 
-import 'dart:convert';
-import 'dart:io';
-import 'dart:math';
-
+import 'dart/engine.dart';
+import 'rust/engine_rust.dart';
 import 'rust/rust_core.dart';
 
-part 'engine_helpers.dart';
-part 'engine_data.dart';
-part 'engine_core.dart';
-part 'engine_donor.dart';
-part 'engine_start.dart';
-part 'engine_record.dart';
-part 'engine_pipeline.dart';
-part 'engine_rust.dart';
-part 'engine_store.dart';
-part 'engine_display.dart';
+export 'dart/engine.dart';
+
+/// المحرك الشغال فعليًا: 'rust' أو 'dart'.
+String activeEngine = 'dart';
+
+/// بيتنادى مرة عند بداية التطبيق.
+void initEngine({bool preferRust = true}) {
+  if (!preferRust) {
+    activeEngine = 'dart';
+    return;
+  }
+  final core = RustCore.tryLoad();
+  activeEngine = core == null ? 'dart' : 'rust';
+}
+
+/// بيحلل نص واتساب بالمحرك الشغال.
+(List<Map<String, dynamic>>, int) parseAll(String text, {int startNo = 1}) {
+  if (activeEngine == 'rust') {
+    try {
+      return parseAllRust(text, startNo: startNo);
+    } catch (_) {
+      activeEngine = 'dart'; // لو حصل خطأ في المكتبة، نكمل بمحرك الدارت
+    }
+  }
+  return parseAllDart(text, startNo: startNo);
+}

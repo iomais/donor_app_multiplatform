@@ -33,8 +33,9 @@
 
 ## هيكل المشروع
 
-المستودع فيه **محركين** لتحليل الرسائل: محرك Dart الأصلي، ومحرك Rust المشترك مع نسخة
-سطح المكتب. التطبيق بيستخدم Rust افتراضيًا، وبيرجع لمحرك Dart لو مكتبة Rust مش موجودة.
+المستودع فيه **محركان** لتحليل الرسائل، جانب بعض في نفس المكان:
+محرك Dart الأصلي، ومحرك Rust المشترك مع نسخة سطح المكتب. التطبيق بيستخدم Rust افتراضيًا،
+وبيرجع لمحرك Dart لو مكتبة Rust مش موجودة.
 
 ```
 donor_app/
@@ -48,16 +49,21 @@ donor_app/
 │   ├── pdf_builder.dart       # إنشاء ملفات PDF للطباعة
 │   ├── site_print_screen.dart # معاينة طباعة الموقع داخل WebView
 │   ├── crop_screen.dart       # قص وضبط الصور (شعار الوكيل)
-│   └── engine/                # كور الدارت: محرك التحليل وتخزين البيانات
-│       ├── engine.dart        # نقطة التجميع (part files)
-│       ├── engine_pipeline.dart # parseAllDart — التحليل بمحرك Dart
-│       ├── engine_rust.dart   # parseAll — بيختار المحرك، وparseAllRust
-│       └── rust/rust_core.dart # جسر dart:ffi لمحرك Rust
-├── rust/                      # كور الراست (نفس كور سطح المكتب)
+│   └── engine/                # المحركان
+│       ├── engine.dart        # نقطة الدخول: parseAll بتختار المحرك الشغال
+│       ├── dart/              # محرك الدارت (الأصلي)
+│       │   ├── engine.dart    # مكتبة المحرك (part files)
+│       │   ├── engine_pipeline.dart  # parseAllDart — التحليل
+│       │   ├── engine_record.dart    # بناء السجل والمتبرعين
+│       │   └── ...            # core / donor / start / store / display
+│       └── rust/              # محرك الراست (واجهة التطبيق)
+│           ├── engine_rust.dart # parseAllRust — نفس المخرجات
+│           └── rust_core.dart   # جسر dart:ffi: تحميل المكتبة والنداء عليها
+├── rust/                      # كود كور الراست (نفس كور سطح المكتب)
 │   ├── donor_core/            # نسخة من core/ في مستودع donors_app_desktop
 │   │   ├── src/lib.rs         # التخزين والتصدير/الاستيراد + parse_whatsapp_text
 │   │   └── src/parse/         # محلّل رسائل الواتساب كامل (all, record, donor, intent…)
-│   ├── donor_ffi/             # واجهة C رقيقة فوق donor_core
+│   ├── donor_ffi/             # واجهة C رقيقة فوق الكور
 │   │   └── src/lib.rs         # donor_parse_whatsapp / donor_parse_txt / donor_free
 │   └── README.md              # إزاي تبني الكور للأندرويد
 ├── android/
@@ -66,16 +72,15 @@ donor_app/
 ├── tool/build_rust_android.sh # بيبني محرك Rust ويحدّث jniLibs (cargo-ndk)
 ├── assets/fonts/              # خط Tajawal والشعارات
 ├── test/                      # الاختبارات (وحدات + golden)
-├── bin/                       # أدوات مساعدة لتجربة المحرك وملفات PDF
-└── android/                   # مشروع أندرويد
+└── bin/                       # أدوات مساعدة لتجربة المحرك وملفات PDF
 ```
 
 ### إزاي التطبيق بيختار المحرك
 
-- عند بداية التطبيق `initEngine()` بتحمّل `libdonor_ffi.so` مرة واحدة.
-- `parseAll()` في `lib/engine/engine_rust.dart` بتبعت النص لمحرك Rust وتستقبل JSON.
+- عند بداية التطبيق `initEngine()` في `lib/engine/engine.dart` بتحمّل `libdonor_ffi.so` مرة واحدة.
+- `parseAll()` بتستخدم `parseAllRust` (محرك الراست) لو المكتبة اتحمّلت، وإلا `parseAllDart`.
 - الخطوات اللي بتعتمد على حالة التطبيق (أكواد الوكلاء، الذاكرة، ترقيم السجلات) بتفضل في Dart.
-- لو المكتبة مش موجودة أو حصل خطأ في النداء، بترجع تلقائيًا لمحرك Dart.
+- لو حصل خطأ أثناء النداء، التطبيق بيرجع لمحرك Dart بدل ما يقع.
 - تبويب **تهيئة** بيعرض شيب صغير: «المحرك: Rust» أو «المحرك: Dart» حسب اللي حلّل النص فعلاً.
 
 ## المتطلبات

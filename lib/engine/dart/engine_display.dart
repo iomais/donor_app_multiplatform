@@ -26,7 +26,7 @@ List<Map<String, dynamic>> homeRecordFromMessage(
   final savedExcluded = List<Map<String, dynamic>>.from(EXCLUDED);
   List<Map<String, dynamic>> records;
   try {
-    records = parseAll(raw, startNo: 1).$1;
+    records = parseAllDart(raw, startNo: 1).$1;
   } finally {
     EXCLUDED
       ..clear()
