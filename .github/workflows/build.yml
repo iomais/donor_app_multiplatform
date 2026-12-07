@@ -54,7 +54,9 @@ jobs:
           flutter build apk --release --target-platform android-arm64
 
       - name: اختبارات الواجهة
-        run: flutter test $(ls test/*_test.dart | grep -v -e widget_test -e golden)
+        run: |
+          cargo build --release -p donor_ffi
+          LD_LIBRARY_PATH="$PWD/target/release" flutter test $(ls test/*_test.dart | grep -v -e widget_test -e golden)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -105,16 +107,20 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          Copy-Item desktop/target/release/donors-desktop.exe out/DonorsDesktop.exe -Force
+          # مساحة العمل في الجذر، فالمخرجات بتطلع في target/release مش desktop/target/release
+          $exe = "target/release/donors-desktop.exe"
+          if (-not (Test-Path $exe)) { $exe = "desktop/target/release/donors-desktop.exe" }
+          if (-not (Test-Path $exe)) { throw "مفيش ملف تنفيذي لسطح المكتب" }
+          Copy-Item $exe out/DonorsDesktop.exe -Force
           Copy-Item dist/donor_listener.exe out/donor_listener.exe -Force
           New-Item -ItemType Directory -Force -Path out/portable | Out-Null
           Copy-Item out/DonorsDesktop.exe out/portable/DonorsDesktop.exe -Force
           Copy-Item out/donor_listener.exe out/portable/donor_listener.exe -Force
           Compress-Archive -Path out/portable/* -DestinationPath out/DonorsDesktop-portable.zip -Force
           Remove-Item -Recurse -Force out/portable
-          if (Test-Path desktop/target/release/bundle/nsis) {
-            Get-ChildItem desktop/target/release/bundle/nsis -Filter *.exe | ForEach-Object {
-              Copy-Item $_.FullName "out/$($_.Name)" -Force
+          foreach ($nsis in @("target/release/bundle/nsis", "desktop/target/release/bundle/nsis")) {
+            if (Test-Path $nsis) {
+              Get-ChildItem $nsis -Filter *.exe | ForEach-Object { Copy-Item $_.FullName "out/$($_.Name)" -Force }
             }
           }
           Get-ChildItem out | Format-Table Name, Length
