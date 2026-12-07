@@ -1,0 +1,126 @@
+name: بناء النسختين
+
+# مستودع واحد: نفس كور الراست بيتبني منه تطبيق الأندرويد وتطبيق سطح المكتب.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: أندرويد (Flutter + كور الراست)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: اختبارات الكور
+        run: cargo test -p donor_core
+
+      - name: تجهيز Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: تجهيز Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: stable
+
+      - name: تجهيز Android SDK و NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+
+      - name: تجهيز Rust لأهداف الأندرويد
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: بناء الكور للأندرويد (jniLibs)
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          bash tool/build_rust_android.sh
+
+      - name: بناء الـ APK
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+
+      - name: اختبارات الواجهة
+        run: flutter test $(ls test/*_test.dart | grep -v -e widget_test -e golden)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donor-app-android
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  desktop:
+    name: سطح المكتب (Tauri + نفس الكور)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تجهيز Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: كاش Rust
+        uses: swatinem/rust-cache@v2
+
+      - name: اختبارات الكور
+        shell: pwsh
+        run: |
+          cargo test -p donor_core
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: تجهيز Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: بناء المستمع (sidecar)
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller neonize segno
+          python -m PyInstaller --onefile --noconfirm --clean --name donor_listener --collect-all neonize --hidden-import segno desktop/sidecar/listener.py
+          if (-not (Test-Path dist/donor_listener.exe)) { throw "بناء المستمع فشل" }
+
+      - name: تجهيز Tauri CLI
+        run: npm install -g @tauri-apps/cli@^2
+
+      - name: بناء تطبيق سطح المكتب
+        working-directory: desktop
+        run: tauri build
+
+      - name: تجميع المخرجات
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item desktop/target/release/donors-desktop.exe out/DonorsDesktop.exe -Force
+          Copy-Item dist/donor_listener.exe out/donor_listener.exe -Force
+          New-Item -ItemType Directory -Force -Path out/portable | Out-Null
+          Copy-Item out/DonorsDesktop.exe out/portable/DonorsDesktop.exe -Force
+          Copy-Item out/donor_listener.exe out/portable/donor_listener.exe -Force
+          Compress-Archive -Path out/portable/* -DestinationPath out/DonorsDesktop-portable.zip -Force
+          Remove-Item -Recurse -Force out/portable
+          if (Test-Path desktop/target/release/bundle/nsis) {
+            Get-ChildItem desktop/target/release/bundle/nsis -Filter *.exe | ForEach-Object {
+              Copy-Item $_.FullName "out/$($_.Name)" -Force
+            }
+          }
+          Get-ChildItem out | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donors-desktop-windows
+          path: out/*
+          if-no-files-found: error
