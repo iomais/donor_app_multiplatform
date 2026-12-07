@@ -7,6 +7,7 @@ library rust_core;
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 
@@ -23,6 +24,20 @@ class RustParseResult {
   final List<Map<String, dynamic>> records;
   final List<Map<String, dynamic>> excluded;
   final int ignored;
+
+  factory RustParseResult.fromData(Map<String, dynamic> data) {
+    if (data['error'] != null) {
+      throw StateError('Rust core: ${data['error']}');
+    }
+    List<Map<String, dynamic>> asList(dynamic v) => ((v as List?) ?? const [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    return RustParseResult(
+      asList(data['records']),
+      asList(data['excluded']),
+      (data['ignored'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 class RustCore {
@@ -70,20 +85,26 @@ class RustCore {
 
   /// نص واتساب كامل -> سجلات + المستبعد + عدد المتجاهل.
   RustParseResult parseWhatsapp(String text) {
-    final raw = _call(_parse, text);
-    final data = jsonDecode(raw) as Map<String, dynamic>;
-    if (data['error'] != null) {
-      throw StateError('Rust core: ${data['error']}');
-    }
-    List<Map<String, dynamic>> asList(dynamic v) => ((v as List?) ?? const [])
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
-    return RustParseResult(
-      asList(data['records']),
-      asList(data['excluded']),
-      (data['ignored'] as num?)?.toInt() ?? 0,
-    );
+    return RustParseResult.fromData(_decode(_call(_parse, text)));
   }
+
+  /// نفس التحليل بس في isolate منفصل: الـ UI ما يتجمدش أثناءه.
+  /// الاستدعاء المتزامن بيقفل الـ isolate الرئيسي طول ما Rust بيحلل.
+  static Future<RustParseResult> parseWhatsappAsync(String text) async {
+    final data = await Isolate.run(() => _parseInIsolate(text));
+    return RustParseResult.fromData(data);
+  }
+
+  static Map<String, dynamic> _parseInIsolate(String text) {
+    final core = tryLoad();
+    if (core == null) {
+      throw StateError('rust core not loaded: ${_loadError ?? 'unknown'}');
+    }
+    return core._decode(core._call(core._parse, text));
+  }
+
+  Map<String, dynamic> _decode(String raw) =>
+      jsonDecode(raw) as Map<String, dynamic>;
 
   /// تصدير TXT من الموقع -> سجلات.
   List<Map<String, dynamic>> parseTxt(String text) {

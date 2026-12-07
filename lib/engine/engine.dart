@@ -23,6 +23,23 @@ void initEngine({bool preferRust = true}) {
   activeEngine = core == null ? 'dart' : 'rust';
 }
 
+/// نسخة غير متزامنة: محرك Rust بيحلل في isolate منفصل فالواجهة ما تتجمدش.
+/// محرك Dart بيفضل على الـ isolate الرئيسي لأنه بيقرا حالة التطبيق
+/// (الأكواد، الذاكرة، القواعد) من الذاكرة المحمّلة، فبنسبقها بإطار واحد
+/// عشان مؤشر الانتظار يظهر قبل ما يبدأ.
+Future<(List<Map<String, dynamic>>, int)> parseAllAsync(String text,
+    {int startNo = 1}) async {
+  if (activeEngine == 'rust') {
+    try {
+      return await parseAllRustAsync(text, startNo: startNo);
+    } catch (_) {
+      activeEngine = 'dart'; // لو حصل خطأ في المكتبة، نكمل بمحرك الدارت
+    }
+  }
+  await Future<void>.delayed(Duration.zero);
+  return parseAllDart(text, startNo: startNo);
+}
+
 /// بيحلل نص واتساب بالمحرك الشغال.
 (List<Map<String, dynamic>>, int) parseAll(String text, {int startNo = 1}) {
   if (activeEngine == 'rust') {

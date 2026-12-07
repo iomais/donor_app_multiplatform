@@ -19,5 +19,6 @@ pub mod post_lines;
 pub mod record;
 pub mod record_parse;
 pub mod settings;
+pub mod slaughter;
 pub mod start;
 pub mod text;

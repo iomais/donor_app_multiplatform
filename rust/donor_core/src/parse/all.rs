@@ -40,6 +40,7 @@ pub struct Record {
     pub donors: Vec<Donor>,
     pub notes: Vec<String>,
     pub flags: Vec<String>,
+    pub slaughter: Vec<String>,
 }
 
 impl Record {
@@ -55,6 +56,7 @@ impl Record {
             donors: p.donors,
             notes: p.notes,
             flags: p.flags,
+            slaughter: p.slaughter,
         }
     }
 }

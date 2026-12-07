@@ -40,7 +40,7 @@ fn is_match(rx: &Regex, s: &str) -> bool {
 }
 
 fn re(pattern: &str) -> Option<Regex> {
-    Regex::new(pattern).ok()
+    regexes::cached(pattern).cloned()
 }
 
 fn has_letter(s: &str) -> bool {

@@ -71,7 +71,7 @@ fn keep_rahma_after_kin(nt: &str) -> bool {
             r#"(?<![\u0621-\u064A])و(?:ال)?(?:والد|زوج|اخ|اخت|ام|اب|ابن|بنت|جد)[\u0621-\u064A]*\s+(?:{})"#,
             regexes::rahma_re().as_str()
         );
-        Regex::new(&pat).expect("keep_rahma regex")
+        regexes::cached(&pat).expect("keep_rahma regex").clone()
     });
     is_match(rx, nt)
 }
@@ -244,9 +244,9 @@ fn expand_abbr_titles(text: &str) -> String {
 fn fix_broken_titles(text: &str) -> String {
     let mut out = text.to_string();
     for pat in regexes::_BROKEN_TITLE_RE {
-        let rx = match Regex::new(pat) {
-            Ok(r) => r,
-            Err(_) => continue,
+        let rx = match regexes::cached(pat) {
+            Some(r) => r,
+            None => continue,
         };
         let replaced = rx
             .replace_all(&out, |c: &fancy_regex::Captures| {

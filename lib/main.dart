@@ -157,6 +157,7 @@ class _HomeTabState extends State<HomeTab> {
   List<Map<String, dynamic>> _records = [];
   int _ignored = 0;
   bool _analyzed = false;
+  bool _busy = false;
   final Set<int> _approved = {};
 
   @override
@@ -165,17 +166,26 @@ class _HomeTabState extends State<HomeTab> {
     super.dispose();
   }
 
-  void _analyze() {
+  Future<void> _analyze() async {
+    if (_busy) return;
     final text = _ctrl.text;
     if (text.trim().isEmpty) return;
-    final res = parseAll(text, startNo: 1);
-    writeExcluded();
-    setState(() {
-      _records = res.$1;
-      _ignored = res.$2;
-      _analyzed = true;
-      _approved.clear();
-    });
+    // بنقفل الزر ونعرض مؤشر انتظار قبل ما التحليل يبدأ،
+    // والتحليل نفسه شغال بره الـ UI thread (isolate) فالشاشة ما بتتجمدش.
+    setState(() => _busy = true);
+    try {
+      final res = await parseAllAsync(text, startNo: 1);
+      if (!mounted) return;
+      writeExcluded();
+      setState(() {
+        _records = res.$1;
+        _ignored = res.$2;
+        _analyzed = true;
+        _approved.clear();
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _paste() async {
@@ -250,8 +260,14 @@ class _HomeTabState extends State<HomeTab> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: _analyze,
-                    icon: const Icon(Icons.play_arrow),
+                    onPressed: _busy ? null : _analyze,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.play_arrow),
                     label: const Text('تحليل'),
                   ),
                 ),

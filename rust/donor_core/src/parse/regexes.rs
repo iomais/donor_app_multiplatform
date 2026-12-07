@@ -17,6 +17,24 @@ macro_rules! pyre {
     };
 }
 
+
+// Cache for regexes built at call sites that are not covered by the pyre! table.
+// Building a Regex costs hundreds of microseconds; several parse functions build one
+// per line, which dominated the parse time on a long paste.
+pub fn cached(pat: &str) -> Option<&'static Regex> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static CACHE: OnceLock<Mutex<HashMap<String, &'static Regex>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = cache.lock().ok()?;
+    if let Some(r) = map.get(pat) {
+        return Some(*r);
+    }
+    let rx: &'static Regex = Box::leak(Box::new(Regex::new(pat).ok()?));
+    map.insert(pat.to_string(), rx);
+    Some(rx)
+}
+
 pyre!(abbr_title_re, "^\\s*(?:([دأإا])(?:\\s*[./]\\s*|\\.\\s*|\\s+)|(م)\\s*[./]\\s*)(?=\\S)");
 pyre!(abdullah_typo_re, "^عبدلل[هة]$");
 pyre!(alayha_before_rahma_re, "\\(?\\s*علي(?:ه|ها|هم|هما)\\s+(?=(?:رحمه|رحمها|رحمهم|رحمهما)\\s+الله)");

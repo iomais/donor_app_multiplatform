@@ -7,6 +7,7 @@ use super::intent::{
     strip_recipient,
 };
 use super::text::norm;
+use crate::parse::regexes;
 
 fn is_match(rx: &Regex, s: &str) -> bool {
     rx.is_match(s).unwrap_or(false)
@@ -20,7 +21,7 @@ pub struct IntentionResult {
 }
 
 fn re_sub_first_an(s: &str) -> String {
-    if let Ok(rx) = Regex::new(r"^\s*[اأإ]ن\s+") {
+    if let Some(rx) = regexes::cached(r"^\s*[اأإ]ن\s+") {
         return rx.replace(s, "").into_owned();
     }
     s.to_string()
@@ -35,7 +36,7 @@ const NOTE_INTENT_FILLER: &[&str] = &[
 /// نية مستخرجة من ملاحظة دعاء: بيرجّع (النية، هل الملاحظة نية وبس فتشال؟)
 fn note_intention(note: &str) -> Option<(String, bool)> {
     let nn = norm(note);
-    let rx = Regex::new(r"(?<![ء-ي])(?:بال)?(شفاء|شفا|فداء|فدو|فديه|بركه|ستر|حفظ)(?![ء-ي])").ok()?;
+    let rx = regexes::cached(r"(?<![ء-ي])(?:بال)?(شفاء|شفا|فداء|فدو|فديه|بركه|ستر|حفظ)(?![ء-ي])")?;
     let caps = rx.captures(&nn).ok()??;
     let word = caps.get(1)?.as_str().to_string();
     let canon = match word.as_str() {
@@ -49,11 +50,11 @@ fn note_intention(note: &str) -> Option<(String, bool)> {
     let mut rest = rx.replace(&nn, " ").into_owned();
     for w in NOTE_INTENT_FILLER {
         let pat = format!(r"(?<![ء-ي]){}(?![ء-ي])", fancy_regex::escape(w));
-        if let Ok(r) = Regex::new(&pat) {
+        if let Some(r) = regexes::cached(&pat) {
             rest = r.replace_all(&rest, " ").into_owned();
         }
     }
-    if let Ok(r) = Regex::new(r"[^ء-يA-Za-z0-9]+") {
+    if let Some(r) = regexes::cached(r"[^ء-يA-Za-z0-9]+") {
         rest = r.replace_all(&rest, " ").into_owned();
     }
     Some((canon.to_string(), rest.split_whitespace().count() == 0))
@@ -151,7 +152,7 @@ pub fn resolve_intention(
                 .collect();
             if !shifa.is_empty() {
                 let mut sh = shifa[0].clone();
-                if let Ok(rx) = Regex::new(r"^(?:ال)?شفاء\s+من\b") {
+                if let Some(rx) = regexes::cached(r"^(?:ال)?شفاء\s+من\b") {
                     if is_match(&rx, &norm(&sh)) {
                         sh = "الشفاء".to_string();
                     }
@@ -170,7 +171,7 @@ pub fn resolve_intention(
 
     if chosen.is_empty() && use_notes {
         let mut hit: Option<(usize, Vec<String>, bool)> = None;
-        let bene = Regex::new(r"^بني[هت]\b").ok();
+        let bene = regexes::cached(r"^بني[هت]\b");
         for (ni, n) in notes.iter().enumerate() {
             let nn = norm(n).trim().to_string();
             let matches = bene.as_ref().map(|rx| is_match(rx, &nn)).unwrap_or(false);
@@ -241,7 +242,7 @@ pub fn resolve_intention(
         }
         s
     };
-    if let Ok(rx) = Regex::new(r"^(?:ال)?(?:فدو|فداء)\s+و(?:ال)?بركه$") {
+    if let Some(rx) = regexes::cached(r"^(?:ال)?(?:فدو|فداء)\s+و(?:ال)?بركه$") {
         if is_match(&rx, norm(&intention).trim()) {
             intention = "الفداء والبركة".to_string();
         }

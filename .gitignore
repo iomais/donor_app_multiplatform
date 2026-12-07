@@ -69,3 +69,9 @@ key.properties
 *.apk
 *.aab
 SEED_NOTES.txt
+
+# Rust build artifacts
+rust/target/
+
+# Golden test failure output
+test/failures/

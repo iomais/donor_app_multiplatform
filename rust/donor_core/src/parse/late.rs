@@ -7,7 +7,7 @@ use super::regexes;
 use super::text::norm;
 
 fn re(pattern: &str) -> Option<Regex> {
-    Regex::new(pattern).ok()
+    regexes::cached(pattern).cloned()
 }
 
 fn trim_punct(s: &str) -> &str {

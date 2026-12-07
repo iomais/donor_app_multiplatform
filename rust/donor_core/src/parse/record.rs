@@ -34,16 +34,17 @@ pub struct Donor {
 
 fn rahma_sfx_re() -> &'static Regex {
     static CELL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    CELL.get_or_init(|| Regex::new(r"\s+-\s+(?:رحمه|رحمها|رحمهم|رحمهما)\s+الله\s*$").unwrap())
+    CELL.get_or_init(|| regexes::cached(r"\s+-\s+(?:رحمه|رحمها|رحمهم|رحمهما)\s+الله\s*$").unwrap().clone())
 }
 
 fn desc_split_re() -> &'static Regex {
     static CELL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     CELL.get_or_init(|| {
-        Regex::new(
+        regexes::cached(
             r"^(?P<d>(?:ال)?(?:مغفور|مرحوم)[ةه]?(?:\s+(?:لهم|لهما|لها|له))?)\s+(?P<x>(?:فقيده?|عريس|عروس|شريكه?)\s+\S+.*)$",
         )
         .unwrap()
+        .clone()
     })
 }
 
@@ -92,7 +93,7 @@ pub fn split_desc_titles(donors: &mut Vec<Donor>) {
             continue;
         }
         let mut desc = words[k..].join(" ");
-        if let Ok(rx) = Regex::new(r"\bفقيده\b") {
+        if let Some(rx) = regexes::cached(r"\bفقيده\b") {
             desc = rx.replace_all(&desc, "فقيدة").into_owned();
         }
         d.title1 = words[..k].join(" ");

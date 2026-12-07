@@ -66,7 +66,7 @@ impl RecordCtx {
             s = format!("من {}", s);
             self.state.from_pending = false;
         }
-        if let Ok(rx) = Regex::new(r"\s+عن\s*$") {
+        if let Some(rx) = regexes::cached(r"\s+عن\s*$") {
             s = rx.replace(&s, "").into_owned();
         }
         for (a, b) in [("الدعاء لسه", "الدعاء له")] {

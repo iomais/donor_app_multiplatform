@@ -91,7 +91,7 @@ pub fn parse_start(line: &str) -> StartLine {
         let digit: String = line[ks..ke].chars().filter(|c| arabic_digit(*c).is_some()).collect();
         out.count = digit.chars().next().and_then(arabic_digit).unwrap_or(1);
         raw = regexes::keycap_re().replace_all(line, " ").into_owned();
-        if let Ok(rx) = Regex::new(r"^\s*((?:[0-9\u{0660}-\u{0669}]\u{fe0f}?\u{20e3}\s*)+)") {
+        if let Some(rx) = regexes::cached(r"^\s*((?:[0-9\u{0660}-\u{0669}]\u{fe0f}?\u{20e3}\s*)+)") {
             if let Ok(Some(c)) = rx.captures(line) {
                 if let Some(m) = c.get(1) {
                     let digits: String = regexes::keycap_re()
@@ -110,7 +110,7 @@ pub fn parse_start(line: &str) -> StartLine {
                 }
             }
         }
-    } else if let Ok(rx) = Regex::new(r"^\s*(\d{1,3})\s*[-.)]?\s+") {
+    } else if let Some(rx) = regexes::cached(r"^\s*(\d{1,3})\s*[-.)]?\s+") {
         if let Ok(Some(c)) = rx.captures(line) {
             if let Some(m) = c.get(1) {
                 out.count = m.as_str().parse::<i64>().unwrap_or(1);
@@ -137,7 +137,7 @@ pub fn parse_start(line: &str) -> StartLine {
             if full(regexes::animal_dual_re(), g.as_str()) && out.count == 1 && !had_keycap {
                 out.count = 2;
             }
-            if let Ok(rx) = Regex::new(r"^\s+([0-9\u{0660}-\u{0669}]{1,3})(?![0-9\u{0660}-\u{0669}])") {
+            if let Some(rx) = regexes::cached(r"^\s+([0-9\u{0660}-\u{0669}]{1,3})(?![0-9\u{0660}-\u{0669}])") {
                 if let Ok(Some(mc)) = rx.captures(&nl[g.end()..]) {
                     if let Some(num) = mc.get(1) {
                         out.count = num.as_str().parse::<i64>().unwrap_or(out.count);
@@ -165,7 +165,7 @@ pub fn parse_start(line: &str) -> StartLine {
         }
     }
     let head_slice: String = nl.chars().take(cut0).collect();
-    if let Ok(rx) = Regex::new(r"\S+") {
+    if let Some(rx) = regexes::cached(r"\S+") {
         for m in rx.find_iter(&head_slice).flatten() {
             let w = m.as_str();
             if full(regexes::animal_re(), w)
@@ -316,7 +316,7 @@ fn leftover_of(head: &str, fida: bool, fidya_siyam: bool, typo: bool, typo_spans
         .join(" ")
         .trim_matches(|c| " .,-_:/،".contains(c))
         .to_string();
-    let has_letters = Regex::new(r"[\u{0621}-\u{064A}]{2,}")
+    let has_letters = regexes::cached(r"[\u{0621}-\u{064A}]{2,}")
         .map(|rx| is_match(&rx, &left))
         .unwrap_or(false);
     if has_letters { left } else { String::new() }

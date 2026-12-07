@@ -590,6 +590,7 @@ pub fn parse_whatsapp_text(text: &str) -> Vec<Value> {
                 "title1": "",
                 "notes": r.notes,
                 "flags": r.flags,
+                "slaughter": r.slaughter,
                 "donors": r.donors.iter().map(|d| json!({
                     "title1": d.title1, "title2": d.title2, "name": d.name,
                     "gender": d.gender, "hint": d.hint, "sook": d.sook,

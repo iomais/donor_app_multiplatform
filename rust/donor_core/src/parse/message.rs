@@ -32,9 +32,9 @@ pub fn canon_rahma(text: &str) -> String {
     let heads = ["رحمة الله علي", "رحم", "رحم", "رحم"];
     let tails = ["", " الله", " الله", " الله"];
     for (i, pat) in regexes::_RAHMA_CANON_RULES.iter().enumerate() {
-        let rx = match Regex::new(pat) {
-            Ok(r) => r,
-            Err(_) => continue,
+        let rx = match regexes::cached(pat) {
+            Some(r) => r,
+            None => continue,
         };
         let nt = norm(&out);
         let mut hits: Vec<(usize, usize, String)> = Vec::new();
@@ -63,9 +63,9 @@ pub fn canon_rahma(text: &str) -> String {
         }
     }
     for pat in regexes::_RAHMA_TAIL_RULES {
-        let rx = match Regex::new(pat) {
-            Ok(r) => r,
-            Err(_) => continue,
+        let rx = match regexes::cached(pat) {
+            Some(r) => r,
+            None => continue,
         };
         let nt = norm(&out);
         let mut hits: Vec<(usize, usize, String)> = Vec::new();
@@ -160,7 +160,7 @@ pub fn is_start_line(line: &str) -> bool {
     if is_match(regexes::animal_re(), &nl) {
         return has_purpose;
     }
-    let num_rx = Regex::new(r"^\s*\d{1,3}\s*[-.)]?\s+").expect("num");
+    let num_rx = regexes::cached(r"^\s*\d{1,3}\s*[-.)]?\s+").expect("num");
     let starts_with_number = is_match(regexes::keycap_re(), line) || is_match(&num_rx, line);
     has_purpose && is_match(regexes::an_token(), &nl) && starts_with_number
 }
@@ -199,7 +199,7 @@ pub fn is_chatter_line(line: &str) -> bool {
     }
     regexes::CHATTER_RES
         .iter()
-        .filter_map(|p| Regex::new(p).ok())
+        .filter_map(|p| regexes::cached(p))
         .any(|rx| full_match(&rx, &n))
 }
 

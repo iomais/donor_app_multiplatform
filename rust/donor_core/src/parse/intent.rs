@@ -73,7 +73,7 @@ pub fn canon_intention_item(item: &str, first: bool) -> (String, String) {
         }
     }
     let mut t = toks.join(" ");
-    if let Ok(rx) = Regex::new(r"\s+لكل\s+من$") {
+    if let Some(rx) = regexes::cached(r"\s+لكل\s+من$") {
         t = rx.replace(&t, "").into_owned();
     }
     let n = t.split_whitespace().map(norm).collect::<Vec<_>>().join(" ");
@@ -90,13 +90,13 @@ pub fn canon_intention_item(item: &str, first: bool) -> (String, String) {
     if let Some(v) = map_get(&phrase_fix, &n) {
         return (v.to_string(), String::new());
     }
-    if let Ok(rx) = Regex::new(r"^(?:فدو|فداء)\s+للشفاء$") {
+    if let Some(rx) = regexes::cached(r"^(?:فدو|فداء)\s+للشفاء$") {
         if is_match(&rx, &n) {
             return ("الفداء والشفاء".to_string(), String::new());
         }
     }
     if first {
-        if let Ok(rx) = Regex::new(r"^(?:ال)?شكرا?\s+لله\s+(?:علي|على)\s+\S") {
+        if let Some(rx) = regexes::cached(r"^(?:ال)?شكرا?\s+لله\s+(?:علي|على)\s+\S") {
             if is_match(&rx, &n) {
                 return ("الشكر".to_string(), t);
             }
@@ -142,7 +142,7 @@ pub fn canon_intention_item(item: &str, first: bool) -> (String, String) {
 /// توحيد كلمة النية ("صحتهم" -> "الصحة" ...).
 pub fn fix_intention(t: &str) -> String {
     let mut s = t.to_string();
-    if let Ok(rx) = Regex::new(
+    if let Some(rx) = regexes::cached(
         r"(?<![ء-ي])(?:(?P<a>صحت)|(?P<b>رزق)|(?P<c>عمر)|(?P<d>حياة|حيات))(?:هم|ها|ه|هما|نا|ي|ك)(?![ء-ي])",
     ) {
         let mut out = String::new();
@@ -251,7 +251,7 @@ pub fn strip_recipient(item: &str) -> String {
 
 /// سطر كله عبارات نية = سطر نية.
 pub fn is_intention_line(s: &str) -> bool {
-    let line_punct = Regex::new(r"[.,،؛:\-–—…]+").unwrap();
+    let line_punct = regexes::cached(r"[.,،؛:\-–—…]+").unwrap();
     let joined = line_tokens(s).join(" ");
     let n = line_punct
         .replace_all(&joined, " ")
@@ -268,7 +268,7 @@ pub fn is_intention_line(s: &str) -> bool {
     let mut hits = 0usize;
     for ph in phrases {
         let pat = format!(r"(?<![ء-ي])و?{}(?![ء-ي])", esc(ph));
-        if let Ok(rx) = Regex::new(&pat) {
+        if let Some(rx) = regexes::cached(&pat) {
             let before = rest.clone();
             let mut count = 0usize;
             let mut out = String::new();
@@ -284,7 +284,7 @@ pub fn is_intention_line(s: &str) -> bool {
             hits += count;
         }
     }
-    if let Ok(rx) = Regex::new(r"(?<![ء-ي])و(?![ء-ي])") {
+    if let Some(rx) = regexes::cached(r"(?<![ء-ي])و(?![ء-ي])") {
         rest = rx.replace_all(&rest, " ").into_owned();
     }
     hits > 0 && rest.trim().is_empty()
@@ -315,12 +315,12 @@ pub fn clean_intention_clause(s: &str) -> String {
 /// "شكر لله على ..." -> "الشكر لله" ، "" لو مش شكر.
 pub fn thanks_intention(s: &str) -> String {
     let joined = line_tokens(s).join(" ");
-    let rx = Regex::new(
+    let rx = regexes::cached(
         r"^و?(?P<w1>(?:ال)?(?:حمد|شكر)ا?)(?![ء-ي])\s+(?:(?P<w2>و?(?:ال)?(?:حمد|شكر)ا?)(?![ء-ي])|لله|ع|علي|على|ل)(?![ء-ي])",
     );
     let rx = match rx {
-        Ok(r) => r,
-        Err(_) => return String::new(),
+        Some(r) => r,
+        None => return String::new(),
     };
     let caps = match rx.captures(&joined) {
         Ok(Some(c)) => c,
@@ -346,7 +346,7 @@ pub fn thanks_intention(s: &str) -> String {
 
 /// سطر مكان (محافظة/مدينة/قرية...).
 pub fn is_location_line(s: &str) -> bool {
-    let split = Regex::new(r"[\s_.,،\-:/]+").unwrap();
+    let split = regexes::cached(r"[\s_.,،\-:/]+").unwrap();
     let toks: Vec<String> = split_re(&split, &norm(s))
         .into_iter()
         .filter(|t| !t.is_empty())
@@ -359,7 +359,7 @@ pub fn is_location_line(s: &str) -> bool {
 
 /// تنضيف جنب "بالتعاون مع".
 pub fn tidy_side(s: &str) -> String {
-    let urgent = Regex::new(r"ضرور[يى](?:\s+(?:غدا|اليوم|جدا|بكره|بكرة))?").unwrap();
+    let urgent = regexes::cached(r"ضرور[يى](?:\s+(?:غدا|اليوم|جدا|بكره|بكرة))?").unwrap();
     let a = urgent.replace_all(s, " ").into_owned();
     let b = regexes::emoji_re().replace_all(&a, " ").into_owned();
     b.split_whitespace()
@@ -585,7 +585,7 @@ pub fn object_intention_line(s: &str) -> Option<(String, String)> {
         return None;
     }
     let orig_left = &s[..ms_s.min(s.len())];
-    let rx = Regex::new(r"\s*(?:ان\s+شاء\s+الله|ب[إأا]ذن\s+الله)\s*").ok()?;
+    let rx = regexes::cached(r"\s*(?:ان\s+شاء\s+الله|ب[إأا]ذن\s+الله)\s*")?;
     let orig_left = rx.replace_all(orig_left, " ").into_owned();
     let left_out = orig_left.split_whitespace().collect::<Vec<_>>().join(" ");
     Some((left_out, right.join(" ")))

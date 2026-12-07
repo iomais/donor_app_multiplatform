@@ -13,6 +13,7 @@ use super::post_lines::parse_record_post_lines;
 use super::record::{finalize_record_donors, Donor, Memory};
 use super::regexes;
 use super::settings::{parse_record_header, ParseSettings};
+use super::slaughter;
 use super::start::parse_start;
 use super::text::norm;
 
@@ -42,11 +43,10 @@ fn cut_from(s: &str, n: usize) -> &str {
     }
 }
 
-fn child_donor_in_int_re() -> Option<Regex> {
-    Regex::new(
+fn child_donor_in_int_re() -> Option<&'static Regex> {
+    regexes::cached(
         r"(?<![ء-ي])(?P<title>للاطفال|الاطفال|للطفل|الطفل|للطفله|الطفله)(?![ء-ي])\s*/\s*(?P<name>[^،,؛;\n]+)",
     )
-    .ok()
 }
 
 impl RecordCtx {
@@ -91,9 +91,9 @@ impl RecordCtx {
     pub fn note_at_int(&mut self, s: &str) {
         let strip = |x: &str| -> String {
             let n = norm(x);
-            let n = match Regex::new(r"^بني[هت]\s+") {
-                Ok(rx) => rx.replace(&n, "").into_owned(),
-                Err(_) => n,
+            let n = match regexes::cached(r"^بني[هت]\s+") {
+                Some(rx) => rx.replace(&n, "").into_owned(),
+                None => n,
             };
             n.trim_matches(|c| c == ' ' || c == '.').to_string()
         };
@@ -125,6 +125,7 @@ pub struct ParsedRecord {
     pub donors: Vec<Donor>,
     pub notes: Vec<String>,
     pub flags: Vec<String>,
+    pub slaughter: Vec<String>,
 }
 
 /// يحلل سجل واحد: سطور قبل سطر البداية، سطر البداية، والسطور اللي بعده.
@@ -139,7 +140,18 @@ pub fn parse_record(
     ctx.mem_notes = mem.mem_notes.iter().cloned().collect();
     ctx.mem_ignored = mem.mem_ignored.iter().cloned().collect();
 
-    let (category, coop) = parse_record_header(pre_lines, settings, &mut ctx.notes);
+    // توصيات الذبح: بتتشال من السطور قبل التحليل، وبتتجمع في slaughter.
+    let mut slaughter: Vec<String> = Vec::new();
+    let pre_lines = slaughter::extract_lines(pre_lines, &mut slaughter);
+    let post_lines = slaughter::extract_lines(post_lines, &mut slaughter);
+    // سطر البداية: بنلقط "ضروري ..." بس من غير ما نغيّر السطر
+    for f in slaughter::extract_from_line(start_line).1 {
+        if !f.is_empty() && !slaughter.contains(&f) {
+            slaughter.push(f);
+        }
+    }
+
+    let (category, coop) = parse_record_header(&pre_lines, settings, &mut ctx.notes);
 
     // ---------- سطر البداية ----------
     let st = parse_start(start_line);
@@ -167,7 +179,7 @@ pub fn parse_record(
     }
 
     // ---------- باقي السطور ----------
-    let post = post_lines.to_vec();
+    let post = post_lines;
     parse_record_post_lines(&post, &mut ctx, &mut |c: &mut RecordCtx, t: &str| {
         c.add_donor_text(t, false)
     });
@@ -283,6 +295,7 @@ pub fn parse_record(
         purpose,
         intention,
         notes: restore_notes(&ctx.notes),
+        slaughter,
         donors: ctx.donors,
         flags: ctx.flags,
     }

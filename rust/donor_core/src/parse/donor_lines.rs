@@ -78,7 +78,7 @@ pub fn split_dua_tail(text: &str) -> (String, String) {
         if dua_for || starts_dua_after_in || starts_dua(&n) || starts_dua(&t) {
             let head = toks[..i].join(" ").trim_end_matches(|c| " .…،,-".contains(c)).to_string();
             let tail = toks[i..].join(" ").trim_start_matches(|c| ".…،, ".contains(c)).to_string();
-            let has_head = Regex::new(r"[\u0621-\u064A]{3,}")
+            let has_head = regexes::cached(r"[\u0621-\u064A]{3,}")
                 .map(|rx| is_match(&rx, &head))
                 .unwrap_or(false);
             if !has_head {
@@ -92,12 +92,12 @@ pub fn split_dua_tail(text: &str) -> (String, String) {
 
 /// "حسن ذهب ،و الحاجة راندا" -> متبرعين
 pub fn split_comma_and(part: &str) -> Vec<String> {
-    if let Ok(rx) = Regex::new(r"\s+(?=وعن\s)") {
+    if let Some(rx) = regexes::cached(r"\s+(?=وعن\s)") {
         if let Ok(Some(m)) = rx.find(part) {
             let head = part[..m.start()].trim().to_string();
             let rest = &part[m.end()..];
             if !head.is_empty() {
-                if let Ok(dec) = Regex::new(r"متوفي|اموات|امواتها|مرحوم|مغفور|الموتي") {
+                if let Some(dec) = regexes::cached(r"متوفي|اموات|امواتها|مرحوم|مغفور|الموتي") {
                     if is_match(&dec, &norm(rest)) {
                         let mut out = vec![head];
                         out.extend(split_comma_and(rest));
@@ -107,9 +107,9 @@ pub fn split_comma_and(part: &str) -> Vec<String> {
             }
         }
     }
-    let rx = match Regex::new(r"\s*[،,]\s*و\s*(?=\S)") {
-        Ok(r) => r,
-        Err(_) => return vec![part.to_string()],
+    let rx = match regexes::cached(r"\s*[،,]\s*و\s*(?=\S)") {
+        Some(r) => r,
+        None => return vec![part.to_string()],
     };
     let m = match rx.find(part) {
         Ok(Some(m)) => m,
@@ -138,7 +138,7 @@ pub fn split_marhoum_and(part: &str) -> Vec<String> {
     };
     let left = part[..m.start()].trim().to_string();
     let right = part[m.end()..].trim().to_string();
-    let letters = Regex::new(r"[\u0621-\u064A]{2,}")
+    let letters = regexes::cached(r"[\u0621-\u064A]{2,}")
         .map(|rx| rx.find_iter(&left).flatten().count())
         .unwrap_or(0);
     if letters < 1 || norm(&right).split_whitespace().count() < 2 {

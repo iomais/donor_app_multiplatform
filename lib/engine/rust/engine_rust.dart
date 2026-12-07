@@ -14,23 +14,26 @@ import 'rust_core.dart';
   loadMemory();
   final core = RustCore.tryLoad();
   if (core == null) throw StateError('rust core not loaded');
-  final out = core.parseWhatsapp(text);
+  return _finish(core.parseWhatsapp(text), startNo);
+}
 
+/// نفس الحاجة بس التحليل نفسه في isolate منفصل (الواجهة ما تتجمدش).
+Future<(List<Map<String, dynamic>>, int)> parseAllRustAsync(String text,
+    {int startNo = 1}) async {
+  loadRules();
+  loadMemory();
+  if (RustCore.tryLoad() == null) throw StateError('rust core not loaded');
+  final out = await RustCore.parseWhatsappAsync(text);
+  return _finish(out, startNo);
+}
+
+/// الخطوات اللي بتعتمد على حالة التطبيق: بتتنفذ على الـ isolate الرئيسي
+/// بعد ما التحليل نفسه يخلص.
+(List<Map<String, dynamic>>, int) _finish(RustParseResult out, int startNo) {
   final records = out.records;
   for (var i = 0; i < records.length; i++) {
     final r = records[i];
     r['no'] = startNo + i;
-    // توصيات الذبح: كور الراست لسه مش بيطلّعها، فبنطلّعها من ملاحظات السجل
-    // بنفس دالة الدارت، عشان خانة التوصيات ما تفضلش فاضية.
-    final notes = ((r['notes'] as List?) ?? const []).cast<String>();
-    if (notes.isNotEmpty && !r.containsKey('slaughter')) {
-      final found = <String>[];
-      final kept = extractSlaughterLines(notes, found);
-      if (found.isNotEmpty) {
-        r['slaughter'] = found;
-        r['notes'] = kept;
-      }
-    }
   }
 
   EXCLUDED

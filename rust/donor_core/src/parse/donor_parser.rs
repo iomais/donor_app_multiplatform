@@ -75,7 +75,7 @@ fn in_list(list: &[&str], w: &str) -> bool {
 }
 
 fn re(pattern: &str) -> Option<Regex> {
-    Regex::new(pattern).ok()
+    regexes::cached(pattern).cloned()
 }
 
 // ---- التعرف على "الطفل / الطفلة" حتى مع الأخطاء الإملائية ----

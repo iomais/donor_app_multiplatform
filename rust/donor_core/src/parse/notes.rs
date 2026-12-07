@@ -129,7 +129,7 @@ pub fn looks_like_prose_line(s: &str) -> bool {
 pub fn remember_original_lines(raw: &str) {
     ORIG_NOTE_TEXT.with(|m| m.borrow_mut().clear());
     ORIG_NAME_WORDS.with(|m| m.borrow_mut().clear());
-    if let Ok(rx) = Regex::new(r"[\u{0621}-\u{064A}\u{064B}-\u{065F}\u{0670}\u{0640}\u{06BE}\u{06C1}\u{06C3}\u{06A9}\u{06CC}\u{06D0}]+") {
+    if let Some(rx) = regexes::cached(r"[\u{0621}-\u{064A}\u{064B}-\u{065F}\u{0670}\u{0640}\u{06BE}\u{06C1}\u{06C3}\u{06A9}\u{06CC}\u{06D0}]+") {
         for m in rx.find_iter(raw).flatten() {
             let w = m.as_str();
             if is_match(regexes::_harakat_re(), w) {
@@ -250,7 +250,7 @@ pub fn process_start_leftover(left: &str) -> (String, String) {
         .join(" ")
         .trim_matches(|c| " .,،:;-".contains(c))
         .to_string();
-    let has_letters = Regex::new(r"[\u{0621}-\u{064A}]{2,}")
+    let has_letters = regexes::cached(r"[\u{0621}-\u{064A}]{2,}")
         .map(|rx| is_match(&rx, &note))
         .unwrap_or(false);
     let note = if has_letters { note } else { String::new() };

@@ -29,6 +29,7 @@ fn json_record(r: &donor_core::parse::all::Record) -> serde_json::Value {
         "intention": r.intention,
         "notes": r.notes,
         "flags": r.flags,
+        "slaughter": r.slaughter,
         "donors": r.donors.iter().map(|d| serde_json::json!({
             "title1": d.title1,
             "title2": d.title2,

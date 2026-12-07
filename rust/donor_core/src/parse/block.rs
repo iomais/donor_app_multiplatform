@@ -44,7 +44,7 @@ pub fn is_phone_line(s: &str) -> bool {
 /// "1️⃣ بقرة" وتحتها "عقيقة بالاطعام عن كل من" = سطر بداية واحد.
 pub fn join_split_start(lines: &[String]) -> Vec<String> {
     let mut out = lines.to_vec();
-    let num_rx = Regex::new(r"^\s*\d{1,3}\s*[-.)]?\s+").expect("num");
+    let num_rx = regexes::cached(r"^\s*\d{1,3}\s*[-.)]?\s+").expect("num");
     for i in 0..out.len() {
         let l = out[i].clone();
         let nl = norm(&l);
@@ -74,8 +74,8 @@ pub fn join_split_start(lines: &[String]) -> Vec<String> {
 /// الغرض المتأخر في سطر تحت الاسم: يترجّع لسطر البداية قبل "عن".
 pub fn join_late_purpose(lines: &[String]) -> Vec<String> {
     let mut out = lines.to_vec();
-    let head_rx = Regex::new(r"(?<!\S)عن(?=[\s/:.…،,؛]|$)").expect("an");
-    let tok_rx = Regex::new(r"^\s*(\S+)\s*(.*)$").expect("tok");
+    let head_rx = regexes::cached(r"(?<!\S)عن(?=[\s/:.…،,؛]|$)").expect("an");
+    let tok_rx = regexes::cached(r"^\s*(\S+)\s*(.*)$").expect("tok");
     for i in 0..out.len() {
         let l = out[i].clone();
         let nl = norm(&l);

@@ -82,7 +82,7 @@ pub fn phone_key(value: &str) -> String {
 
 fn agent_phone_re() -> &'static Regex {
     static CELL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    CELL.get_or_init(|| Regex::new(r"\+?[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9\s\-.()]{5,20}").unwrap())
+    CELL.get_or_init(|| regexes::cached(r"\+?[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9\s\-.()]{5,20}").unwrap().clone())
 }
 
 /// أرقام التليفون الموجودة في السطور دي (بعد التوحيد).
