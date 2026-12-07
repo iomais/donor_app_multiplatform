@@ -71,6 +71,8 @@ jobs:
     name: سطح المكتب (Tauri + نفس الكور)
     runs-on: windows-latest
     timeout-minutes: 75
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
