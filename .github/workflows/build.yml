@@ -138,17 +138,17 @@ jobs:
 
       # نسخة من الملفات على فرع dist عشان تبقى متاحة كملفات من غير API token
       - name: نشر الملفات على فرع dist
-        continue-on-error: true
-        shell: pwsh
+        shell: bash
         run: |
           git config user.name "ci"
           git config user.email "ci@local"
-          $lines = @()
-          foreach ($f in Get-ChildItem out -File) {
-            $hash = git hash-object -w $f.FullName
-            $lines += ("100644 blob " + $hash + "`t" + $f.Name)
-          }
-          [IO.File]::WriteAllText("$PWD/tree_input.txt", (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
-          $tree = (Get-Content tree_input.txt -Raw) | git mktree
-          $commit = git commit-tree $tree -m "نسخة سطح المكتب"
-          git push --force origin ($commit + ":refs/heads/dist")
+          : > tree_input.txt
+          for f in out/*; do
+            [ -f "$f" ] || continue
+            h=$(git hash-object -w "$f")
+            printf '100644 blob %s\t%s\n' "$h" "$(basename "$f")" >> tree_input.txt
+          done
+          tree=$(git mktree < tree_input.txt)
+          commit=$(git commit-tree "$tree" -m "نسخة سطح المكتب")
+          git push --force origin "$commit:refs/heads/dist"
+          git ls-remote --heads origin dist | grep -q dist
