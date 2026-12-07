@@ -33,6 +33,9 @@
 
 ## هيكل المشروع
 
+المستودع فيه **محركين** لتحليل الرسائل: محرك Dart الأصلي، ومحرك Rust المشترك مع نسخة
+سطح المكتب. التطبيق بيستخدم Rust افتراضيًا، وبيرجع لمحرك Dart لو مكتبة Rust مش موجودة.
+
 ```
 donor_app/
 ├── lib/
@@ -45,12 +48,35 @@ donor_app/
 │   ├── pdf_builder.dart       # إنشاء ملفات PDF للطباعة
 │   ├── site_print_screen.dart # معاينة طباعة الموقع داخل WebView
 │   ├── crop_screen.dart       # قص وضبط الصور (شعار الوكيل)
-│   └── engine/                # محرك التحليل وتخزين البيانات
+│   └── engine/                # كور الدارت: محرك التحليل وتخزين البيانات
+│       ├── engine.dart        # نقطة التجميع (part files)
+│       ├── engine_pipeline.dart # parseAllDart — التحليل بمحرك Dart
+│       ├── engine_rust.dart   # parseAll — بيختار المحرك، وparseAllRust
+│       └── rust/rust_core.dart # جسر dart:ffi لمحرك Rust
+├── rust/                      # كور الراست (نفس كور سطح المكتب)
+│   ├── donor_core/            # نسخة من core/ في مستودع donors_app_desktop
+│   │   ├── src/lib.rs         # التخزين والتصدير/الاستيراد + parse_whatsapp_text
+│   │   └── src/parse/         # محلّل رسائل الواتساب كامل (all, record, donor, intent…)
+│   ├── donor_ffi/             # واجهة C رقيقة فوق donor_core
+│   │   └── src/lib.rs         # donor_parse_whatsapp / donor_parse_txt / donor_free
+│   └── README.md              # إزاي تبني الكور للأندرويد
+├── android/
+│   ├── app/build.gradle.kts   # إعدادات الأندرويد (اسم الحزمة، الإصدار)
+│   └── app/src/main/jniLibs/  # ملفات libdonor_ffi.so المبنية (arm64-v8a، armeabi-v7a، x86_64)
+├── tool/build_rust_android.sh # بيبني محرك Rust ويحدّث jniLibs (cargo-ndk)
 ├── assets/fonts/              # خط Tajawal والشعارات
 ├── test/                      # الاختبارات (وحدات + golden)
 ├── bin/                       # أدوات مساعدة لتجربة المحرك وملفات PDF
 └── android/                   # مشروع أندرويد
 ```
+
+### إزاي التطبيق بيختار المحرك
+
+- عند بداية التطبيق `initEngine()` بتحمّل `libdonor_ffi.so` مرة واحدة.
+- `parseAll()` في `lib/engine/engine_rust.dart` بتبعت النص لمحرك Rust وتستقبل JSON.
+- الخطوات اللي بتعتمد على حالة التطبيق (أكواد الوكلاء، الذاكرة، ترقيم السجلات) بتفضل في Dart.
+- لو المكتبة مش موجودة أو حصل خطأ في النداء، بترجع تلقائيًا لمحرك Dart.
+- تبويب **تهيئة** بيعرض شيب صغير: «المحرك: Rust» أو «المحرك: Dart» حسب اللي حلّل النص فعلاً.
 
 ## المتطلبات
 
