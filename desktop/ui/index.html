@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>أمة واحدة — سطح المكتب</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="rail">
+      <div class="brand">
+        <div class="brand-mark">أ</div>
+        <div class="brand-name">أمة واحدة</div>
+        <div class="brand-sub">سطح المكتب</div>
+      </div>
+      <nav class="rail-nav">
+        <button class="rail-btn" data-view="listen"><span class="ico">◎</span><span>استماع</span></button>
+        <button class="rail-btn" data-view="approve"><span class="ico">✓</span><span>اعتماد</span></button>
+        <button class="rail-btn" data-view="setup"><span class="ico">⌘</span><span>تهيئة</span></button>
+        <button class="rail-btn" data-view="add"><span class="ico">＋</span><span>إضافة</span></button>
+        <button class="rail-btn" data-view="records"><span class="ico">▤</span><span>السجل</span></button>
+        <button class="rail-btn" data-view="upload"><span class="ico">↥</span><span>رفع</span></button>
+        <button class="rail-btn" data-view="settings"><span class="ico">⚙</span><span>الإعدادات</span></button>
+      </nav>
+      <div class="rail-foot">
+        <button id="btn-print" class="ghost">طباعة / PDF</button>
+        <div class="hint">Ctrl+P</div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <section id="view-records" class="view">
+        <header class="view-head">
+          <h1>السجل</h1>
+          <div class="totals" id="totals"></div>
+          <div class="spacer"></div>
+          <input id="search" class="search" type="search" placeholder="بحث بالكود أو الاسم…" />
+        </header>
+        <div class="toolbar">
+          <button id="btn-export" class="secondary">تصدير</button>
+          <button id="btn-import" class="secondary">استيراد</button>
+          <button id="btn-archive" class="secondary">أرشفة</button>
+          <div class="spacer"></div>
+          <button class="chip" id="chip-status">الحالة: الكل</button>
+          <button class="chip" id="chip-type">الوضع: الكل</button>
+          <span class="count" id="record-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table id="records-table">
+            <thead>
+              <tr>
+                <th data-col="code" class="sortable">الكود</th>
+                <th data-col="animal" class="sortable">النوع</th>
+                <th data-col="quantity" class="sortable num">العدد</th>
+                <th data-col="people" class="sortable">المتبرعون / المستفيدون</th>
+                <th data-col="status" class="sortable">الحالة</th>
+                <th class="actions-col"></th>
+              </tr>
+            </thead>
+            <tbody id="records-body"></tbody>
+          </table>
+          <div id="records-empty" class="empty" hidden>لا توجد سجلات بعد. ابدأ من «إضافة».</div>
+        </div>
+      </section>
+
+      <section id="view-add" class="view" hidden>
+        <header class="view-head">
+          <h1 id="add-title">إضافة ذبيحة</h1>
+          <div class="spacer"></div>
+          <button id="btn-clear" class="secondary">نموذج جديد</button>
+          <button id="btn-save" class="primary">حفظ</button>
+        </header>
+        <div class="add-layout">
+          <form id="record-form" class="card form" autocomplete="off">
+            <div class="field-row">
+              <label class="field">
+                <span>الوكيل</span>
+                <input name="category" list="categories" placeholder="اسم الوكيل أو الجهة" />
+              </label>
+              <label class="field">
+                <span>بالتعاون مع</span>
+                <input name="coop" list="coops" placeholder="اختياري" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field small">
+                <span>العدد</span>
+                <input name="quantity" value="1" inputmode="numeric" />
+              </label>
+              <label class="field">
+                <span>النوع</span>
+                <select name="animal" id="animal-select"></select>
+              </label>
+              <label class="field">
+                <span>الغرض</span>
+                <select name="purpose" id="purpose-select"></select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>النية</span>
+                <input name="intention" placeholder="اختياري" />
+              </label>
+              <label class="field">
+                <span>اللقب الأول</span>
+                <input name="title1" list="titles" placeholder="مثال: الحاج" />
+              </label>
+            </div>
+            <div class="donors">
+              <div class="donors-head">
+                <strong>بيانات المتبرعين</strong>
+                <button type="button" id="btn-add-donor" class="secondary small">+ إضافة متبرع</button>
+              </div>
+              <div id="donors-list"></div>
+            </div>
+            <label class="field">
+              <span>ملاحظات (اختياري)</span>
+              <textarea name="body_text" rows="3" placeholder="أي تفاصيل إضافية…"></textarea>
+            </label>
+          </form>
+
+          <aside class="preview-pane">
+            <div class="preview-head">
+              <span>معاينة البطاقة</span>
+              <span class="preview-sub">نفس سطور الطباعة</span>
+            </div>
+            <div id="card-preview" class="card-paper"></div>
+            <p class="preview-note">المعاينة بترسم بنفس محتوى بطاقة الطباعة، فاللي بيظهر هنا هو اللي هيطلع في الـ PDF.</p>
+          </aside>
+        </div>
+      </section>
+
+      <section id="view-listen" class="view" hidden>
+        <header class="view-head">
+          <h1>استماع</h1>
+          <span id="listen-state" class="status review">غير متصل</span>
+          <div class="spacer"></div>
+          <div class="mode-pills" id="listen-modes">
+            <button class="pill active" data-mode="approve">اعتماد</button>
+            <button class="pill" data-mode="clean">تهيئة</button>
+          </div>
+          <button id="btn-listen-start" class="primary">بدء الاستماع</button>
+          <button id="btn-listen-pause" class="secondary" disabled>إيقاف مؤقت</button>
+          <button id="btn-listen-logout" class="secondary" disabled>تسجيل الخروج</button>
+        </header>
+        <div class="listen-grid">
+          <div class="card">
+            <h2>الربط</h2>
+            <div id="listen-install" class="install-box" hidden>
+              <p class="muted">مكوّن الاستماع مش منزّل على الجهاز. نزّله مرة واحدة واسحبه هنا، وبعد كده مش هتحتاجه تاني إلا لو اتغير.</p>
+              <div id="listen-drop" class="dropzone">اسحب ملف donor_listener.exe هنا</div>
+            </div>
+            <div class="qr-box">
+              <img id="listen-qr" class="qr-img" alt="كود الربط" hidden />
+              <p class="muted small" id="listen-qr-note">اضغط «بدء الاستماع» وامسح الكود من واتس اب على الموبايل: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز.</p>
+            </div>
+            <label class="field">
+              <span>المجموعة اللي بيتسمع لها</span>
+              <select id="listen-group-select"><option value="">— اختر مجموعة —</option></select>
+            </label>
+            <label class="field">
+              <span>أو اكتب اسم/رقم المجموعة</span>
+              <input id="listen-group" placeholder="اسم المجموعة" />
+            </label>
+            <p class="muted" id="listen-mode-note">الوضع: اعتماد — كل رسالة بتتجمع هنا، وزرار واحد بيبعتها لتهيئة.</p>
+            <div class="kv">
+              <div><span>الرسائل المستلمة</span><strong id="listen-count">0</strong></div>
+              <div><span>الرسائل المستبعدة</span><strong id="listen-excluded-count">0</strong></div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>الرسائل المستبعدة</h2>
+            <p class="muted">الرسائل اللي اتشالت بأمر «حذف» بتتسجل هنا، ويمكن استرجاعها.</p>
+            <div id="listen-excluded" class="excluded-list"><div class="empty small">لا توجد رسائل مستبعدة.</div></div>
+            <div class="row-end"><button id="btn-listen-restore" class="secondary" disabled>استرجاع المستبعد</button></div>
+          </div>
+        </div>
+        <div class="card listen-feed-card">
+          <h2>الرسائل الواصلة <span class="count" id="listen-feed-count"></span></h2>
+          <div id="listen-feed" class="listen-feed"><div class="empty small">مفيش رسائل لسه.</div></div>
+          <div class="row-end">
+            <button id="btn-listen-to-setup" class="secondary" disabled>إرسال الرسائل إلى تهيئة</button>
+            <button id="btn-listen-clear" class="secondary" disabled>تفريغ القائمة</button>
+          </div>
+        </div>
+        <p class="note-bar" id="listen-note">أول مرة: امسح كود الربط من الموبايل مرة واحدة. بعد كده التطبيق بيفضل متصل ويسمع للمجموعة اللي تختارها.</p>
+      </section>
+
+      <section id="view-approve" class="view" hidden>
+        <header class="view-head">
+          <h1>اعتماد</h1>
+          <span class="count" id="approve-count"></span>
+          <div class="spacer"></div>
+          <button id="btn-approve-all" class="primary">اعتماد الكل</button>
+        </header>
+        <div id="approve-grid" class="cards-grid"></div>
+        <div id="approve-empty" class="empty" hidden>لا توجد بطاقات بانتظار الاعتماد.</div>
+      </section>
+
+      <section id="view-setup" class="view" hidden>
+        <header class="view-head">
+          <h1>تهيئة</h1>
+          <span class="count" id="setup-parsed-count"></span>
+          <div class="spacer"></div>
+          <button id="btn-setup-clear" class="secondary">مسح</button>
+          <button id="btn-setup-parse" class="secondary">تحليل النص</button>
+          <button id="btn-setup-save" class="primary">حفظ السجلات</button>
+        </header>
+        <div class="setup-grid">
+          <div class="card">
+            <h2>النص</h2>
+            <p class="muted">الصق نص رسائل واتس اب أو محتوى ملف TXT مُصدَّر من البرنامج.</p>
+            <div id="setup-drop" class="dropzone">
+              <textarea id="setup-text" rows="14" spellcheck="false" placeholder="الصق النص هنا…"></textarea>
+            </div>
+            <input type="file" id="setup-file" accept=".txt,text/plain" hidden />
+            <div class="row-end"><button id="btn-setup-file" class="secondary small">اختيار ملف TXT</button></div>
+          </div>
+          <div class="card">
+            <h2>النتيجة</h2>
+            <div id="setup-preview" class="preview-list"><div class="empty small">النتيجة هتظهر هنا بعد التحليل.</div></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-upload" class="view" hidden>
+        <header class="view-head"><h1>رفع</h1></header>
+        <div class="setup-grid">
+          <div class="card">
+            <h2>التصدير والرفع</h2>
+            <p class="muted">تصدير السجلات لملف JSON، أو طباعة بطاقات الاعتماد PDF.</p>
+            <div class="kv">
+              <div><span>السجلات</span><strong id="upload-count">0</strong></div>
+              <div><span>غير المرفوع</span><strong id="upload-pending">0</strong></div>
+            </div>
+            <div class="row-end">
+              <button id="btn-upload-export" class="primary">تصدير</button>
+              <button id="btn-upload-pdf" class="secondary">إنشاء PDF</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>الاستيراد والأرشفة</h2>
+            <p class="muted">استيراد ملف سجلات، أو أرشفة السجلات الحالية والبدء من جديد.</p>
+            <div class="row-end">
+              <button id="btn-upload-import" class="secondary">استيراد</button>
+              <button id="btn-upload-archive" class="secondary">أرشفة</button>
+            </div>
+            <p class="muted small-note">الأرشفة بتنقل السجلات لملف الأرشيف وبتفضّي السجل اليومي.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-settings" class="view" hidden>
+        <header class="view-head"><h1>الإعدادات</h1></header>
+        <div class="setup-grid">
+          <div class="card">
+            <h2>مكان البيانات</h2>
+            <p class="muted">كل السجلات محفوظة على جهازك في المجلد ده:</p>
+            <code id="data-dir">…</code>
+            <div class="kv">
+              <div><span>عدد السجلات</span><strong id="setup-count">0</strong></div>
+              <div><span>الإصدار</span><strong id="setup-version">—</strong></div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>الخيارات</h2>
+            <p class="muted">الأنواع والأغراض والوكلاء المتاحة في النموذج (JSON).</p>
+            <textarea id="options-json" rows="12" spellcheck="false"></textarea>
+            <div class="row-end">
+              <button id="btn-save-options" class="primary">حفظ الخيارات</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <datalist id="categories"></datalist>
+  <datalist id="coops"></datalist>
+  <datalist id="titles"></datalist>
+  <input type="file" id="import-file" accept=".json,application/json" hidden />
+  <div id="toast" class="toast" hidden></div>
+  <div id="print-area"></div>
+  <script src="app.js"></script>
+</body>
+</html>

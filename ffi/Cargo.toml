@@ -1,0 +1,13 @@
+[package]
+name = "donor_ffi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "donor_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+donor_core = { path = "../core" }
+serde_json = "1"

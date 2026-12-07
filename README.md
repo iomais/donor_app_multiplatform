@@ -1,8 +1,8 @@
 <div dir="rtl" align="right">
 
-# تطبيق أمة واحدة لتسجيل الذبائح والأضاحي (`donor_app`)
+# تطبيق أمة واحدة لتسجيل الذبائح والأضاحي (`donor_app_multiplatform`)
 
-تطبيق **Flutter** لنظام أندرويد، يساعد القائمين على جمع الأضاحي والذبائح في تسجيل بيانات المتبرعين بسرعة ودقة: تُلصق رسائل واتساب فيحلّلها التطبيق تلقائيًا، وتُحفظ السجلات محليًا، ويمكن إنشاء ملفات PDF للطباعة، ثم رفعها إلى موقع المؤسسة [`ommah-waheda.org`](https://app.ommah-waheda.org).
+مستودع واحد فيه واجهتين على **كور راست واحد** (`core/`): تطبيق أندرويد بـ **Flutter**، وتطبيق سطح مكتب بـ **Tauri**. تطبيق الأندرويد يساعد القائمين على جمع الأضاحي والذبائح في تسجيل بيانات المتبرعين بسرعة ودقة: تُلصق رسائل واتساب فيحلّلها التطبيق تلقائيًا، وتُحفظ السجلات محليًا، ويمكن إنشاء ملفات PDF للطباعة، ثم رفعها إلى موقع المؤسسة [`ommah-waheda.org`](https://app.ommah-waheda.org).
 
 > **الإصدار الحالي:** `1.0.35+36` (v9.16) — **المنصة:** أندرويد — **اللغة والاتجاه:** عربي بالكامل (RTL)
 
@@ -38,8 +38,19 @@
 وبيرجع لمحرك Dart لو مكتبة Rust مش موجودة.
 
 ```
-donor_app/
-├── lib/
+donor_app_multiplatform/
+├── core/                      # الكور الوحيد (Rust) — بيستخدمه الأندرويد وسطح المكتب
+│   ├── src/lib.rs             # التخزين والتصدير/الاستيراد + parse_whatsapp_text
+│   ├── src/parse/             # محلّل رسائل الواتساب كامل (all, record, donor, intent…)
+│   └── tests/                 # اختبارات المطابقة على fixtures من البرنامج الأصلي
+├── ffi/                       # جسر C رقيق فوق الكور (اللي الأندرويد بينادي عليه)
+│   └── src/lib.rs             # donor_parse_whatsapp / donor_parse_txt / donor_free
+├── desktop/                   # تطبيق سطح المكتب (Rust + Tauri)
+│   ├── src-tauri/             # كود التطبيق وملفات الحزمة
+│   ├── ui/                    # الواجهة (HTML/CSS/JS)
+│   └── sidecar/               # مستمع واتساب (بايثون، بيتحول لملف تنفيذي وقت البناء)
+├── Cargo.toml                 # مساحة عمل واحدة: core + ffi + desktop/src-tauri
+├── lib/                       # تطبيق الأندرويد (Flutter)
 │   ├── main.dart              # نقطة البداية والتبويبات الرئيسية (تهيئة، السجل، قوائم)
 │   ├── add_tab.dart           # تبويب الإضافة والتعديل اليدوي
 │   ├── upload_tab.dart        # تبويب الرفع
@@ -50,26 +61,14 @@ donor_app/
 │   ├── site_print_screen.dart # معاينة طباعة الموقع داخل WebView
 │   ├── crop_screen.dart       # قص وضبط الصور (شعار الوكيل)
 │   └── engine/                # المحركان
-│       ├── engine.dart        # نقطة الدخول: parseAll بتختار المحرك الشغال
+│       ├── engine.dart        # نقطة الدخول: parseAll / parseAllAsync بتختار المحرك الشغال
 │       ├── dart/              # محرك الدارت (الأصلي)
-│       │   ├── engine.dart    # مكتبة المحرك (part files)
-│       │   ├── engine_pipeline.dart  # parseAllDart — التحليل
-│       │   ├── engine_record.dart    # بناء السجل والمتبرعين
-│       │   └── ...            # core / donor / start / store / display
-│       └── rust/              # محرك الراست (واجهة التطبيق)
-│           ├── engine_rust.dart # parseAllRust — نفس المخرجات
-│           └── rust_core.dart   # جسر dart:ffi: تحميل المكتبة والنداء عليها
-├── rust/                      # كود كور الراست (نفس كور سطح المكتب)
-│   ├── donor_core/            # نسخة من core/ في مستودع donors_app_desktop
-│   │   ├── src/lib.rs         # التخزين والتصدير/الاستيراد + parse_whatsapp_text
-│   │   └── src/parse/         # محلّل رسائل الواتساب كامل (all, record, donor, intent…)
-│   ├── donor_ffi/             # واجهة C رقيقة فوق الكور
-│   │   └── src/lib.rs         # donor_parse_whatsapp / donor_parse_txt / donor_free
-│   └── README.md              # إزاي تبني الكور للأندرويد
+│       └── rust/              # واجهة محرك الراست: parseAllRust + جسر dart:ffi
 ├── android/
 │   ├── app/build.gradle.kts   # إعدادات الأندرويد (اسم الحزمة، الإصدار)
 │   └── app/src/main/jniLibs/  # ملفات libdonor_ffi.so المبنية (arm64-v8a، armeabi-v7a، x86_64)
-├── tool/build_rust_android.sh # بيبني محرك Rust ويحدّث jniLibs (cargo-ndk)
+├── tool/build_rust_android.sh # بيبني الكور للأندرويد ويحدّث jniLibs (cargo-ndk)
+├── tools/parity/              # مولّدات fixtures ومرجع بايثون للمقارنة
 ├── assets/fonts/              # خط Tajawal والشعارات
 ├── test/                      # الاختبارات (وحدات + golden)
 └── bin/                       # أدوات مساعدة لتجربة المحرك وملفات PDF
@@ -91,7 +90,12 @@ donor_app/
 
 ## التشغيل والبناء
 
+### الأندرويد (Flutter + كور الراست)
+
 ```bash
+# لو الكور اتغيّر: ابنِه للأندرويد وحدّث jniLibs
+bash tool/build_rust_android.sh
+
 # تنزيل الحزم
 flutter pub get
 
@@ -99,10 +103,25 @@ flutter pub get
 flutter run
 
 # بناء ملف APK للإصدار النهائي
-flutter build apk --release --no-shrink --target-platform android-arm64
+flutter build apk --release --target-platform android-arm64
 ```
 
 الناتج: `build/app/outputs/flutter-apk/app-release.apk`
+
+### سطح المكتب (Tauri + نفس الكور)
+
+```bash
+cd desktop
+cargo tauri build        # أو: npx @tauri-apps/cli build
+```
+
+الناتج: `desktop/target/release/` (الملف التنفيذي) و`desktop/target/release/bundle/` (ملف التثبيت).
+
+### اختبارات الكور
+
+```bash
+cargo test -p donor_core
+```
 
 ## الاختبارات
 

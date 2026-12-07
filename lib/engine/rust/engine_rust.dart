@@ -5,7 +5,7 @@
 // ============================================================
 library engine_rust;
 
-import '../dart/engine.dart';
+import '../state.dart';
 import 'rust_core.dart';
 
 /// نفس خطوات parseAll الأصلية بس التحليل نفسه من محرك Rust.

@@ -18,8 +18,64 @@ import 'login_screen.dart';
 import 'upload_tab.dart';
 
 void main() {
-  initEngine();
-  runApp(const DonorApp());
+  final loaded = initEngine();
+  runApp(loaded ? const DonorApp() : const CoreLoadErrorApp());
+}
+
+/// شاشة عربية واضحة بدل ما التطبيق يقع لو مكتبة محرك الراست ما اتحمّلتش.
+class CoreLoadErrorApp extends StatelessWidget {
+  const CoreLoadErrorApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'أمة واحدة',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        fontFamily: 'sans',
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B5E20)),
+      ),
+      builder: (context, child) =>
+          Directionality(textDirection: TextDirection.rtl, child: child!),
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline,
+                      size: 64, color: Colors.red.shade400),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'محرك التحليل ما اتحمّلش',
+                    style:
+                        TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'محرك التحليل (Rust) اللي بيقرأ رسائل الواتساب مش موجود على الجهاز ده، '
+                    'فالتطبيق مش هيقدر يحلل أي رسالة.',
+                    style: TextStyle(fontSize: 16, height: 1.6),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'اقفل التطبيق وافتحه تاني. لو الرسالة دي ظهرت تاني، نزّل نسخة التطبيق من جديد.',
+                    style: TextStyle(fontSize: 15, height: 1.6),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class DonorApp extends StatelessWidget {
@@ -298,26 +354,6 @@ class _HomeTabState extends State<HomeTab> {
                   Text('${_records.length} سجل' +
                       (_ignored > 0 ? ' - اتجاهل $_ignored رسالة' : '')),
                   const SizedBox(width: 8),
-                  // بيان المحرك اللي حلّل النص فعلاً (Rust أو Dart)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: activeEngine == 'rust'
-                          ? Colors.green[50]
-                          : Colors.orange[50],
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      activeEngine == 'rust' ? 'المحرك: Rust' : 'المحرك: Dart',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: activeEngine == 'rust'
-                            ? Colors.green[800]
-                            : Colors.orange[900],
-                      ),
-                    ),
-                  ),
                   const Spacer(),
                   TextButton(
                     onPressed: () => setState(() => _analyzed = false),

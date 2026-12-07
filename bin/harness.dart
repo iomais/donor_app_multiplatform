@@ -5,7 +5,7 @@ import 'package:donor_app/engine/engine.dart';
 void main(List<String> args) {
   setAppDir('/tmp/oracle_home');
   final useDart = args.contains('--dart');
-  initEngine(preferRust: !useDart);
+  initEngine();
   final text = File(args[0]).readAsStringSync();
   final res = parseAll(text, startNo: 1);
   Map<String, dynamic> clean(Map<String, dynamic> r) {
@@ -18,7 +18,7 @@ void main(List<String> args) {
   }
 
   final out = {
-    'engine': activeEngine,
+    'engine': 'rust',
     'records': [for (final r in res.$1) clean(r)],
     'ignored': res.$2,
     'formatted': [

@@ -71,7 +71,21 @@ key.properties
 SEED_NOTES.txt
 
 # Rust build artifacts
+/target
 rust/target/
+
+# سطح المكتب: مخرجات البناء والملفات المؤقتة
+desktop/target
+out/
+dist/
+build/pyi/
+sidecar/__pycache__/
+tools/parity/__pycache__/
+desktop/sidecar/__pycache__/
+listener-smoke/
+*.sqlite3*
+desktop/src-tauri/binaries/
+*.spec
 
 # Golden test failure output
 test/failures/

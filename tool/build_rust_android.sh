@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# يبني محرك Rust لكل معماريات الأندرويد ويحط الملفات في jniLibs.
+# يبني كور الراست (نفس كور سطح المكتب) لكل معماريات الأندرويد
+# ويحط الملفات في jniLibs بتاعة تطبيق فلاتر.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.0.12077973}"
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android >/dev/null
-cd rust
 cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
-  -o ../android/app/src/main/jniLibs build --release -p donor_ffi
+  -o android/app/src/main/jniLibs build --release -p donor_ffi
