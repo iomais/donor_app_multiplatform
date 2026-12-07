@@ -81,7 +81,7 @@ bool rescueDonors(Map<String, dynamic> r) {
 
 final List<Map<String, dynamic>> EXCLUDED = <Map<String, dynamic>>[];
 
-(List<Map<String, dynamic>>, int) parseAll(String text, {int startNo = 1}) {
+(List<Map<String, dynamic>>, int) parseAllDart(String text, {int startNo = 1}) {
   loadRules();
   loadMemory();
   text = cleanText(text);

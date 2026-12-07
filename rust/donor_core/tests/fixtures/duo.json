@@ -1,0 +1,351 @@
+{
+ "generated_from": "donor_original.py",
+ "cases": [
+  {
+   "names": [
+    "أحمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ]
+   ],
+   "int_groups": [],
+   "notes_in": [
+    "ربنا يحفظه"
+   ],
+   "owned": [],
+   "field_out": true,
+   "expect": {
+    "res": true,
+    "intentions": [
+     ""
+    ],
+    "notes": [],
+    "flags": [
+     "النية اتاخدت من الدعاء اللي في الملاحظات - راجعها"
+    ],
+    "field": [
+     "الحفظ"
+    ]
+   }
+  },
+  {
+   "names": [
+    "أحمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ]
+   ],
+   "int_groups": [
+    "الشفاء"
+   ],
+   "notes_in": [
+    "ربنا يحفظه"
+   ],
+   "owned": [],
+   "field_out": true,
+   "expect": {
+    "res": false,
+    "intentions": [
+     ""
+    ],
+    "notes": [
+     "ربنا يحفظه"
+    ],
+    "flags": [],
+    "field": []
+   }
+  },
+  {
+   "names": [
+    "أحمد",
+    "محمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ]
+   ],
+   "int_groups": [
+    "الشفاء"
+   ],
+   "notes_in": [
+    "ربنا يحفظه"
+   ],
+   "owned": [],
+   "field_out": true,
+   "expect": {
+    "res": true,
+    "intentions": [
+     "الحفظ",
+     "الشفاء"
+    ],
+    "notes": [],
+    "flags": [
+     "النية اتوزعت على المتبرعين (الدعاء جنب الاسم = نية صاحبه) - راجعها"
+    ],
+    "field": []
+   }
+  },
+  {
+   "names": [
+    "أحمد",
+    "محمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ]
+   ],
+   "int_groups": [],
+   "notes_in": [
+    "ربنا يحفظه"
+   ],
+   "owned": [],
+   "field_out": true,
+   "expect": {
+    "res": false,
+    "intentions": [
+     "",
+     ""
+    ],
+    "notes": [
+     "ربنا يحفظه"
+    ],
+    "flags": [],
+    "field": []
+   }
+  },
+  {
+   "names": [
+    "أحمد",
+    "محمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ],
+    [
+     "ربنا يشفيه",
+     "محمد"
+    ]
+   ],
+   "int_groups": [],
+   "notes_in": [
+    "ربنا يحفظه",
+    "ربنا يشفيه"
+   ],
+   "owned": [],
+   "field_out": true,
+   "expect": {
+    "res": false,
+    "intentions": [
+     "",
+     ""
+    ],
+    "notes": [
+     "ربنا يحفظه",
+     "ربنا يشفيه"
+    ],
+    "flags": [],
+    "field": []
+   }
+  },
+  {
+   "names": [
+    "أحمد",
+    "محمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ],
+    [
+     "ربنا يشفيه",
+     "محمد"
+    ]
+   ],
+   "int_groups": [],
+   "notes_in": [
+    "ربنا يحفظه"
+   ],
+   "owned": [],
+   "field_out": false,
+   "expect": {
+    "res": false,
+    "intentions": [
+     "",
+     ""
+    ],
+    "notes": [
+     "ربنا يحفظه"
+    ],
+    "flags": [],
+    "field": null
+   }
+  },
+  {
+   "names": [
+    "أحمد",
+    "محمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ]
+   ],
+   "int_groups": [
+    "الشفاء"
+   ],
+   "notes_in": [
+    "ربنا يحفظه"
+   ],
+   "owned": [
+    [
+     0,
+     1
+    ]
+   ],
+   "field_out": true,
+   "expect": {
+    "res": true,
+    "intentions": [
+     "الحفظ",
+     ""
+    ],
+    "notes": [],
+    "flags": [
+     "النية اتوزعت على المتبرعين (الدعاء جنب الاسم = نية صاحبه) - راجعها"
+    ],
+    "field": []
+   }
+  },
+  {
+   "names": [
+    "أحمد",
+    "محمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "زينب"
+    ]
+   ],
+   "int_groups": [
+    "الشفاء"
+   ],
+   "notes_in": [
+    "ربنا يحفظه"
+   ],
+   "owned": [],
+   "field_out": true,
+   "expect": {
+    "res": false,
+    "intentions": [
+     "",
+     ""
+    ],
+    "notes": [
+     "ربنا يحفظه"
+    ],
+    "flags": [],
+    "field": []
+   }
+  },
+  {
+   "names": [],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ]
+   ],
+   "int_groups": [],
+   "notes_in": [],
+   "owned": [],
+   "field_out": true,
+   "expect": {
+    "res": false,
+    "intentions": [],
+    "notes": [],
+    "flags": [],
+    "field": []
+   }
+  },
+  {
+   "names": [
+    "أحمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظهم ويسعدهم",
+     "أحمد"
+    ]
+   ],
+   "int_groups": [],
+   "notes_in": [
+    "ربنا يحفظهم ويسعدهم"
+   ],
+   "owned": [],
+   "field_out": true,
+   "expect": {
+    "res": true,
+    "intentions": [
+     ""
+    ],
+    "notes": [],
+    "flags": [
+     "النية اتاخدت من الدعاء اللي في الملاحظات - راجعها"
+    ],
+    "field": [
+     "الحفظ"
+    ]
+   }
+  },
+  {
+   "names": [
+    "أحمد",
+    "محمد"
+   ],
+   "heads": [
+    [
+     "ربنا يحفظه",
+     "أحمد"
+    ]
+   ],
+   "int_groups": [],
+   "notes_in": [
+    "ربنا يحفظه"
+   ],
+   "owned": [
+    [
+     0,
+     0
+    ]
+   ],
+   "field_out": true,
+   "expect": {
+    "res": false,
+    "intentions": [
+     "",
+     ""
+    ],
+    "notes": [
+     "ربنا يحفظه"
+    ],
+    "flags": [],
+    "field": []
+   }
+  }
+ ]
+}

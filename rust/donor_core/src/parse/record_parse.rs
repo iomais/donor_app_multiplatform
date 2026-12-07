@@ -1,0 +1,299 @@
+//! تحليل سجل واحد من أوله لآخره (نقل `parse_record`).
+
+use fancy_regex::Regex;
+
+use super::ctx::RecordCtx;
+use super::donor_parser::fix_child_title_typos;
+use super::duo::assign_dua_intentions;
+use super::intent::{clean_intention_clause, is_location_line};
+use super::intent_extra::resolve_intention;
+use super::late::pull_late_purpose_intention;
+use super::notes::{is_detail_line, process_start_leftover, restore_notes};
+use super::post_lines::parse_record_post_lines;
+use super::record::{finalize_record_donors, Donor, Memory};
+use super::regexes;
+use super::settings::{parse_record_header, ParseSettings};
+use super::start::parse_start;
+use super::text::norm;
+
+fn is_match(rx: &Regex, s: &str) -> bool {
+    rx.is_match(s).unwrap_or(false)
+}
+
+fn ci(s: &str, byte: usize) -> usize {
+    let mut b = byte.min(s.len());
+    while b > 0 && !s.is_char_boundary(b) {
+        b -= 1;
+    }
+    s[..b].chars().count()
+}
+
+fn cut(s: &str, n: usize) -> &str {
+    match s.char_indices().nth(n) {
+        Some((b, _)) => &s[..b],
+        None => s,
+    }
+}
+
+fn cut_from(s: &str, n: usize) -> &str {
+    match s.char_indices().nth(n) {
+        Some((b, _)) => &s[b..],
+        None => "",
+    }
+}
+
+fn child_donor_in_int_re() -> Option<Regex> {
+    Regex::new(
+        r"(?<![ء-ي])(?P<title>للاطفال|الاطفال|للطفل|الطفل|للطفله|الطفله)(?![ء-ي])\s*/\s*(?P<name>[^،,؛;\n]+)",
+    )
+    .ok()
+}
+
+impl RecordCtx {
+    /// إضافة نص نية بمعالجة لقب الطفل جوه النية (نقل `int_new` في parse_record).
+    pub fn int_new_r(&mut self, s: &str) -> Option<usize> {
+        let mut s = fix_child_title_typos(s.trim(), &mut self.corrections);
+        let opens = s.matches('(').count();
+        let closes = s.matches(')').count();
+        if closes > opens && s.ends_with(')') {
+            s = s
+                .trim_end_matches(|c| c == ')' || c == ' ')
+                .trim()
+                .to_string();
+        }
+        if s.is_empty() {
+            return None;
+        }
+        let ns = norm(&s);
+        if let Some(rx) = child_donor_in_int_re() {
+            if let Ok(Some(caps)) = rx.captures(&ns) {
+                if let Some(m) = caps.get(0) {
+                    let (cs, ce) = (ci(&ns, m.start()), ci(&ns, m.end()));
+                    let donor_part = cut_from(&s, cs).to_string();
+                    let donor_part = cut(&donor_part, ce - cs).to_string();
+                    s = format!("{} {}", cut(&s, cs), cut_from(&s, ce))
+                        .trim_matches(|c| " ،,؛;-".contains(c))
+                        .to_string();
+                    if !donor_part.trim().is_empty() {
+                        self.add_donor_text(&donor_part, false);
+                    }
+                }
+            }
+        }
+        if s.is_empty() {
+            return None;
+        }
+        self.int_groups.push(s);
+        Some(self.int_groups.len() - 1)
+    }
+
+    /// ملاحظة في مكان خانة النية (نقل `note_at_int`).
+    pub fn note_at_int(&mut self, s: &str) {
+        let strip = |x: &str| -> String {
+            let n = norm(x);
+            let n = match Regex::new(r"^بني[هت]\s+") {
+                Ok(rx) => rx.replace(&n, "").into_owned(),
+                Err(_) => n,
+            };
+            n.trim_matches(|c| c == ' ' || c == '.').to_string()
+        };
+        let core = strip(s);
+        if self.notes.iter().any(|x| strip(x) == core) {
+            return;
+        }
+        let n0 = self.notes.len();
+        self.note_add(s);
+        if self.notes.len() > n0 {
+            if let Some(pos) = self.state.int_pos {
+                if pos < n0 {
+                    let item = self.notes.remove(self.notes.len() - 1);
+                    self.notes.insert(pos, item);
+                }
+            }
+        }
+    }
+}
+
+/// سجل واحد بعد التحليل.
+pub struct ParsedRecord {
+    pub category: String,
+    pub coop: String,
+    pub quantity: String,
+    pub animal: String,
+    pub purpose: String,
+    pub intention: String,
+    pub donors: Vec<Donor>,
+    pub notes: Vec<String>,
+    pub flags: Vec<String>,
+}
+
+/// يحلل سجل واحد: سطور قبل سطر البداية، سطر البداية، والسطور اللي بعده.
+pub fn parse_record(
+    pre_lines: &[String],
+    start_line: &str,
+    post_lines: &[String],
+    settings: &ParseSettings,
+    mem: &Memory,
+) -> ParsedRecord {
+    let mut ctx = RecordCtx::default();
+    ctx.mem_notes = mem.mem_notes.iter().cloned().collect();
+    ctx.mem_ignored = mem.mem_ignored.iter().cloned().collect();
+
+    let (category, coop) = parse_record_header(pre_lines, settings, &mut ctx.notes);
+
+    // ---------- سطر البداية ----------
+    let st = parse_start(start_line);
+    ctx.state.in_int = st.open;
+
+    ctx.int_new_r(&st.intention);
+    if !st.leftover.is_empty() {
+        if !st.rest.trim().is_empty() && is_match(regexes::anon_only_re(), &norm(&st.rest)) {
+            let c = clean_intention_clause(&st.leftover);
+            ctx.int_new_r(&c);
+        } else {
+            let (left, left_int) = process_start_leftover(&st.leftover);
+            if !left_int.is_empty() {
+                ctx.int_new_r(&left_int);
+            }
+            if !left.is_empty() {
+                ctx.note_add(&left);
+            }
+        }
+    }
+
+    if !st.rest.trim().is_empty() {
+        let r = st.rest.trim().to_string();
+        ctx.add_donor_text(&r, true);
+    }
+
+    // ---------- باقي السطور ----------
+    let post = post_lines.to_vec();
+    parse_record_post_lines(&post, &mut ctx, &mut |c: &mut RecordCtx, t: &str| {
+        c.add_donor_text(t, false)
+    });
+
+    // ---------- التجميع والفحص ----------
+    if ctx.state.in_int {
+        ctx.flags
+            .push("النية اتقرأت لآخر الرسالة من غير كلمة \"عن\" - راجعها".to_string());
+    }
+    if st.fida {
+        ctx.int_groups.push("الفداء".to_string());
+    }
+    if !ctx.thanks_int.is_empty() && ctx.int_groups.is_empty() {
+        let t = ctx.thanks_int[0].clone();
+        ctx.int_groups.push(t);
+    }
+
+    let late_purpose = pull_late_purpose_intention(
+        &mut ctx.notes,
+        &mut ctx.int_groups,
+        st.eat_default || st.purposes.is_empty(),
+    );
+
+    // ---- كل متبرع له نية مختلفة مكتوبة جنب اسمه؟ ----
+    let mut owned: std::collections::HashMap<usize, Vec<String>> = std::collections::HashMap::new();
+    for (gi, di) in ctx.int_owner.clone() {
+        if let Some(g) = ctx.int_groups.get(gi) {
+            owned.entry(di).or_default().push(g.clone());
+        }
+    }
+    let mut distinct: Vec<String> = Vec::new();
+    for txts in owned.values() {
+        let joined = norm(&txts.join(" ")).split_whitespace().collect::<Vec<_>>().join(" ");
+        if !distinct.contains(&joined) {
+            distinct.push(joined);
+        }
+    }
+    let heads: Vec<(String, String)> = ctx
+        .name_tails
+        .iter()
+        .filter_map(|t| ctx.name_tails_heads.get(t).map(|h| (t.clone(), h.clone())))
+        .collect();
+    let owned_gi: std::collections::HashMap<usize, usize> = ctx
+        .int_owner
+        .iter()
+        .map(|(gi, di)| (*gi, *di))
+        .collect();
+    let mut field_out: Vec<String> = Vec::new();
+    let assigned = assign_dua_intentions(
+        &mut ctx.donors,
+        &ctx.int_groups,
+        &mut ctx.notes,
+        &heads,
+        &mut ctx.flags,
+        &owned_gi,
+        Some(&mut field_out),
+    );
+
+    let intention;
+    if assigned {
+        let entries: Vec<(usize, Vec<String>)> = owned.iter().map(|(k, v)| (*k, v.clone())).collect();
+        for (di, txts) in entries {
+            if ctx.donors[di].intention.is_empty() {
+                let r = resolve_intention(&txts, &mut ctx.flags, &mut ctx.notes, false);
+                ctx.donors[di].intention = r.intention;
+            }
+        }
+        intention = field_out.first().cloned().unwrap_or_default();
+    } else if owned.len() >= 2 && distinct.len() >= 2 {
+        let entries: Vec<(usize, Vec<String>)> = owned.iter().map(|(k, v)| (*k, v.clone())).collect();
+        for (di, txts) in entries {
+            let r = resolve_intention(&txts, &mut ctx.flags, &mut ctx.notes, false);
+            ctx.donors[di].intention = r.intention;
+        }
+        let rest_groups: Vec<String> = ctx
+            .int_groups
+            .iter()
+            .enumerate()
+            .filter(|(gi, _)| !ctx.int_owner.contains_key(gi))
+            .map(|(_, g)| g.clone())
+            .collect();
+        intention = if rest_groups.is_empty() {
+            String::new()
+        } else {
+            resolve_intention(&rest_groups, &mut ctx.flags, &mut ctx.notes, true).intention
+        };
+    } else {
+        intention = resolve_intention(&ctx.int_groups, &mut ctx.flags, &mut ctx.notes, true).intention;
+    }
+
+    finalize_record_donors(
+        &mut ctx.donors,
+        &mut ctx.notes,
+        &mut ctx.flags,
+        &ctx.name_tails,
+        &intention,
+        &st,
+        mem,
+        &mut ctx.corrections,
+    );
+
+    let purpose = if !late_purpose.is_empty() {
+        late_purpose
+    } else {
+        st.purposes.first().cloned().unwrap_or_default()
+    };
+
+    ParsedRecord {
+        category,
+        coop,
+        quantity: st.count.to_string(),
+        animal: st.animal.clone(),
+        purpose,
+        intention,
+        notes: restore_notes(&ctx.notes),
+        donors: ctx.donors,
+        flags: ctx.flags,
+    }
+}
+
+/// للاستخدام الداخلي في الاختبارات: هل السطر تفاصيل؟
+pub fn _unused_is_detail(s: &str, have: bool) -> bool {
+    is_detail_line(s, have)
+}
+
+/// للاستخدام الداخلي: هل السطر مكان؟
+pub fn _unused_is_location(s: &str) -> bool {
+    is_location_line(s)
+}

@@ -1,0 +1,1848 @@
+{
+ "generated_from": "donor_original.py",
+ "cases": [
+  {
+   "post_lines": [
+    "الحاج / أحمد محمود"
+   ],
+   "donors_in": [
+    "أحمد محمود"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الحاج / أحمد محمود"
+     ]
+    ],
+    "donors": [
+     "أحمد محمود",
+     "الحاج / أحمد محمود"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "الاستاذ محمد على",
+    "الحاجة / فاطمة عبد الله"
+   ],
+   "donors_in": [
+    "محمد على",
+    "فاطمة عبد الله"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الاستاذ محمد على"
+     ],
+     [
+      "donor",
+      "الحاجة / فاطمة عبد الله"
+     ]
+    ],
+    "donors": [
+     "محمد على",
+     "فاطمة عبد الله",
+     "الاستاذ محمد على",
+     "الحاجة / فاطمة عبد الله"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "محمد عبد الله"
+   ],
+   "donors_in": [
+    "محمد عبد الله"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "محمد عبد الله"
+     ]
+    ],
+    "donors": [
+     "محمد عبد الله",
+     "محمد عبد الله"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "سعيد إبراهيم"
+   ],
+   "donors_in": [
+    "سعيد إبراهيم"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "سعيد إبراهيم"
+     ]
+    ],
+    "donors": [
+     "سعيد إبراهيم",
+     "سعيد إبراهيم"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "بالتعاون مع فريق ومما رزقناهم ينفقون",
+    "أسرة / منى سالم"
+   ],
+   "donors_in": [
+    "بالتعاون مع فريق ومما رزقناهم ينفقون",
+    "منى سالم"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "بالتعاون مع فريق ومما رزقناهم ينفقون"
+     ],
+     [
+      "donor",
+      "أسرة / منى سالم"
+     ]
+    ],
+    "donors": [
+     "بالتعاون مع فريق ومما رزقناهم ينفقون",
+     "منى سالم",
+     "أسرة / منى سالم"
+    ],
+    "notes": [
+     "بالتعاون مع فريق ومما رزقناهم ينفقون"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "المرحوم / إبراهيم خليل رحمه الله"
+   ],
+   "donors_in": [
+    "إبراهيم خليل"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "المرحوم / إبراهيم خليل رحمه الله"
+     ]
+    ],
+    "donors": [
+     "إبراهيم خليل",
+     "المرحوم / إبراهيم خليل رحمه الله"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "الحاجة / فاطمة عبد المجيد بنت حسن"
+   ],
+   "donors_in": [
+    "فاطمة عبد المجيد بنت حسن"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الحاجة / فاطمة عبد المجيد بنت حسن"
+     ]
+    ],
+    "donors": [
+     "فاطمة عبد المجيد بنت حسن",
+     "الحاجة / فاطمة عبد المجيد بنت حسن"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "محمد سعد",
+    "ربنا يرحمه ويسكنه فسيح جناته"
+   ],
+   "donors_in": [
+    "محمد سعد"
+   ],
+   "notes_in": [
+    "ربنا يرحمه ويسكنه فسيح جناته"
+   ],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "محمد سعد"
+     ],
+     [
+      "note",
+      "ربنا يرحمه ويسكنه فسيح جناته"
+     ]
+    ],
+    "donors": [
+     "محمد سعد",
+     "محمد سعد"
+    ],
+    "notes": [
+     "ربنا يرحمه ويسكنه فسيح جناته"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": true,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "أحمد نبيل"
+   ],
+   "donors_in": [
+    "أحمد نبيل"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "أحمد نبيل"
+     ]
+    ],
+    "donors": [
+     "أحمد نبيل",
+     "أحمد نبيل"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "الدكتور / محمد خشبة"
+   ],
+   "donors_in": [
+    "محمد خشبة"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الدكتور / محمد خشبة"
+     ]
+    ],
+    "donors": [
+     "محمد خشبة",
+     "الدكتور / محمد خشبة"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "أحمد محمود",
+    ""
+   ],
+   "donors_in": [
+    "أحمد محمود"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "أحمد محمود"
+     ]
+    ],
+    "donors": [
+     "أحمد محمود",
+     "أحمد محمود"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "منى سالم"
+   ],
+   "donors_in": [
+    "منى سالم"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "منى سالم"
+     ]
+    ],
+    "donors": [
+     "منى سالم",
+     "منى سالم"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "أسرة / هدى مصطفى"
+   ],
+   "donors_in": [
+    "هدى مصطفى"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "أسرة / هدى مصطفى"
+     ]
+    ],
+    "donors": [
+     "هدى مصطفى",
+     "أسرة / هدى مصطفى"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "الأستاذ/ إبراهيم عبد الرحمن"
+   ],
+   "donors_in": [
+    "إبراهيم عبد الرحمن"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الأستاذ/ إبراهيم عبد الرحمن"
+     ]
+    ],
+    "donors": [
+     "إبراهيم عبد الرحمن",
+     "الأستاذ/ إبراهيم عبد الرحمن"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "محمد عبد الله",
+    "0100 123 4567"
+   ],
+   "donors_in": [
+    "محمد عبد الله"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "محمد عبد الله"
+     ]
+    ],
+    "donors": [
+     "محمد عبد الله",
+     "محمد عبد الله"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "أحمد محمود"
+   ],
+   "donors_in": [
+    "أحمد محمود"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "أحمد محمود"
+     ]
+    ],
+    "donors": [
+     "أحمد محمود",
+     "أحمد محمود"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [],
+   "donors_in": [],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [],
+    "donors": [],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "أحمد محمود",
+    "منى سالم"
+   ],
+   "donors_in": [
+    "أحمد محمود",
+    "منى سالم"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "أحمد محمود"
+     ],
+     [
+      "donor",
+      "منى سالم"
+     ]
+    ],
+    "donors": [
+     "أحمد محمود",
+     "منى سالم",
+     "أحمد محمود",
+     "منى سالم"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "بنية الشفاء",
+    "عن أحمد",
+    "",
+    "محمد علي"
+   ],
+   "donors_in": [
+    "سامي"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "الشفاء"
+     ],
+     [
+      "donor",
+      "عن أحمد"
+     ],
+     [
+      "donor",
+      "محمد علي"
+     ]
+    ],
+    "donors": [
+     "سامي",
+     "عن أحمد",
+     "محمد علي"
+    ],
+    "notes": [],
+    "int_groups": [
+     "الشفاء"
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": true,
+     "int_pos": 0
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "وبنية الشفاء عن أحمد"
+   ],
+   "donors_in": [
+    "سامي",
+    "منى"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "الشفاء"
+     ],
+     [
+      "donor",
+      "أحمد"
+     ]
+    ],
+    "donors": [
+     "سامي",
+     "منى",
+     "أحمد"
+    ],
+    "notes": [],
+    "int_groups": [
+     "الشفاء"
+    ],
+    "int_owner": {
+     "0": 2
+    },
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "بنية الشفاء"
+   ],
+   "donors_in": [
+    "سامي"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "الشفاء"
+     ]
+    ],
+    "donors": [
+     "سامي"
+    ],
+    "notes": [],
+    "int_groups": [
+     "الشفاء"
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": true,
+     "int_pos": 0
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "ربنا يحفظهم يارب"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "ربنا يحفظهم يارب"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "ربنا يحفظهم يارب"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [
+     "ربنا يحفظهم يارب"
+    ],
+    "name_tails_heads": {
+     "ربنا يحفظهم يارب": "أحمد"
+    },
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": true,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "أحمد ربنا يحفظه"
+   ],
+   "donors_in": [],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "ربنا يحفظه"
+     ],
+     [
+      "donor",
+      "أحمد"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "ربنا يحفظه"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [
+     "ربنا يحفظه"
+    ],
+    "name_tails_heads": {
+     "ربنا يحفظه": "أحمد"
+    },
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "تاريخ الوفاة",
+    "٢٨/٨/٢٠٢٥"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "تاريخ الوفاة"
+     ],
+     [
+      "note",
+      "٢٨/٨/٢٠٢٥"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "تاريخ الوفاة",
+     "٢٨/٨/٢٠٢٥"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "الدفع كاش عند الاستلام"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "الدفع كاش عند الاستلام"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "الدفع كاش عند الاستلام"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "ملحوظة: الطفل مالك"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الطفل مالك"
+     ]
+    ],
+    "donors": [
+     "أحمد",
+     "الطفل مالك"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "ملحوظة: الطفل جه متأخر"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الطفل جه متأخر"
+     ]
+    ],
+    "donors": [
+     "أحمد",
+     "الطفل جه متأخر"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "صدقة بالشفاء ان شاء الله"
+   ],
+   "donors_in": [],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "صدقة بالشفاء ان شاء الله"
+     ]
+    ],
+    "donors": [],
+    "notes": [
+     "صدقة بالشفاء ان شاء الله"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "فداء وبركه بإذن الله عن سياره"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "فداء وبركه"
+     ],
+     [
+      "note",
+      "فداء وبركه بإذن الله عن سياره"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "فداء وبركه بإذن الله عن سياره"
+    ],
+    "int_groups": [
+     "فداء وبركه"
+    ],
+    "int_owner": {},
+    "flags": [
+     "السطر \"فداء وبركه بإذن الله عن سياره\" اتفهم كنية \"فداء وبركه\" عن سياره مش اسم متبرع - راجعه"
+    ],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "صلاح الحال وفك الكرب والشكر ."
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "صلاح الحال وفك الكرب والشكر ."
+     ],
+     [
+      "note",
+      "صلاح الحال وفك الكرب والشكر ."
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "صلاح الحال وفك الكرب والشكر ."
+    ],
+    "int_groups": [
+     "صلاح الحال وفك الكرب والشكر ."
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": true,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "👉 أحمد محمد"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "👉 أحمد محمد"
+     ]
+    ],
+    "donors": [
+     "أحمد",
+     "👉 أحمد محمد"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "01012345678"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "رحمه الله"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "رحمه الله"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "رحمه الله"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": true,
+     "in_notes_flag": true,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "ورقتين منفصلين"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [
+     "فيه ملاحظة \"ورقتين منفصلين\" - راجعها"
+    ],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "اهداء الى روح المرحوم فلان"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "اهداء الى روح المرحوم فلان"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "اهداء الى روح المرحوم فلان"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "الاستاذ محمد على"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [
+    "ربنا يحفظهم"
+   ],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الاستاذ محمد على"
+     ]
+    ],
+    "donors": [
+     "أحمد",
+     "الاستاذ محمد على"
+    ],
+    "notes": [
+     "ربنا يحفظهم"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "بنية الشفاء",
+    "عن أحمد"
+   ],
+   "donors_in": [],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "الشفاء"
+     ],
+     [
+      "int_cont",
+      ""
+     ],
+     [
+      "donor",
+      "أحمد"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [],
+    "int_groups": [
+     "الشفاء"
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "بنية الشفاء",
+    "محمد علي",
+    "الحاجة فاطمة"
+   ],
+   "donors_in": [],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "الشفاء"
+     ],
+     [
+      "int_cont",
+      "محمد علي"
+     ],
+     [
+      "int_cont",
+      "الحاجة فاطمة"
+     ]
+    ],
+    "donors": [],
+    "notes": [],
+    "int_groups": [
+     "الشفاء محمد علي الحاجة فاطمة"
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": true,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "بنية الشفاء عن سياره"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "الشفاء عن سياره"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [],
+    "int_groups": [
+     "الشفاء عن سياره"
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": true,
+     "int_pos": 0
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "الشيخ محمد",
+    "بنية الشفاء"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "الشيخ محمد"
+     ],
+     [
+      "int_new",
+      "الشفاء"
+     ]
+    ],
+    "donors": [
+     "أحمد",
+     "الشيخ محمد"
+    ],
+    "notes": [],
+    "int_groups": [
+     "الشفاء"
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": true,
+     "int_pos": 0
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "٢٨/٨/٢٠٢٥"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "٢٨/٨/٢٠٢٥"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "٢٨/٨/٢٠٢٥"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "محمد علي",
+    "ربنا يحفظه",
+    "أحمد سامي"
+   ],
+   "donors_in": [
+    "سامي"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "محمد علي"
+     ],
+     [
+      "note",
+      "ربنا يحفظه"
+     ],
+     [
+      "note",
+      "أحمد سامي"
+     ]
+    ],
+    "donors": [
+     "سامي",
+     "محمد علي"
+    ],
+    "notes": [
+     "ربنا يحفظه",
+     "أحمد سامي"
+    ],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": true,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "بنية فك الكرب",
+    "عن",
+    "منى"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "int_new",
+      "فك الكرب"
+     ],
+     [
+      "donor",
+      "عن"
+     ],
+     [
+      "donor",
+      "منى"
+     ]
+    ],
+    "donors": [
+     "أحمد",
+     "عن",
+     "منى"
+    ],
+    "notes": [],
+    "int_groups": [
+     "فك الكرب"
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": true,
+     "int_pos": 0
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "اخوته واقاربه"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [],
+   "expect": {
+    "calls": [
+     [
+      "donor",
+      "اخوته واقاربه"
+     ]
+    ],
+    "donors": [
+     "أحمد",
+     "اخوته واقاربه"
+    ],
+    "notes": [],
+    "int_groups": [],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  },
+  {
+   "post_lines": [
+    "بنية الشفاء"
+   ],
+   "donors_in": [
+    "أحمد"
+   ],
+   "notes_in": [],
+   "int_groups_in": [
+    "الستر"
+   ],
+   "expect": {
+    "calls": [
+     [
+      "note",
+      "بنية الشفاء"
+     ]
+    ],
+    "donors": [
+     "أحمد"
+    ],
+    "notes": [
+     "بنية الشفاء"
+    ],
+    "int_groups": [
+     "الستر"
+    ],
+    "int_owner": {},
+    "flags": [],
+    "name_tails": [],
+    "name_tails_heads": {},
+    "thanks_int": [],
+    "state": {
+     "in_int": false,
+     "in_notes": false,
+     "in_notes_flag": false,
+     "blank_seen": false,
+     "await_date": false,
+     "int_seen": false,
+     "int_pos": null
+    }
+   }
+  }
+ ]
+}

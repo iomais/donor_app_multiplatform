@@ -1,0 +1,4069 @@
+{
+ "generated_from": "donor_original.py",
+ "cases": [
+  {
+   "name": "simple_one",
+   "lines": [
+    "[12/4, 2:10 PM] +20 100 123 4567: خروف صدقة",
+    "الحاج / أحمد محمود"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاج",
+       "name": "أحمد محمود",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "two_donors",
+   "lines": [
+    "[12/4, 2:11 PM] +20 100 999 0000: خروف صدقة",
+    "الاستاذ محمد على",
+    "الحاجة / فاطمة عبد الله"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الأستاذ",
+       "name": "محمد على",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الأستاذ",
+       "name": "محمد على",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "الحاجة",
+       "name": "فاطمة عبد الله",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "qty_digits",
+   "lines": [
+    "[12/4, 2:12 PM] +20 100 111 2222: 3 خروف صدقة",
+    "محمد عبد الله"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد عبد الله",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "dual_animal",
+   "lines": [
+    "[12/4, 2:13 PM] +20 100 111 2222: خروفين صدقة",
+    "سعيد إبراهيم"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "سعيد إبراهيم",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "cow_with_coop",
+   "lines": [
+    "[12/4, 2:14 PM] +20 100 333 4444: بقرة أضحية",
+    "بالتعاون مع فريق ومما رزقناهم ينفقون",
+    "أسرة / منى سالم"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "بالتعاون مع فريق ومما رزقناهم ينفقون",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "بالتعاون مع فريق ومما رزقناهم ينفقون",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "أسرة",
+       "title2": "",
+       "name": "منى سالم",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "marhoum",
+   "lines": [
+    "[12/4, 2:15 PM] +20 100 555 6666: خروف صدقة",
+    "المرحوم / إبراهيم خليل رحمه الله"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "المغفور له",
+       "title2": "",
+       "name": "إبراهيم خليل - رحمه الله",
+       "hint": "ذكر",
+       "rahma_title": "رحمه الله",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "bint",
+   "lines": [
+    "[12/4, 2:16 PM] +20 100 777 8888: خروف صدقة",
+    "الحاجة / فاطمة عبد المجيد بنت حسن"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاجة",
+       "name": "فاطمة عبد المجيد بنت حسن",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "intention",
+   "lines": [
+    "[12/4, 2:17 PM] +20 100 777 8888: عقيقة بنية الشكر",
+    "أسرة / كريم فتحي"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "أسرة",
+       "title2": "",
+       "name": "كريم فتحي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "dua_note",
+   "lines": [
+    "[12/4, 2:18 PM] +20 100 121 2121: خروف صدقة",
+    "محمد سعد",
+    "ربنا يرحمه ويسكنه فسيح جناته"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد سعد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد سعد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [
+      "ربنا يرحمه ويسكنه فسيح جناته"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "keycap",
+   "lines": [
+    "[12/4, 2:19 PM] +20 100 121 2121: 0️⃣1️⃣ خروف صدقة",
+    "أحمد نبيل"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد نبيل",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "doctor_slash",
+   "lines": [
+    "[12/4, 2:20 PM] +20 100 121 2121: خروف صدقة",
+    "الدكتور / محمد خشبة"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الدكتور",
+       "name": "محمد خشبة",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "no_header",
+   "lines": [
+    "خروف صدقة",
+    "الحاج / أحمد محمود"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "خروف صدقة",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "خروف صدقة",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "الحاج",
+       "name": "أحمد محمود",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "two_messages",
+   "lines": [
+    "[12/4, 2:22 PM] +20 100 000 0001: خروف صدقة",
+    "أحمد محمود",
+    "[12/4, 2:23 PM] +20 100 000 0002: بقرة أضحية",
+    "منى سالم"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "منى سالم",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "header_slash_date",
+   "lines": [
+    "[12/4/2026, 2:24 PM] +20 100 000 0003: خروف صدقة",
+    "سعيد إبراهيم"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "سعيد إبراهيم",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "header_24h",
+   "lines": [
+    "[12/04/2026, 14:24:11] +20 100 000 0004: خروف صدقة",
+    "أسرة / هدى مصطفى"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "أسرة",
+       "title2": "",
+       "name": "هدى مصطفى",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "hamza",
+   "lines": [
+    "[12/4, 2:25 PM] +20 100 000 0005: خروف صدقة",
+    "الأستاذ/ إبراهيم عبد الرحمن"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الأستاذ",
+       "name": "إبراهيم عبد الرحمن",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "two_donors_titles",
+   "lines": [
+    "[12/4, 2:26 PM] +20 100 000 0006: ذبيحة",
+    "الحاج / أحمد محمود",
+    "الحاجة / فاطمة علي"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاج",
+       "name": "أحمد محمود",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاج",
+       "name": "أحمد محمود",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "الحاجة",
+       "name": "فاطمة علي",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "chatter",
+   "lines": [
+    "[12/4, 2:27 PM] +20 100 000 0007: تمام يا جماعة"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "phone_line",
+   "lines": [
+    "[12/4, 2:28 PM] +20 100 000 0008: خروف صدقة",
+    "محمد عبد الله",
+    "0100 123 4567"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد عبد الله",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد عبد الله",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "org_line",
+   "lines": [
+    "[12/4, 2:29 PM] +20 100 000 0009: مؤسسة أمة واحدة",
+    "ضروري",
+    "خروف صدقة",
+    "أحمد محمود"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "ضروري",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "ضروري",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "خروف صدقة",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "ضروري",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "خروف صدقة",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "two_animals_same_msg",
+   "lines": [
+    "[12/4, 2:30 PM] +20 100 000 0010: 2 خروف صدقة",
+    "1 بقرة أضحية",
+    "أحمد محمود",
+    "منى سالم"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "1 بقرة أضحية",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "1 بقرة أضحية",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "1 بقرة أضحية",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "منى سالم",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth0",
+   "lines": [
+    "الحاج / أحمد محمود",
+    "الحاجة / فاطمة عبد الله"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاج",
+       "name": "أحمد محمود",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاج",
+       "name": "أحمد محمود",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "الحاجة",
+       "name": "فاطمة عبد الله",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth1",
+   "lines": [
+    "المرحوم / سيد علي",
+    "السيده / عائشة محمد"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "سيد علي - رحمه الله",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "سيد علي - رحمه الله",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "السيده",
+       "title2": "",
+       "name": "عائشة محمد",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth2",
+   "lines": [
+    "المغفور له / حسن",
+    "الأخ / محمود"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "المغفور له",
+       "title2": "",
+       "name": "حسن",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "المغفور له",
+       "title2": "",
+       "name": "حسن",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "الأخ",
+       "title2": "",
+       "name": "محمود",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth3",
+   "lines": [
+    "اسامة ابوالخير وزوجته سارة محمد عادل"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "اسامة ابوالخير",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "وزوجته سارة محمد عادل",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth4",
+   "lines": [
+    "سليم العوضى والمرحوم فؤاد العوضى"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "سليم العوضى",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "فؤاد العوضى - رحمه الله",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [
+      "السطر \"سليم العوضى والمرحوم فؤاد العوضى\" اتقسم لمتبرعين (\"و المرحوم\" = متبرع تاني) - راجعه"
+     ],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth5",
+   "lines": [
+    "حسن ذهب ،و الحاجة راندا"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "حسن ذهب",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "الحاجة",
+       "name": "راندا",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth6",
+   "lines": [
+    "الطفلة / ملك أحمد",
+    "بنت"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الطفلة",
+       "name": "ملك أحمد",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الطفلة",
+       "name": "ملك أحمد",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth7",
+   "lines": [
+    "طفله (تيا عوض)"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الطفلة",
+       "name": "تيا عوض",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth8",
+   "lines": [
+    "تلطفله / سلمى محمد"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الطفلة",
+       "name": "سلمى محمد",
+       "hint": "أنثى",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth9",
+   "lines": [
+    "1- محمد علي",
+    "٢) احمد سامي"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد علي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد علي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "احمد سامي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth10",
+   "lines": [
+    "أحمد ربنا يحفظه",
+    "ربنا يحفظهم يارب"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [
+      "ربنا يحفظه"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [
+      "ربنا يحفظه"
+     ],
+     "name_tails_heads": {
+      "ربنا يحفظه": "أحمد"
+     },
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [
+      "ربنا يحفظه",
+      "ربنا يحفظهم يارب"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [
+      "ربنا يحفظه"
+     ],
+     "name_tails_heads": {
+      "ربنا يحفظه": "أحمد"
+     },
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth11",
+   "lines": [
+    "ملحوظة: الطفل مالك"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "ملحوظة: الطفل مالك",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth12",
+   "lines": [
+    "هديه عن"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth13",
+   "lines": [
+    "خالته / هبه"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [
+      "خالته هبه"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth14",
+   "lines": [
+    "كلا من المغفور لهم"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "المغفور لهم",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth15",
+   "lines": [
+    "بمناسبة ختم القران عن فلان"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "فلان",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [
+      "بمناسبة ختم القران"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth16",
+   "lines": [
+    "وصدقة عن المغفور له"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [
+      "صدقة"
+     ],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "المغفور له",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth17",
+   "lines": [
+    "لدفع البلاء عن المتصدق"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "المتصدق",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [
+      "دفع البلاء"
+     ],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth18",
+   "lines": [
+    "بالإطعام عن الطفل / مالك"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الطفل",
+       "name": "مالك",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth19",
+   "lines": [
+    "عن كل",
+    "محمد سامي"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد سامي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth20",
+   "lines": [
+    "👈 أحمد محمد",
+    "👉 كندا نجا"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "كندا نجا",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth21",
+   "lines": [
+    "فداء وبركه بإذن الله عن سياره"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "فداء وبركه عن سياره",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth22",
+   "lines": [
+    "شراء منزل جديد"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [
+      "شراء منزل جديد"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth23",
+   "lines": [
+    "ل احمد هنداوي"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "احمد هنداوي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth24",
+   "lines": [
+    "محمد علي ل سبب الزيارة"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد علي ل سبب الزيارة",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth25",
+   "lines": [
+    "أحمد تذبح غدا الخميس ١٩ مارس"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [
+      "اتحذف من اسم \"أحمد\" الجزء \"تذبح غدا الخميس ١٩ مارس\" (تفاصيل تنفيذ) - راجعه"
+     ],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth26",
+   "lines": [
+    "الطيبين أبناء الطيبين",
+    "محمد سامي"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [
+      "اللقب الأول \"الطيبين أبناء الطيبين\" اتحول لـ \"الطيبين\" - راجعه"
+     ],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "الطيبين",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "الطيبين",
+       "title2": "",
+       "name": "محمد سامي",
+       "hint": "",
+       "rahma_title": "",
+       "st": "1"
+      }
+     ],
+     "notes": [],
+     "flags": [
+      "اللقب الأول \"الطيبين أبناء الطيبين\" اتحول لـ \"الطيبين\" - راجعه"
+     ],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "الطيبين",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth27",
+   "lines": [
+    "الطيبين بارك الله في أعمارهم"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [
+      "بارك الله في أعمارهم"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [
+      "بارك الله في أعمارهم"
+     ],
+     "name_tails_heads": {
+      "بارك الله في أعمارهم": "الطيبين"
+     },
+     "int_groups": [],
+     "sticky": [
+      "الطيبين",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth28",
+   "lines": [
+    "أحمد / وفداء عن والده"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [
+      "وفداء عن والده"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth29",
+   "lines": [
+    "زوجة / منى عبد الله",
+    "أحمد"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "زوجة",
+       "title2": "",
+       "name": "منى عبد الله",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "زوجة",
+       "title2": "",
+       "name": "منى عبد الله",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth30",
+   "lines": [
+    "عن سيارة / بهاء الدين"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "سيارة",
+       "title2": "",
+       "name": "بهاء الدين",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth31",
+   "lines": [
+    "والمغفور لهما والديه"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "المغفور لهما",
+       "title2": "",
+       "name": "والديه",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth32",
+   "lines": [
+    "أحمد سامي",
+    "وزوجته وأبنائه"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد سامي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد سامي وزوجته وأبنائه",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth33",
+   "lines": [
+    "عقيقه"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth34",
+   "lines": [
+    "و"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth35",
+   "lines": [
+    "نذر عن"
+   ],
+   "steps": [
+    {
+     "donors": [],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth36",
+   "lines": [
+    "محمد سامي",
+    "المرحوم له / علي"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد سامي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    },
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد سامي",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      },
+      {
+       "title1": "له",
+       "title2": "",
+       "name": "علي - رحمه الله",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth37",
+   "lines": [
+    "صلاح الحال وفك الكرب والشكر ."
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "صلاح الحال وفك الكرب والشكر",
+       "hint": "",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [],
+     "name_tails_heads": {},
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  },
+  {
+   "name": "synth38",
+   "lines": [
+    "الاستاذ محمد على ربنا يحفظه"
+   ],
+   "steps": [
+    {
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الأستاذ",
+       "name": "محمد على",
+       "hint": "ذكر",
+       "rahma_title": "",
+       "st": ""
+      }
+     ],
+     "notes": [
+      "ربنا يحفظه"
+     ],
+     "flags": [],
+     "thanks_int": [],
+     "name_tails": [
+      "ربنا يحفظه"
+     ],
+     "name_tails_heads": {
+      "ربنا يحفظه": "الاستاذ محمد على"
+     },
+     "int_groups": [],
+     "sticky": [
+      "",
+      ""
+     ],
+     "pending": [
+      "",
+      "",
+      ""
+     ],
+     "child": [
+      0,
+      "",
+      ""
+     ],
+     "from_pending": false,
+     "int_seen": false,
+     "await_date": false
+    }
+   ]
+  }
+ ]
+}

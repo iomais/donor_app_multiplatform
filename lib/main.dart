@@ -18,6 +18,7 @@ import 'login_screen.dart';
 import 'upload_tab.dart';
 
 void main() {
+  initEngine();
   runApp(const DonorApp());
 }
 
@@ -280,6 +281,27 @@ class _HomeTabState extends State<HomeTab> {
                 children: [
                   Text('${_records.length} سجل' +
                       (_ignored > 0 ? ' - اتجاهل $_ignored رسالة' : '')),
+                  const SizedBox(width: 8),
+                  // بيان المحرك اللي حلّل النص فعلاً (Rust أو Dart)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: activeEngine == 'rust'
+                          ? Colors.green[50]
+                          : Colors.orange[50],
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      activeEngine == 'rust' ? 'المحرك: Rust' : 'المحرك: Dart',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: activeEngine == 'rust'
+                            ? Colors.green[800]
+                            : Colors.orange[900],
+                      ),
+                    ),
+                  ),
                   const Spacer(),
                   TextButton(
                     onPressed: () => setState(() => _analyzed = false),

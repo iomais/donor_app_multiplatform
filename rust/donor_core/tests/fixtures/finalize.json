@@ -1,0 +1,481 @@
+[
+ {
+  "donors": [
+   {
+    "name": "أحمد محمد علي",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "الشفاء",
+  "st": {
+   "purposes": [
+    "عقيقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "أحمد محمد علي",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": []
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد محمد علي",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [],
+   "animal": ""
+  },
+  "out_donors": [
+   {
+    "name": "أحمد محمد علي",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": [
+   "الغرض مش واضح",
+   "النوع مش واضح"
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد محمد علي",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة",
+    "نذر"
+   ],
+   "animal": "خروف",
+   "animal_defaulted": true
+  },
+  "out_donors": [
+   {
+    "name": "أحمد محمد علي",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": [
+   "فيه أكتر من غرض (صدقة / نذر) - اتاخد الأول",
+   "نوع الذبيحة مش مكتوب في الرسالة - اتحط خروف افتراضيًا - راجعه"
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "الحامل فيه زوجته يكون سليم ومعفي من كل شيء",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [],
+  "out_notes": [
+   "الحامل فيه زوجته يكون سليم ومعفي من كل شيء"
+  ],
+  "flags": [
+   "مفيش أسماء متبرعين"
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "المتصدق",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "المتصدق",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": [
+   "مفيش اسم متبرع - \"المتصدق\" مش اسم متبرع، واتكتب مكان الاسم"
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد",
+    "title1": "الحاج",
+    "title2": "",
+    "intention": "",
+    "rahma": "رحمه الله"
+   },
+   {
+    "name": "سارة",
+    "title1": "المغفور له",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "أحمد",
+    "title1": "",
+    "title2": "الحاج",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "سارة - رحمه الله",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": [
+   "المتبرع \"سارة - رحمه الله\": اتحط الترحم بعد الاسم بدل اللقب الأول لأن السجل فيه أكتر من متبرع ومش كلهم متوفيين - راجعه",
+   "اللقب الأول \"الحاج\" مفرد والسجل فيه أكتر من متبرع - اتنقل للقب الثاني للمتبرع \"أحمد\""
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد",
+    "title1": "الطيب ابن الطيبين",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "سارة",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "أحمد",
+    "title1": "الطيبين",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "سارة",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": [
+   "اللقب الأول \"الطيب ابن الطيبين\" مفرد والمتبرعين جمع - اتغير لـ \"الطيبين\""
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد",
+    "title1": "الحاج",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "سارة",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "أحمد",
+    "title1": "",
+    "title2": "الحاج",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "سارة",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": [
+   "اللقب الأول \"الحاج\" مفرد والسجل فيه أكتر من متبرع - اتنقل للقب الثاني للمتبرع \"أحمد\""
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد",
+    "title1": "المغفور له",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "سارة",
+    "title1": "الحاج",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "أحمد - رحمه الله",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "سارة",
+    "title1": "",
+    "title2": "الحاج",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": [
+   "المتبرع \"أحمد - رحمه الله\": اتحط الترحم بعد الاسم بدل اللقب الأول لأن السجل فيه أكتر من متبرع ومش كلهم متوفيين - راجعه",
+   "اللقب الأول \"الحاج\" مفرد والسجل فيه أكتر من متبرع - اتنقل للقب الثاني للمتبرع \"سارة\""
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد - رحمه الله",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [
+   "أحمد - رحمه الله"
+  ],
+  "name_tails": [
+   "أحمد - رحمه الله"
+  ],
+  "intention": "الشفاء",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "أحمد - رحمه الله",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [
+   "أحمد - رحمه الله"
+  ],
+  "flags": []
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد محمد علي",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "نورا",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "عقيقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "أحمد محمد علي",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   },
+   {
+    "name": "نورا",
+    "title1": "",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": []
+ },
+ {
+  "donors": [],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [],
+  "out_notes": [],
+  "flags": [
+   "مفيش أسماء متبرعين"
+  ]
+ },
+ {
+  "donors": [
+   {
+    "name": "أحمد",
+    "title1": "المغفور لهم",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "notes": [],
+  "name_tails": [],
+  "intention": "",
+  "st": {
+   "purposes": [
+    "صدقة"
+   ],
+   "animal": "خروف"
+  },
+  "out_donors": [
+   {
+    "name": "أحمد",
+    "title1": "المغفور لهم",
+    "title2": "",
+    "intention": "",
+    "rahma": ""
+   }
+  ],
+  "out_notes": [],
+  "flags": []
+ }
+]

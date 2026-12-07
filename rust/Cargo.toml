@@ -1,0 +1,8 @@
+[workspace]
+members = ["donor_core", "donor_ffi"]
+resolver = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

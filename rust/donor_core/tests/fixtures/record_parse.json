@@ -1,0 +1,573 @@
+{
+ "generated_from": "donor_original.py",
+ "cases": [
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "الحاج / أحمد محمود"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "الحاج",
+      "name": "أحمد محمود",
+      "gender": "",
+      "hint": "ذكر",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "الاستاذ محمد على",
+    "الحاجة / فاطمة عبد الله"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "الأستاذ",
+      "name": "محمد على",
+      "gender": "",
+      "hint": "ذكر",
+      "intention": ""
+     },
+     {
+      "title1": "",
+      "title2": "الحاجة",
+      "name": "فاطمة عبد الله",
+      "gender": "",
+      "hint": "أنثى",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "3 خروف صدقة",
+   "post_lines": [
+    "محمد عبد الله"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "3",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "محمد عبد الله",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروفين صدقة",
+   "post_lines": [
+    "سعيد إبراهيم"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "2",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "سعيد إبراهيم",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "بقرة أضحية",
+   "post_lines": [
+    "بالتعاون مع فريق ومما رزقناهم ينفقون",
+    "أسرة / منى سالم"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "بقرة",
+    "purpose": "أضحية",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "بالتعاون مع فريق ومما رزقناهم ينفقون",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     },
+     {
+      "title1": "أسرة",
+      "title2": "",
+      "name": "منى سالم",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "المرحوم / إبراهيم خليل رحمه الله"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "المغفور له",
+      "title2": "",
+      "name": "إبراهيم خليل",
+      "gender": "",
+      "hint": "ذكر",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": [
+     "اتشالت كلمة \"المرحوم\" من سطر المتبرع \"المرحوم / إبراهيم خليل رحمه الله\" واتضافت عبارة الترحم بعد الاسم - راجعها"
+    ]
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "الحاجة / فاطمة عبد المجيد بنت حسن"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "الحاجة",
+      "name": "فاطمة عبد المجيد بنت حسن",
+      "gender": "",
+      "hint": "أنثى",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "محمد سعد",
+    "ربنا يرحمه ويسكنه فسيح جناته"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "محمد سعد",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [
+     "ربنا يرحمه ويسكنه فسيح جناته"
+    ],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "0️⃣1️⃣ خروف صدقة",
+   "post_lines": [
+    "أحمد نبيل"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "10",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "أحمد نبيل",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "الدكتور / محمد خشبة"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "الدكتور",
+      "name": "محمد خشبة",
+      "gender": "",
+      "hint": "ذكر",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "الحاج / أحمد محمود"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "الحاج",
+      "name": "أحمد محمود",
+      "gender": "",
+      "hint": "ذكر",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "أحمد محمود",
+    ""
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "أحمد محمود",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "بقرة أضحية",
+   "post_lines": [
+    "منى سالم"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "بقرة",
+    "purpose": "أضحية",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "منى سالم",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "سعيد إبراهيم"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "سعيد إبراهيم",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "أسرة / هدى مصطفى"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "أسرة",
+      "title2": "",
+      "name": "هدى مصطفى",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "الأستاذ/ إبراهيم عبد الرحمن"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "الأستاذ",
+      "name": "إبراهيم عبد الرحمن",
+      "gender": "",
+      "hint": "ذكر",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "محمد عبد الله",
+    "0100 123 4567"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "محمد عبد الله",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [
+    "مؤسسة أمة واحدة",
+    "ضروري"
+   ],
+   "start_line": "خروف صدقة",
+   "post_lines": [
+    "أحمد محمود"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "أحمد محمود",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "2 خروف صدقة",
+   "post_lines": [],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "2",
+    "animal": "خروف",
+    "purpose": "صدقة",
+    "intention": "",
+    "donors": [],
+    "notes": [],
+    "flags": [
+     "مفيش أسماء متبرعين"
+    ]
+   }
+  },
+  {
+   "pre_lines": [],
+   "start_line": "1 بقرة أضحية",
+   "post_lines": [
+    "أحمد محمود",
+    "منى سالم"
+   ],
+   "expect": {
+    "category": "ذبائح امه واحده",
+    "coop": "",
+    "quantity": "1",
+    "animal": "بقرة",
+    "purpose": "أضحية",
+    "intention": "",
+    "donors": [
+     {
+      "title1": "",
+      "title2": "",
+      "name": "أحمد محمود",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     },
+     {
+      "title1": "",
+      "title2": "",
+      "name": "منى سالم",
+      "gender": "",
+      "hint": "",
+      "intention": ""
+     }
+    ],
+    "notes": [],
+    "flags": []
+   }
+  }
+ ]
+}

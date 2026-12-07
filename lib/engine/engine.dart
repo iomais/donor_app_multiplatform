@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'rust/rust_core.dart';
+
 part 'engine_helpers.dart';
 part 'engine_data.dart';
 part 'engine_core.dart';
@@ -16,5 +18,6 @@ part 'engine_donor.dart';
 part 'engine_start.dart';
 part 'engine_record.dart';
 part 'engine_pipeline.dart';
+part 'engine_rust.dart';
 part 'engine_store.dart';
 part 'engine_display.dart';

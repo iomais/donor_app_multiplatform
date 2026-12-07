@@ -1,0 +1,223 @@
+{
+ "generated_from": "donor_original.py",
+ "cases": [
+  {
+   "notes_in": [
+    "صدقة بالشفاء"
+   ],
+   "int_in": [],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "صدقة",
+    "notes": [],
+    "int_groups": [
+     "الشفاء"
+    ]
+   }
+  },
+  {
+   "notes_in": [
+    "عقيقة"
+   ],
+   "int_in": [],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "عقيقة",
+    "notes": [],
+    "int_groups": []
+   }
+  },
+  {
+   "notes_in": [
+    "نذر عن أحمد"
+   ],
+   "int_in": [],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "نذر",
+    "notes": [
+     "عن أحمد"
+    ],
+    "int_groups": []
+   }
+  },
+  {
+   "notes_in": [
+    "بالشفاء وسعة الرزق"
+   ],
+   "int_in": [],
+   "purpose_missing": false,
+   "expect": {
+    "purpose": "",
+    "notes": [],
+    "int_groups": [
+     "الشفاء وسعة الرزق"
+    ]
+   }
+  },
+  {
+   "notes_in": [
+    "بالشفاء عنه"
+   ],
+   "int_in": [],
+   "purpose_missing": false,
+   "expect": {
+    "purpose": "",
+    "notes": [
+     "عنه"
+    ],
+    "int_groups": [
+     "الشفاء"
+    ]
+   }
+  },
+  {
+   "notes_in": [
+    "بالفداء عن والده"
+   ],
+   "int_in": [],
+   "purpose_missing": false,
+   "expect": {
+    "purpose": "",
+    "notes": [
+     "عن والده"
+    ],
+    "int_groups": [
+     "الفداء"
+    ]
+   }
+  },
+  {
+   "notes_in": [
+    "ربنا يحفظهم",
+    "صدقة"
+   ],
+   "int_in": [],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "صدقة",
+    "notes": [
+     "ربنا يحفظهم"
+    ],
+    "int_groups": []
+   }
+  },
+  {
+   "notes_in": [
+    "صدقة"
+   ],
+   "int_in": [
+    "الشفاء"
+   ],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "صدقة",
+    "notes": [],
+    "int_groups": [
+     "الشفاء"
+    ]
+   }
+  },
+  {
+   "notes_in": [
+    "بالشفاء"
+   ],
+   "int_in": [
+    "الستر"
+   ],
+   "purpose_missing": false,
+   "expect": {
+    "purpose": "",
+    "notes": [
+     "بالشفاء"
+    ],
+    "int_groups": [
+     "الستر"
+    ]
+   }
+  },
+  {
+   "notes_in": [
+    "ملاحظة عادية"
+   ],
+   "int_in": [],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "",
+    "notes": [
+     "ملاحظة عادية"
+    ],
+    "int_groups": []
+   }
+  },
+  {
+   "notes_in": [],
+   "int_in": [],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "",
+    "notes": [],
+    "int_groups": []
+   }
+  },
+  {
+   "notes_in": [
+    "عقيقة لأحمد",
+    "بالستر"
+   ],
+   "int_in": [],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "عقيقة",
+    "notes": [
+     "لأحمد"
+    ],
+    "int_groups": [
+     "الستر"
+    ]
+   }
+  },
+  {
+   "notes_in": [
+    "الدفع كاش"
+   ],
+   "int_in": [],
+   "purpose_missing": false,
+   "expect": {
+    "purpose": "",
+    "notes": [
+     "الدفع كاش"
+    ],
+    "int_groups": []
+   }
+  },
+  {
+   "notes_in": [
+    "ربنا يرحمه ويسكنه فسيح جناته"
+   ],
+   "int_in": [],
+   "purpose_missing": true,
+   "expect": {
+    "purpose": "",
+    "notes": [
+     "ربنا يرحمه ويسكنه فسيح جناته"
+    ],
+    "int_groups": []
+   }
+  },
+  {
+   "notes_in": [
+    "ربنا يرحمه ويسكنه فسيح جناته"
+   ],
+   "int_in": [],
+   "purpose_missing": false,
+   "expect": {
+    "purpose": "",
+    "notes": [
+     "ربنا يرحمه ويسكنه فسيح جناته"
+    ],
+    "int_groups": []
+   }
+  }
+ ]
+}

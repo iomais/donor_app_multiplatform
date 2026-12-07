@@ -1,0 +1,202 @@
+//! إعدادات المحلل: وكلاء تبويب "قوائم" وأرقامهم وقواعد الأرقام المدمجة.
+//! الإعدادات بتوصل كبيانات عادية (من غير أي اعتماد على الواجهة أو المنصة).
+
+use std::collections::HashMap;
+
+use fancy_regex::Regex;
+use serde::{Deserialize, Serialize};
+
+use super::block::is_coop_text;
+use super::intent::{resolve_pre, tidy_side};
+use super::intent::is_location_line;
+use super::regexes;
+use super::text::{cmp_text, norm, norm_ar};
+
+/// وكيل من تبويب قوائم.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Agent {
+    pub name: String,
+    #[serde(default)]
+    pub phones: Vec<String>,
+    #[serde(default)]
+    pub coop: String,
+}
+
+/// قاعدة رقم -> (الفئة، التعاون).
+#[derive(Clone, Debug)]
+pub struct PhoneRule {
+    pub phone: String,
+    pub category: String,
+    pub coop: String,
+}
+
+/// إعدادات المحلل.
+#[derive(Clone, Debug)]
+pub struct ParseSettings {
+    pub agents: Vec<Agent>,
+    pub default_category: String,
+    pub phone_rules: Vec<PhoneRule>,
+}
+
+impl Default for ParseSettings {
+    fn default() -> Self {
+        ParseSettings {
+            agents: Vec::new(),
+            default_category: "ذبائح امه واحده".to_string(),
+            phone_rules: vec![PhoneRule {
+                phone: "01096795555".to_string(),
+                category: "ذبائح ش/ايهاب".to_string(),
+                coop: "جروب \"قوافل الخير\"".to_string(),
+            }],
+        }
+    }
+}
+
+const PHONE_DIGITS: &str = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹";
+const ASCII_DIGITS: &str = "01234567890123456789";
+
+/// توحيد الرقم للمقارنة.
+pub fn phone_key(value: &str) -> String {
+    let mapped: String = value
+        .chars()
+        .map(|c| match PHONE_DIGITS.chars().position(|d| d == c) {
+            Some(i) => ASCII_DIGITS.chars().nth(i).unwrap_or(c),
+            None => c,
+        })
+        .collect();
+    let mut d: String = mapped.chars().filter(|c| c.is_ascii_digit()).collect();
+    if d.starts_with("00") {
+        d = d[2..].to_string();
+    }
+    if d.starts_with("20") && d.chars().count() > 10 {
+        d = d[2..].to_string();
+    }
+    let d = d.trim_start_matches('0').to_string();
+    let chars: Vec<char> = d.chars().collect();
+    if chars.len() > 10 {
+        chars[chars.len() - 10..].iter().collect()
+    } else {
+        d
+    }
+}
+
+fn agent_phone_re() -> &'static Regex {
+    static CELL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    CELL.get_or_init(|| Regex::new(r"\+?[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9\s\-.()]{5,20}").unwrap())
+}
+
+/// أرقام التليفون الموجودة في السطور دي (بعد التوحيد).
+pub fn preamble_phone_keys(lines: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in lines {
+        for m in agent_phone_re().find_iter(line).flatten() {
+            let k = phone_key(m.as_str());
+            if k.chars().count() >= 9 && !out.contains(&k) {
+                out.push(k);
+            }
+        }
+    }
+    out
+}
+
+impl ParseSettings {
+    /// {توحيد الرقم: (اسم الوكيل، التعاون الافتراضي)}
+    pub fn agent_phone_index(&self) -> HashMap<String, (String, String)> {
+        let mut index: HashMap<String, (String, String)> = HashMap::new();
+        for a in &self.agents {
+            for ph in &a.phones {
+                let pk = phone_key(ph);
+                if pk.chars().count() >= 9 && !index.contains_key(&pk) {
+                    index.insert(pk, (a.name.clone(), a.coop.clone()));
+                }
+            }
+        }
+        index
+    }
+}
+
+/// استخراج الفئة والتعاون من مقدمة السجل، مع ملاحظات المكان.
+pub fn parse_record_header(
+    pre_lines: &[String],
+    settings: &ParseSettings,
+    notes: &mut Vec<String>,
+) -> (String, String) {
+    let mut category = settings.default_category.clone();
+    let (cat_text, mut coop, coop_used) = resolve_pre(pre_lines);
+    let pre_joined = cmp_text(&cat_text);
+    let mut cats: Vec<&str> = regexes::CATEGORIES.to_vec();
+    cats.sort_by_key(|c| std::cmp::Reverse(c.chars().count()));
+    for cat in cats {
+        if pre_joined.contains(&cmp_text(cat)) {
+            category = cat.to_string();
+            break;
+        }
+    }
+
+    // رقم وكيل في أول سطور المقدمة = الفئة والتعاون بتاعته
+    let non_empty: Vec<&String> = pre_lines.iter().filter(|l| !l.trim().is_empty()).collect();
+    let start = non_empty.len().saturating_sub(3);
+    let top_pre: Vec<String> = non_empty[start..].iter().map(|l| (*l).clone()).collect();
+    if !top_pre.is_empty() {
+        let index = settings.agent_phone_index();
+        for pk in preamble_phone_keys(&top_pre) {
+            if let Some((name, agent_coop)) = index.get(&pk) {
+                category = name.clone();
+                if !agent_coop.is_empty() {
+                    coop = agent_coop.clone();
+                }
+                break;
+            }
+        }
+    }
+
+    let joined: String = pre_lines.join("\n");
+    let digits: String = joined
+        .chars()
+        .filter(|c| !" -+()".contains(*c))
+        .collect();
+    for rule in &settings.phone_rules {
+        let tail: String = rule.phone.chars().skip(1).collect();
+        if digits.contains(&tail) {
+            category = rule.category.clone();
+            coop = rule.coop.clone();
+        }
+    }
+
+    if !coop.is_empty() {
+        let nc = norm(&coop);
+        let mut done = false;
+        for pair in regexes::COOP_OPTIONS {
+            if nc.contains(&norm(pair[0])) {
+                coop = pair[1].to_string();
+                done = true;
+                break;
+            }
+        }
+        if !done {
+            coop = coop.replace('_', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+        }
+    }
+
+    for (li, l) in pre_lines.iter().enumerate() {
+        if coop_used.contains(&li) {
+            continue;
+        }
+        let nl = norm(l);
+        if regexes::has_letter().is_match(l).unwrap_or(false)
+            && !regexes::org_re().is_match(&nl).unwrap_or(false)
+            && !regexes::coop_re().is_match(&nl).unwrap_or(false)
+            && !regexes::urgent_re().is_match(&nl).unwrap_or(false)
+            && is_location_line(l)
+        {
+            notes.push(l.replace('_', " ").split_whitespace().collect::<Vec<_>>().join(" "));
+        }
+    }
+
+    // "ذبائح نور البخاري" و"مؤسسة نور البخاري" = وكيل واحد
+    if norm_ar(&category).contains(&norm_ar("نور البخاري")) {
+        category = "ذبائح نور البخاري".to_string();
+    }
+    let _ = (&is_coop_text, &tidy_side);
+    (category, coop)
+}

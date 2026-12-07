@@ -1,0 +1,584 @@
+{
+ "generated_from": "donor_original.py",
+ "cases": [
+  {
+   "name": "simple_one",
+   "input": "[12/4, 2:10 PM] +20 100 123 4567: خروف صدقة\nالحاج / أحمد محمود",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاج",
+       "name": "أحمد محمود",
+       "gender": "",
+       "hint": "ذكر"
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "two_donors",
+   "input": "[12/4, 2:11 PM] +20 100 999 0000: خروف صدقة\nالاستاذ محمد على\nالحاجة / فاطمة عبد الله",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الأستاذ",
+       "name": "محمد على",
+       "gender": "",
+       "hint": "ذكر"
+      },
+      {
+       "title1": "",
+       "title2": "الحاجة",
+       "name": "فاطمة عبد الله",
+       "gender": "",
+       "hint": "أنثى"
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "qty_digits",
+   "input": "[12/4, 2:12 PM] +20 100 111 2222: 3 خروف صدقة\nمحمد عبد الله",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "3",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد عبد الله",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "dual_animal",
+   "input": "[12/4, 2:13 PM] +20 100 111 2222: خروفين صدقة\nسعيد إبراهيم",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "2",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "سعيد إبراهيم",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "cow_with_coop",
+   "input": "[12/4, 2:14 PM] +20 100 333 4444: بقرة أضحية\nبالتعاون مع فريق ومما رزقناهم ينفقون\nأسرة / منى سالم",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "بقرة",
+     "purpose": "أضحية",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "بالتعاون مع فريق ومما رزقناهم ينفقون",
+       "gender": "",
+       "hint": ""
+      },
+      {
+       "title1": "أسرة",
+       "title2": "",
+       "name": "منى سالم",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "marhoum",
+   "input": "[12/4, 2:15 PM] +20 100 555 6666: خروف صدقة\nالمرحوم / إبراهيم خليل رحمه الله",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [
+      "اتشالت كلمة \"المرحوم\" من سطر المتبرع \"المرحوم / إبراهيم خليل رحمه الله\" واتضافت عبارة الترحم بعد الاسم - راجعها"
+     ],
+     "donors": [
+      {
+       "title1": "المغفور له",
+       "title2": "",
+       "name": "إبراهيم خليل",
+       "gender": "",
+       "hint": "ذكر"
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "bint",
+   "input": "[12/4, 2:16 PM] +20 100 777 8888: خروف صدقة\nالحاجة / فاطمة عبد المجيد بنت حسن",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاجة",
+       "name": "فاطمة عبد المجيد بنت حسن",
+       "gender": "",
+       "hint": "أنثى"
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "intention",
+   "input": "[12/4, 2:17 PM] +20 100 777 8888: عقيقة بنية الشكر\nأسرة / كريم فتحي",
+   "ignored": 1,
+   "records": [],
+   "excluded": []
+  },
+  {
+   "name": "dua_note",
+   "input": "[12/4, 2:18 PM] +20 100 121 2121: خروف صدقة\nمحمد سعد\nربنا يرحمه ويسكنه فسيح جناته",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [
+      "ربنا يرحمه ويسكنه فسيح جناته"
+     ],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد سعد",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "keycap",
+   "input": "[12/4, 2:19 PM] +20 100 121 2121: 0️⃣1️⃣ خروف صدقة\nأحمد نبيل",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "10",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد نبيل",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "doctor_slash",
+   "input": "[12/4, 2:20 PM] +20 100 121 2121: خروف صدقة\nالدكتور / محمد خشبة",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الدكتور",
+       "name": "محمد خشبة",
+       "gender": "",
+       "hint": "ذكر"
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "no_header",
+   "input": "خروف صدقة\nالحاج / أحمد محمود",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الحاج",
+       "name": "أحمد محمود",
+       "gender": "",
+       "hint": "ذكر"
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "two_messages",
+   "input": "[12/4, 2:22 PM] +20 100 000 0001: خروف صدقة\nأحمد محمود\n[12/4, 2:23 PM] +20 100 000 0002: بقرة أضحية\nمنى سالم",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    },
+    {
+     "no": 2,
+     "animal": "بقرة",
+     "purpose": "أضحية",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "منى سالم",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "header_slash_date",
+   "input": "[12/4/2026, 2:24 PM] +20 100 000 0003: خروف صدقة\nسعيد إبراهيم",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "سعيد إبراهيم",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "header_24h",
+   "input": "[12/04/2026, 14:24:11] +20 100 000 0004: خروف صدقة\nأسرة / هدى مصطفى",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "أسرة",
+       "title2": "",
+       "name": "هدى مصطفى",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "hamza",
+   "input": "[12/4, 2:25 PM] +20 100 000 0005: خروف صدقة\nالأستاذ/ إبراهيم عبد الرحمن",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "الأستاذ",
+       "name": "إبراهيم عبد الرحمن",
+       "gender": "",
+       "hint": "ذكر"
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "two_donors_titles",
+   "input": "[12/4, 2:26 PM] +20 100 000 0006: ذبيحة\nالحاج / أحمد محمود\nالحاجة / فاطمة علي",
+   "ignored": 1,
+   "records": [],
+   "excluded": []
+  },
+  {
+   "name": "chatter",
+   "input": "[12/4, 2:27 PM] +20 100 000 0007: تمام يا جماعة",
+   "ignored": 1,
+   "records": [],
+   "excluded": []
+  },
+  {
+   "name": "phone_line",
+   "input": "[12/4, 2:28 PM] +20 100 000 0008: خروف صدقة\nمحمد عبد الله\n0100 123 4567",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "محمد عبد الله",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "org_line",
+   "input": "[12/4, 2:29 PM] +20 100 000 0009: مؤسسة أمة واحدة\nضروري\nخروف صدقة\nأحمد محمود",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": []
+  },
+  {
+   "name": "two_animals_same_msg",
+   "input": "[12/4, 2:30 PM] +20 100 000 0010: 2 خروف صدقة\n1 بقرة أضحية\nأحمد محمود\nمنى سالم",
+   "ignored": 0,
+   "records": [
+    {
+     "no": 1,
+     "animal": "بقرة",
+     "purpose": "أضحية",
+     "quantity": "1",
+     "category": "ذبائح امه واحده",
+     "coop": "",
+     "intention": "",
+     "notes": [],
+     "flags": [],
+     "donors": [
+      {
+       "title1": "",
+       "title2": "",
+       "name": "أحمد محمود",
+       "gender": "",
+       "hint": ""
+      },
+      {
+       "title1": "",
+       "title2": "",
+       "name": "منى سالم",
+       "gender": "",
+       "hint": ""
+      }
+     ]
+    }
+   ],
+   "excluded": [
+    {
+     "animal": "خروف",
+     "purpose": "صدقة",
+     "flags": [
+      "مفيش أسماء متبرعين",
+      "اتشال: مفيش أسماء متبرعين"
+     ]
+    }
+   ]
+  }
+ ]
+}

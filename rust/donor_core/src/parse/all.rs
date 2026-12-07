@@ -1,0 +1,229 @@
+//! التجميع النهائي: بلوكات -> سجلات -> استبعاد (نقل `parse_block_records` و`rescue_donors` و`parse_all`).
+
+use fancy_regex::Regex;
+
+use super::block::{find_cut, join_late_purpose, join_split_start};
+use super::donor::parse_donor_text;
+use super::donor_extra::gender_hint;
+use super::intent::is_dua_text;
+use super::intent::is_location_line;
+use super::message::{clean_text, drop_chatter, is_start_line, split_messages};
+use super::notes::restore_name_harakat;
+use super::record::{first_name_key, memory_gender, Corrections, Donor, Memory};
+use super::record_parse::{parse_record, ParsedRecord};
+use super::regexes;
+use super::settings::ParseSettings;
+use super::text::norm;
+
+fn is_match(rx: &Regex, s: &str) -> bool {
+    rx.is_match(s).unwrap_or(false)
+}
+
+fn has_letter(s: &str) -> bool {
+    is_match(regexes::has_letter(), s)
+}
+
+fn is_note_line(nl: &str) -> bool {
+    regexes::NOTE_PATTERNS.iter().any(|p| nl.contains(p))
+}
+
+/// سجل مع رقمه (زي مخرجات `parse_all`).
+#[derive(Clone, Debug, Default)]
+pub struct Record {
+    pub no: i64,
+    pub category: String,
+    pub coop: String,
+    pub quantity: String,
+    pub animal: String,
+    pub purpose: String,
+    pub intention: String,
+    pub donors: Vec<Donor>,
+    pub notes: Vec<String>,
+    pub flags: Vec<String>,
+}
+
+impl Record {
+    fn from_parsed(p: ParsedRecord) -> Record {
+        Record {
+            no: 0,
+            category: p.category,
+            coop: p.coop,
+            quantity: p.quantity,
+            animal: p.animal,
+            purpose: p.purpose,
+            intention: p.intention,
+            donors: p.donors,
+            notes: p.notes,
+            flags: p.flags,
+        }
+    }
+}
+
+/// بلوك واحد -> سجلاته.
+pub fn parse_block_records(
+    lines: &[String],
+    settings: &ParseSettings,
+    mem: &Memory,
+) -> Vec<Record> {
+    let lines = join_split_start(&join_late_purpose(lines));
+    let starts: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| is_start_line(l))
+        .map(|(i, _)| i)
+        .collect();
+    if starts.is_empty() {
+        return Vec::new();
+    }
+    let mut records: Vec<Record> = Vec::new();
+    let mut pre: Vec<String> = lines[..starts[0]].to_vec();
+    for (k, si) in starts.iter().enumerate() {
+        let ei = if k + 1 < starts.len() {
+            starts[k + 1]
+        } else {
+            lines.len()
+        };
+        let mut seg: Vec<String> = lines[si + 1..ei].to_vec();
+        let mut next_pre: Vec<String> = Vec::new();
+        if k + 1 < starts.len() {
+            let cut = find_cut(&seg);
+            next_pre = seg[cut.min(seg.len())..].to_vec();
+            seg = seg[..cut.min(seg.len())].to_vec();
+        }
+        let parsed = parse_record(&pre, &lines[*si], &seg, settings, mem);
+        records.push(Record::from_parsed(parsed));
+        pre = next_pre;
+    }
+    records
+}
+
+/// لو السجل مفيهوش متبرعين: نجرب نطلّع أسماء من سطور الملاحظات.
+pub fn rescue_donors(r: &mut Record) -> bool {
+    let mut taken: Vec<(String, Donor)> = Vec::new();
+    let mut rest: Vec<String> = Vec::new();
+    for n in r.notes.clone() {
+        let nn = norm(&n).trim().to_string();
+        let long_sentence = nn.split_whitespace().count() >= 8
+            && nn
+                .split_whitespace()
+                .any(|t| regexes::SENTENCE_NAME_VERBS.contains(&t));
+        if !has_letter(&n)
+            || is_dua_text(&n)
+            || is_note_line(&nn)
+            || is_match(regexes::note_single_re(), &nn)
+            || is_match(regexes::group_label_re(), &nn)
+            || is_location_line(&n)
+            || long_sentence
+        {
+            rest.push(n);
+            continue;
+        }
+        let d = parse_donor_text(&n);
+        if d.name.is_empty() {
+            rest.push(n);
+            continue;
+        }
+        let hint = gender_hint(&d.t1, &d.t2);
+        taken.push((
+            n.clone(),
+            Donor {
+                title1: d.t1.clone(),
+                title2: d.t2.clone(),
+                name: d.name.clone(),
+                hint,
+                ..Default::default()
+            },
+        ));
+    }
+    if taken.is_empty() {
+        return false;
+    }
+    r.donors = taken.iter().map(|(_, d)| d.clone()).collect();
+    r.notes = rest;
+    r.flags.retain(|f| f != "مفيش أسماء متبرعين");
+    let names = taken
+        .iter()
+        .map(|(n, _)| format!("\"{}\"", n))
+        .collect::<Vec<_>>()
+        .join(" / ");
+    r.flags.push(format!(
+        "مفيش أسماء متبرعين في الرسالة - الأسماء دي اتاخدت من الملاحظات، راجعها: {}",
+        names
+    ));
+    let mut corr = Corrections::default();
+    let _ = &mut corr;
+    r.flags.extend(corr.flags());
+    true
+}
+
+/// النتيجة النهائية لرسالة كاملة.
+pub struct ParseAllResult {
+    pub records: Vec<Record>,
+    pub excluded: Vec<Record>,
+    pub ignored: usize,
+}
+
+/// يحلل نص رسالة/محادثة كاملة (نقل `parse_all`).
+pub fn parse_all(
+    text: &str,
+    start_no: i64,
+    settings: &ParseSettings,
+    mem: &Memory,
+) -> ParseAllResult {
+    let text = clean_text(text);
+    let mut raw: Vec<Record> = Vec::new();
+    let mut ignored = 0usize;
+    for blk in split_messages(&text) {
+        let (lines, _dropped) = drop_chatter(&blk.split('\n').map(|s| s.to_string()).collect::<Vec<_>>());
+        let recs = parse_block_records(&lines, settings, mem);
+        if !recs.is_empty() {
+            raw.extend(recs);
+        } else if has_letter(&blk) {
+            ignored += 1;
+        }
+    }
+
+    let mut records: Vec<Record> = Vec::new();
+    let mut excluded: Vec<Record> = Vec::new();
+    let mut seen: Vec<((String, String, Vec<String>), i64)> = Vec::new();
+    for mut r in raw {
+        if r.donors.is_empty() && !rescue_donors(&mut r) {
+            r.flags.push("اتشال: مفيش أسماء متبرعين".to_string());
+            excluded.push(r);
+            continue;
+        }
+        let mut names: Vec<String> = r.donors.iter().map(|d| norm(&d.name)).collect();
+        names.sort();
+        let key = (r.animal.clone(), r.purpose.clone(), names);
+        if let Some((_, no)) = seen.iter().find(|(k, _)| *k == key) {
+            let no = *no;
+            r.flags
+                .push(format!("اتشال: مكرر - نفس بيانات السجل رقم {}", no));
+            excluded.push(r);
+            continue;
+        }
+        r.no = start_no + records.len() as i64;
+        seen.push((key, r.no));
+        records.push(r);
+    }
+
+    // apply_memory_hints + restore_name_harakat
+    for r in records.iter_mut() {
+        for d in r.donors.iter_mut() {
+            if d.hint.is_empty() {
+                d.hint = memory_gender(mem, &first_name_key(&d.name));
+            }
+        }
+    }
+    for r in records.iter_mut() {
+        for d in r.donors.iter_mut() {
+            d.name = restore_name_harakat(&d.name);
+        }
+    }
+
+    ParseAllResult {
+        records,
+        excluded,
+        ignored,
+    }
+}

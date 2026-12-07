@@ -1,0 +1,524 @@
+//! سجل ومتبرع: بنية البيانات + مراجعة المتوفين والألقاب.
+
+use fancy_regex::Regex;
+use serde::{Deserialize, Serialize};
+
+use super::donor_extra::{is_multi_person, rahim_suffix};
+use super::regexes;
+use super::text::norm;
+
+/// متبرع واحد في السجل.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Donor {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub title1: String,
+    #[serde(default)]
+    pub title2: String,
+    #[serde(default)]
+    pub gender: String,
+    #[serde(default)]
+    pub hint: String,
+    #[serde(default)]
+    pub intention: String,
+    #[serde(default)]
+    pub sook: String,
+    /// عبارة الترحم اللي كانت بعد الاسم في الأصل.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rahma_title: String,
+    /// عنوان مشترك (المغفور له بإذن الله) اتقرأ فوق المتبرع.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub st: String,
+}
+
+fn rahma_sfx_re() -> &'static Regex {
+    static CELL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    CELL.get_or_init(|| Regex::new(r"\s+-\s+(?:رحمه|رحمها|رحمهم|رحمهما)\s+الله\s*$").unwrap())
+}
+
+fn desc_split_re() -> &'static Regex {
+    static CELL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    CELL.get_or_init(|| {
+        Regex::new(
+            r"^(?P<d>(?:ال)?(?:مغفور|مرحوم)[ةه]?(?:\s+(?:لهم|لهما|لها|له))?)\s+(?P<x>(?:فقيده?|عريس|عروس|شريكه?)\s+\S+.*)$",
+        )
+        .unwrap()
+    })
+}
+
+fn is_match(rx: &Regex, s: &str) -> bool {
+    rx.is_match(s).unwrap_or(false)
+}
+
+/// نوع الترحم من اللقب الأول: m / f / pl (أو "" لو مش لقب متوفي).
+pub fn deceased_kind(t1: &str) -> String {
+    let n: Vec<String> = norm(t1).split_whitespace().map(|t| t.to_string()).collect();
+    if n.is_empty() || !is_match(regexes::deceased_t1_re(), &n[0]) {
+        return String::new();
+    }
+    if n.len() > 1 {
+        for (w, k) in [("لهم", "pl"), ("لهما", "pl"), ("لها", "f"), ("له", "m")] {
+            if n[1] == w {
+                return k.to_string();
+            }
+        }
+    }
+    if n[0].ends_with('ه') {
+        return "f".to_string();
+    }
+    "m".to_string()
+}
+
+fn is_dec_donor(d: &Donor) -> bool {
+    !deceased_kind(&d.title1).is_empty() || is_match(rahma_sfx_re(), &norm(&d.name))
+}
+
+/// "المغفور لهم فقيدة الشباب": المتوفي في اللقب الأول والوصف في اللقب الثاني.
+pub fn split_desc_titles(donors: &mut Vec<Donor>) {
+    if donors.len() < 2 {
+        return;
+    }
+    for d in donors.iter_mut() {
+        let n = norm(&d.title1);
+        let caps = match desc_split_re().captures(&n) {
+            Ok(Some(c)) => c,
+            _ => continue,
+        };
+        let dpart = caps.name("d").map(|m| m.as_str().to_string()).unwrap_or_default();
+        let words: Vec<String> = d.title1.split_whitespace().map(|w| w.to_string()).collect();
+        let k = dpart.split_whitespace().count();
+        if k > words.len() {
+            continue;
+        }
+        let mut desc = words[k..].join(" ");
+        if let Ok(rx) = Regex::new(r"\bفقيده\b") {
+            desc = rx.replace_all(&desc, "فقيدة").into_owned();
+        }
+        d.title1 = words[..k].join(" ");
+        if d.title2.is_empty() {
+            d.title2 = desc;
+        } else {
+            d.name = format!("{}/ {}", desc, d.name);
+        }
+    }
+}
+
+/// سياسة المتوفين في سجل فيه أكتر من متبرع.
+pub fn apply_deceased_policy(donors: &mut Vec<Donor>, flags: &mut Vec<String>) {
+    if donors.len() < 2 {
+        return;
+    }
+    // "المغفور لها السيده" = لقب أول + لقب تاني
+    for d in donors.iter_mut() {
+        let n = norm(&d.title1);
+        let caps = match regexes::dec_plus_t2_re().captures(&n) {
+            Ok(Some(c)) => c,
+            _ => continue,
+        };
+        if !d.title2.is_empty() {
+            continue;
+        }
+        let t = caps.name("t").map(|m| m.as_str().to_string()).unwrap_or_default();
+        let words: Vec<String> = d.title1.split_whitespace().map(|w| w.to_string()).collect();
+        if words.len() < 2 {
+            continue;
+        }
+        let last_word = words[words.len() - 1].clone();
+        d.title1 = words[..words.len() - 1].join(" ");
+        d.title2 = if t.starts_with("سيد") && (t.ends_with('ة') || t.ends_with('ه')) {
+            "السيدة".to_string()
+        } else {
+            last_word
+        };
+    }
+    let decs: Vec<usize> = donors
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| is_dec_donor(d))
+        .map(|(i, _)| i)
+        .collect();
+    if decs.is_empty() {
+        return;
+    }
+    if donors.iter().any(|d| deceased_kind(&d.title1) == "pl") {
+        return;
+    }
+    if decs.len() == donors.len() {
+        let all_st = donors.iter().all(|d| !d.st.is_empty());
+        let same_t1 = {
+            let first = norm(&donors[0].title1);
+            donors.iter().all(|d| norm(&d.title1) == first)
+        };
+        if all_st && same_t1 {
+            for (k, d) in donors.iter_mut().enumerate() {
+                if k > 0 {
+                    d.title1 = String::new();
+                }
+            }
+            flags.push("اللقب الأول اتحط على أول متبرع بس (العنوان مفرد) - راجعه".to_string());
+            return;
+        }
+        for (k, d) in donors.iter_mut().enumerate() {
+            d.name = rahma_sfx_re().replace(&d.name, "").trim().to_string();
+            d.title1 = if k == 0 { "المغفور لهم".to_string() } else { String::new() };
+        }
+        flags.push(
+            "كل المتبرعين متوفيين - اتحط \"المغفور لهم\" على أول متبرع بس - راجعه".to_string(),
+        );
+        return;
+    }
+    for i in decs {
+        let kind = deceased_kind(&donors[i].title1);
+        if kind.is_empty() {
+            continue;
+        }
+        if norm(&donors[i].title1).split_whitespace().count() > 2 {
+            continue;
+        }
+        let name = donors[i].name.clone();
+        let sfx = rahim_suffix(&kind, &name);
+        donors[i].title1 = String::new();
+        donors[i].name = format!("{} - {}", name, sfx);
+        let shown = donors[i].name.clone();
+        flags.push(format!(
+            "المتبرع \"{}\": اتحط الترحم بعد الاسم بدل اللقب الأول لأن السجل فيه أكتر من متبرع ومش كلهم متوفيين - راجعه",
+            shown
+        ));
+    }
+}
+
+/// لو اللقب الأول "المغفور له/لها/لهم" موجود، الترحم بعد الاسم تكرار.
+pub fn drop_redundant_rahma(donors: &mut Vec<Donor>) {
+    for d in donors.iter_mut() {
+        if deceased_kind(&d.title1).is_empty() {
+            continue;
+        }
+        if !is_match(rahma_sfx_re(), &norm(&d.name)) {
+            continue;
+        }
+        let base = rahma_sfx_re().replace(&d.name, "").trim().to_string();
+        if !base.is_empty() && !is_multi_person(&base, true) {
+            d.name = base;
+        }
+    }
+}
+
+/// الذاكرة: أسماء اتعرفت إنها إناث/ذكور + قواعد المستخدم.
+#[derive(Clone, Debug, Default)]
+pub struct Memory {
+    pub females: Vec<String>,
+    pub males: Vec<String>,
+    /// من قواعد_التدريب.json (RULES.get("females") / ("males"))
+    pub extra_females: Vec<String>,
+    pub extra_males: Vec<String>,
+    /// كلمات اتعلّمناها كملاحظات / كلام يتجاهل (MEMORY["notes"] / MEMORY["ignored"]).
+    pub mem_notes: Vec<String>,
+    pub mem_ignored: Vec<String>,
+}
+
+/// الاسم الأول للتذكر (عبد/ابو/ام بياخدوا الكلمة اللي بعدهم كمان).
+pub fn first_name_key(name: &str) -> String {
+    let toks: Vec<String> = super::text::cmp_text(name)
+        .split_whitespace()
+        .map(|t| t.to_string())
+        .collect();
+    if toks.is_empty() {
+        return String::new();
+    }
+    if matches!(toks[0].as_str(), "عبد" | "ابو" | "ام" | "ابي") && toks.len() > 1 {
+        return format!("{} {}", toks[0], toks[1]);
+    }
+    toks[0].clone()
+}
+
+/// "ذكر" أو "أنثى" لو الاسم متسجل، وإلا "".
+pub fn memory_gender(mem: &Memory, key: &str) -> String {
+    if mem.females.iter().any(|f| f == key) {
+        return "أنثى".to_string();
+    }
+    if mem.males.iter().any(|m| m == key) {
+        return "ذكر".to_string();
+    }
+    String::new()
+}
+
+fn gender_sets(mem: &Memory) -> (Vec<String>, Vec<String>) {
+    use super::text::cmp_text;
+    let mut fem: Vec<String> = regexes::_FEMALE_SEED.iter().map(|w| cmp_text(w)).collect();
+    fem.extend(mem.extra_females.iter().map(|w| cmp_text(w)));
+    let mut mal: Vec<String> = regexes::_MALE_SEED
+        .iter()
+        .filter(|w| !w.contains('('))
+        .map(|w| cmp_text(w))
+        .collect();
+    mal.extend(mem.extra_males.iter().map(|w| cmp_text(w)));
+    fem.retain(|w| !w.is_empty());
+    mal.retain(|w| !w.is_empty());
+    let common: Vec<String> = fem.iter().filter(|w| mal.contains(w)).cloned().collect();
+    fem.retain(|w| !common.contains(w));
+    mal.retain(|w| !common.contains(w));
+    (fem, mal)
+}
+
+/// نوع صاحب الاسم من أول كلمة.
+pub fn name_gender(mem: &Memory, name: &str) -> String {
+    let key = first_name_key(name);
+    if key.is_empty() {
+        return String::new();
+    }
+    let g = memory_gender(mem, &key);
+    if !g.is_empty() {
+        return g;
+    }
+    let (fem, mal) = gender_sets(mem);
+    if fem.contains(&key) {
+        return "أنثى".to_string();
+    }
+    if mal.contains(&key) {
+        return "ذكر".to_string();
+    }
+    if key.starts_with("عبد") {
+        return "ذكر".to_string();
+    }
+    String::new()
+}
+
+/// توافق الألقاب مع النوع.
+pub fn apply_title_agreement(donors: &mut Vec<Donor>, flags: &mut Vec<String>, mem: &Memory) {
+    const T2_MALE: [&str; 6] = ["الأستاذ", "الدكتور", "المهندس", "الطفل", "الحاج", "الكابتن"];
+    const T2_FEM: [&str; 5] = ["الأستاذة", "الدكتورة", "المهندسة", "الطفلة", "الحاجة"];
+    for d in donors.iter_mut() {
+        let g = name_gender(mem, &d.name);
+        if g == "ذكر" && d.title2 == "الطفلة" {
+            d.title2 = "الطفل".to_string();
+            let n = d.name.clone();
+            flags.push(format!(
+                "اللقب \"الطفلة\" اتغير لـ \"الطفل\" لأن الاسم \"{}\" ولد - راجعه",
+                n
+            ));
+        }
+        let t1n = norm(&d.title1).trim().to_string();
+        if t1n == "المغفور له" || t1n == "المغفور لها" {
+            let t2 = d.title2.clone();
+            let want = if T2_MALE.contains(&t2.as_str()) {
+                "m"
+            } else if T2_FEM.contains(&t2.as_str()) {
+                "f"
+            } else {
+                ""
+            };
+            if want == "m" && t1n == "المغفور لها" {
+                d.title1 = "المغفور له".to_string();
+                flags.push(format!(
+                    "\"المغفور لها\" اتغيرت لـ \"المغفور له\" لأن لقبه \"{}\" - راجعه",
+                    t2
+                ));
+            } else if want == "f" && t1n == "المغفور له" {
+                d.title1 = "المغفور لها".to_string();
+                flags.push(format!(
+                    "\"المغفور له\" اتغيرت لـ \"المغفور لها\" لأن لقبها \"{}\" - راجعه",
+                    t2
+                ));
+            }
+        }
+    }
+}
+
+/// سجل التصحيحات الإملائية لسجل واحد.
+#[derive(Clone, Debug, Default)]
+pub struct Corrections {
+    pub items: Vec<(String, String, String)>,
+}
+
+impl Corrections {
+    pub fn log_fix(&mut self, field: &str, old: &str, new: &str) {
+        let o = old.trim().to_string();
+        let n = new.trim().to_string();
+        if !o.is_empty() && !n.is_empty() && o != n {
+            self.items.push((field.to_string(), o, n));
+        }
+    }
+
+    /// تنبيهات المراجعة من التصحيحات.
+    pub fn flags(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut seen: Vec<(String, String, String)> = Vec::new();
+        for (field, old, new) in &self.items {
+            let key = (field.clone(), old.clone(), new.clone());
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            if field == "__note__" {
+                out.push(old.clone());
+            } else if field == "__drop__" {
+                out.push(format!(
+                    "اتشالت كلمة \"{}\" من سطر المتبرع \"{}\" واتضافت عبارة الترحم بعد الاسم - راجعها",
+                    old, new
+                ));
+            } else {
+                out.push(format!(
+                    "تصحيح إملائي في {}: \"{}\" اتصحح إلى \"{}\"",
+                    field, old, new
+                ));
+            }
+        }
+        out
+    }
+}
+
+/// المرحلة الأخيرة: مراجعة الأسماء والألقاب وتسجيل التصحيحات.
+#[allow(clippy::too_many_arguments)]
+pub fn finalize_record_donors(
+    donors: &mut Vec<Donor>,
+    notes: &mut Vec<String>,
+    flags: &mut Vec<String>,
+    name_tails: &[String],
+    intention: &str,
+    st: &super::start::StartLine,
+    mem: &Memory,
+    corrections: &mut Corrections,
+) {
+    // دعاء شفاء جنب الاسم ومفيش داعي له لو النية "الشفاء"
+    if norm(intention).contains("شفاء") {
+        notes.retain(|n| !(name_tails.iter().any(|t| t == n.trim()) && norm(n).contains("شفا")));
+    }
+
+    if st.purposes.is_empty() {
+        flags.push("الغرض مش واضح".to_string());
+    } else if st.purposes.len() > 1 {
+        flags.push(format!(
+            "فيه أكتر من غرض ({}) - اتاخد الأول",
+            st.purposes.join(" / ")
+        ));
+    }
+    if st.animal.is_empty() {
+        flags.push("النوع مش واضح".to_string());
+    } else if st.animal_defaulted {
+        flags.push("نوع الذبيحة مش مكتوب في الرسالة - اتحط خروف افتراضيًا - راجعه".to_string());
+    }
+
+    // جملة نية مكان الاسم = مفيش اسم متبرع
+    if donors.len() == 1 && donors[0].intention.is_empty() {
+        let stripped = rahma_sfx_re().replace(&donors[0].name, "").into_owned();
+        let toks: Vec<String> = norm(&stripped)
+            .split_whitespace()
+            .map(|t| t.to_string())
+            .collect();
+        if toks.len() >= 8
+            && toks
+                .iter()
+                .any(|t| regexes::SENTENCE_NAME_VERBS.contains(&t.as_str()))
+        {
+            let name = donors[0].name.clone();
+            notes.insert(0, name);
+            donors.clear();
+        }
+    }
+    if donors.is_empty() {
+        flags.push("مفيش أسماء متبرعين".to_string());
+    }
+
+    for d in donors.iter() {
+        if is_match(regexes::anon_only_re(), &norm(&d.name)) {
+            flags.push(format!(
+                "مفيش اسم متبرع - \"{}\" مش اسم متبرع، واتكتب مكان الاسم",
+                d.name
+            ));
+        }
+        let stripped = rahma_sfx_re().replace(&d.name, "").into_owned();
+        let toks: Vec<String> = norm(&stripped)
+            .split_whitespace()
+            .map(|t| t.to_string())
+            .collect();
+        if toks.len() >= 7
+            || toks
+                .iter()
+                .any(|t| regexes::SUSPECT_NAME_TOKENS.contains(&t.as_str()))
+        {
+            flags.push(format!("الاسم \"{}\" شكله مش اسم صافي - راجعه", d.name));
+        }
+        if toks
+            .iter()
+            .any(|t| matches!(t.as_str(), "زوجته" | "وزوجته" | "زوجها" | "وزوجها"))
+        {
+            flags.push(format!("\"{}\" فيه زوجة/زوج من غير اسم", d.name));
+        }
+    }
+
+    // ترحم على متبرع واحد في سجل فيه أكتر من متبرع
+    let multi = donors.len() > 1;
+    for d in donors.iter_mut() {
+        let rt = std::mem::take(&mut d.rahma_title);
+        if !rt.is_empty() && multi && norm(&d.title1).starts_with("المغفور") {
+            let clean = rt.trim_matches(|c| " ()-".contains(c)).to_string();
+            flags.push(format!(
+                "المتبرع \"{}\": اتحط \"- {}\" بعد الاسم بدل اللقب الأول لأن السجل فيه أكتر من متبرع - راجعه",
+                d.name, clean
+            ));
+            d.title1 = String::new();
+            d.name = format!("{} - {}", d.name, clean);
+        }
+    }
+
+    apply_title_agreement(donors, flags, mem);
+    split_desc_titles(donors);
+    apply_deceased_policy(donors, flags);
+    drop_redundant_rahma(donors);
+
+    // "الطيب ابن الطيبين" لقب مفرد: لو المتبرعين جمع يبقى "الطيبين"
+    let plural_rec = donors.len() > 1 || donors.iter().any(|d| is_multi_person(&d.name, false));
+    if plural_rec {
+        for d in donors.iter_mut() {
+            let n1 = norm(&d.title1);
+            if n1.starts_with("الطيب")
+                && n1
+                    .split_whitespace()
+                    .any(|w| matches!(w, "ابن" | "بن" | "بنت" | "ابنه"))
+            {
+                flags.push(format!(
+                    "اللقب الأول \"{}\" مفرد والمتبرعين جمع - اتغير لـ \"الطيبين\"",
+                    d.title1
+                ));
+                d.title1 = "الطيبين".to_string();
+            }
+        }
+    }
+
+    if donors.len() > 1 {
+        for d in donors.iter() {
+            if norm(&d.name).contains("مغفور") || norm(&d.name).contains("مرحوم") {
+                flags.push(format!(
+                    "المتبرع \"{}\" فيه \"المغفور/المرحوم\" جوه الاسم - مينفعش يتحط لقب أول لإنه بيعم على كل المتبرعين (يبان إن الكل متوفي) - راجعه",
+                    d.name
+                ));
+            }
+        }
+        for d in donors.iter_mut() {
+            let t1 = d.title1.clone();
+            if t1.is_empty()
+                || super::donor_extra::is_plural_title(&t1)
+                || is_match(regexes::desc_t1_re(), &norm(&t1))
+            {
+                continue;
+            }
+            if d.title2.is_empty() {
+                d.title2 = t1;
+                d.title1 = String::new();
+                flags.push(format!(
+                    "اللقب الأول \"{}\" مفرد والسجل فيه أكتر من متبرع - اتنقل للقب الثاني للمتبرع \"{}\"",
+                    d.title2, d.name
+                ));
+            } else {
+                flags.push(format!(
+                    "اللقب الأول \"{}\" مفرد والسجل فيه أكتر من متبرع - راجع المتبرع \"{}\" (اللقب الثاني مشغول)",
+                    t1, d.name
+                ));
+            }
+        }
+    }
+
+    // التصحيحات الإملائية بتتكتب في المراجعة
+    flags.extend(corrections.flags());
+}

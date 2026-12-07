@@ -1,0 +1,592 @@
+{
+ "cases": [
+  {
+   "input": "أحمد محمود",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "أحمد محمود",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الحاج / أحمد محمود",
+   "out": {
+    "t1": "",
+    "t2": "الحاج",
+    "name": "أحمد محمود",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الاستاذ محمد على",
+   "out": {
+    "t1": "",
+    "t2": "الأستاذ",
+    "name": "محمد على",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الحاجة / فاطمة عبد الله",
+   "out": {
+    "t1": "",
+    "t2": "الحاجة",
+    "name": "فاطمة عبد الله",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "المرحوم / إبراهيم خليل رحمه الله",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "إبراهيم خليل",
+    "rahma": "رحمه الله",
+    "rahma_pron": "له",
+    "marhoum": "m",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "إبراهيم خليل رحمه الله",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "إبراهيم خليل",
+    "rahma": "رحمه الله",
+    "rahma_pron": "له",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "محمد سعد رحمه الله",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "محمد سعد",
+    "rahma": "رحمه الله",
+    "rahma_pron": "له",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "أسرة / منى سالم",
+   "out": {
+    "t1": "أسرة",
+    "t2": "",
+    "name": "منى سالم",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الدكتور / محمد خشبة",
+   "out": {
+    "t1": "",
+    "t2": "الدكتور",
+    "name": "محمد خشبة",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الأستاذ/ إبراهيم عبد الرحمن",
+   "out": {
+    "t1": "",
+    "t2": "الأستاذ",
+    "name": "إبراهيم عبد الرحمن",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الحاجة / فاطمة عبد المجيد بنت حسن",
+   "out": {
+    "t1": "",
+    "t2": "الحاجة",
+    "name": "فاطمة عبد المجيد بنت حسن",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "بنت حسن",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "بنت حسن",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "ابن / فاعل خير",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "ابن فاعل خير",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "عائلة / أسرة أحمد",
+   "out": {
+    "t1": "عائلة أسرة",
+    "t2": "",
+    "name": "أحمد",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "السيد / محمود عبد الحليم",
+   "out": {
+    "t1": "السيد",
+    "t2": "",
+    "name": "محمود عبد الحليم",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "السيدة / هدى مصطفى",
+   "out": {
+    "t1": "السيدة",
+    "t2": "",
+    "name": "هدى مصطفى",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الشيخ محمد خضير",
+   "out": {
+    "t1": "الشيخ",
+    "t2": "",
+    "name": "محمد خضير",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "د/محمد خشبة",
+   "out": {
+    "t1": "",
+    "t2": "الدكتور",
+    "name": "محمد خشبة",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "م. أحمد سلطان",
+   "out": {
+    "t1": "",
+    "t2": "المهندس",
+    "name": "أحمد سلطان",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "ش/ايهاب",
+   "out": {
+    "t1": "ش",
+    "t2": "",
+    "name": "ايهاب",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "ام/ اسلام",
+   "out": {
+    "t1": "ام",
+    "t2": "",
+    "name": "اسلام",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الطفل / يوسف أحمد",
+   "out": {
+    "t1": "",
+    "t2": "الطفل",
+    "name": "يوسف أحمد",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "المولود / كريم",
+   "out": {
+    "t1": "المولود",
+    "t2": "",
+    "name": "كريم",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الوالد / حسن علي",
+   "out": {
+    "t1": "الوالد",
+    "t2": "",
+    "name": "حسن علي",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الوالدة الغالية",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "الوالدة الغالية",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "زوجة المهندس / سارة",
+   "out": {
+    "t1": "زوجة المهندس",
+    "t2": "",
+    "name": "سارة",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "أبناء الدكتور / أحمد",
+   "out": {
+    "t1": "أبناء الدكتور",
+    "t2": "",
+    "name": "أحمد",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "المغفور له / سعيد إبراهيم",
+   "out": {
+    "t1": "المغفور له",
+    "t2": "",
+    "name": "سعيد إبراهيم",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "عن روح والده رحمه الله",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "عن روح والده",
+    "rahma": "رحمه الله",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "من فاعل خير",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "فاعل خير",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "احمد عبد الحليم خلف من",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "احمد عبد الحليم خلف",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": true
+   }
+  },
+  {
+   "input": "ادم محمد على عقيقة",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "ادم محمد على",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "لسهير محمد",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "سهير محمد",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "محمد وأسرته رحمه الله",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "محمد وأسرته",
+    "rahma": "رحمه الله",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "و عن الدكتور / نبيل",
+   "out": {
+    "t1": "و عن",
+    "t2": "الدكتور",
+    "name": "نبيل",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الفقيد / الأمة",
+   "out": {
+    "t1": "الفقيد",
+    "t2": "",
+    "name": "الأمة",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "عبدالله محمد",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "عبدالله محمد",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "بن علي",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "ابن علي",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "إبن سينا",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "ابن سينا",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "أبن رشد",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "ابن رشد",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "محمد - بنية الشكر",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "محمد - بنية الشكر",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "كريم فتحي",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "كريم فتحي",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "هدى مصطفى",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "هدى مصطفى",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "عبد الرحمن بن عوف",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "عبد الرحمن بن عوف",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "الاستاذة / نورا عبد المعبود",
+   "out": {
+    "t1": "",
+    "t2": "الأستاذة",
+    "name": "نورا عبد المعبود",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "محمود ماهر",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "محمود ماهر",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "سعاد الحداد",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "سعاد الحداد",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "طارق الغتيت",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "طارق الغتيت",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  },
+  {
+   "input": "محمد الموافى",
+   "out": {
+    "t1": "",
+    "t2": "",
+    "name": "محمد الموافى",
+    "rahma": "",
+    "rahma_pron": "",
+    "marhoum": "",
+    "from_tail": false
+   }
+  }
+ ]
+}

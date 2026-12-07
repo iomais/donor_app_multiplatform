@@ -1,0 +1,217 @@
+[
+ {
+  "groups": [
+   "الشفاء"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "الشفاء و العافية"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء والعافية",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "فداء و بركه"
+  ],
+  "notes_in": [],
+  "intention": "الفداء والبركة",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "الشفاء لها ولوالدها"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء",
+  "flags": [
+   "اتشال من النية \"الشفاء\": لها ولوالدها"
+  ],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "تيسير الامور، سعه الرزق"
+  ],
+  "notes_in": [],
+  "intention": "تيسير الأمور وسعه الرزق",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "ربنا يشفيه ويعافيه"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "اللهم اشفه شفاء لا يغادر سقما"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "الشفاء",
+   "ربنا يبارك فيها"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء",
+  "flags": [],
+  "notes": [],
+  "at_int": [
+   "بنية الشفاء ربنا يبارك فيها"
+  ]
+ },
+ {
+  "groups": [
+   "حفظ",
+   "ستر",
+   "توفيق"
+  ],
+  "notes_in": [],
+  "intention": "حفظ والستر",
+  "flags": [
+   "النوايا أكتر من اتنين - اتاخد \"حفظ والستر\" (الأصل: «حفظ + ستر + توفيق»)"
+  ],
+  "notes": [],
+  "at_int": [
+   "بنية حفظ ستر توفيق"
+  ]
+ },
+ {
+  "groups": [
+   "الشفاء و الصحه و العافيه"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء والصحة والعافية",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   ""
+  ],
+  "notes_in": [],
+  "intention": "",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [],
+  "notes_in": [],
+  "intention": "",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [],
+  "notes_in": [
+   "بنية ربنا يشفيه"
+  ],
+  "intention": "الشفاء",
+  "flags": [
+   "النية اتاخدت من ملاحظة \"بنية ...\" - راجعها"
+  ],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [],
+  "notes_in": [
+   "بنية الشفاء"
+  ],
+  "intention": "الشفاء",
+  "flags": [
+   "النية اتاخدت من ملاحظة \"بنية ...\" - راجعها"
+  ],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [],
+  "notes_in": [
+   "تاريخ 12/4"
+  ],
+  "intention": "",
+  "flags": [],
+  "notes": [
+   "تاريخ 12/4"
+  ],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "فداء وبركه عن سيارة"
+  ],
+  "notes_in": [],
+  "intention": "الفداء وبركه عن سيارة",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "الشكر"
+  ],
+  "notes_in": [],
+  "intention": "الشكر",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "ان شاء الله الشفاء"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "صلاح الحال لامنية"
+  ],
+  "notes_in": [],
+  "intention": "صلاح الحال",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ },
+ {
+  "groups": [
+   "الشفاء من المرض"
+  ],
+  "notes_in": [],
+  "intention": "الشفاء",
+  "flags": [],
+  "notes": [],
+  "at_int": []
+ }
+]

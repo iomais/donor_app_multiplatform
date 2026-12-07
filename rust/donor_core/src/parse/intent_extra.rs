@@ -1,0 +1,265 @@
+//! اختيار النية النهائية من مجموعات النص (نقل `_resolve_intention`).
+
+use fancy_regex::Regex;
+
+use super::intent::{
+    canon_intention_item, fix_intention, is_dua_text, pick_dua_intentions, split_intentions,
+    strip_recipient,
+};
+use super::text::norm;
+
+fn is_match(rx: &Regex, s: &str) -> bool {
+    rx.is_match(s).unwrap_or(false)
+}
+
+/// نتيجة اختيار النية: النية، والملاحظات اللي مكانها عند خانة النية.
+pub struct IntentionResult {
+    pub intention: String,
+    /// سطور "بنية ..." اللي بتتحط في مكان خانة النية.
+    pub at_int: Vec<String>,
+}
+
+fn re_sub_first_an(s: &str) -> String {
+    if let Ok(rx) = Regex::new(r"^\s*[اأإ]ن\s+") {
+        return rx.replace(s, "").into_owned();
+    }
+    s.to_string()
+}
+
+/// يختار النية (أو نيتين بحد أقصى) من مجموعات النص، ويسجل المراجعات اللازمة.
+const NOTE_INTENT_FILLER: &[&str] = &[
+    "و", "بني", "بنيه", "نيه", "اللهم", "يارب", "الدعاء", "دعاء", "لها", "له", "لهم",
+    "لهما", "عن", "من", "في", "هذه", "هذا",
+];
+
+/// نية مستخرجة من ملاحظة دعاء: بيرجّع (النية، هل الملاحظة نية وبس فتشال؟)
+fn note_intention(note: &str) -> Option<(String, bool)> {
+    let nn = norm(note);
+    let rx = Regex::new(r"(?<![ء-ي])(?:بال)?(شفاء|شفا|فداء|فدو|فديه|بركه|ستر|حفظ)(?![ء-ي])").ok()?;
+    let caps = rx.captures(&nn).ok()??;
+    let word = caps.get(1)?.as_str().to_string();
+    let canon = match word.as_str() {
+        "شفاء" | "شفا" => "الشفاء",
+        "فداء" | "فدو" | "فديه" => "فداء",
+        "بركه" => "البركة",
+        "ستر" => "الستر",
+        "حفظ" => "الحفظ",
+        _ => return None,
+    };
+    let mut rest = rx.replace(&nn, " ").into_owned();
+    for w in NOTE_INTENT_FILLER {
+        let pat = format!(r"(?<![ء-ي]){}(?![ء-ي])", fancy_regex::escape(w));
+        if let Ok(r) = Regex::new(&pat) {
+            rest = r.replace_all(&rest, " ").into_owned();
+        }
+    }
+    if let Ok(r) = Regex::new(r"[^ء-يA-Za-z0-9]+") {
+        rest = r.replace_all(&rest, " ").into_owned();
+    }
+    Some((canon.to_string(), rest.split_whitespace().count() == 0))
+}
+
+pub fn resolve_intention(
+    groups: &[String],
+    flags: &mut Vec<String>,
+    notes: &mut Vec<String>,
+    use_notes: bool,
+) -> IntentionResult {
+    let mut at_int: Vec<String> = Vec::new();
+    fn note_add(notes: &mut Vec<String>, s: String) {
+        if !s.is_empty() && !notes.contains(&s) {
+            notes.push(s);
+        }
+    }
+
+    let mut int_items: Vec<String> = Vec::new();
+    for g in groups {
+        let joined = g.split_whitespace().collect::<Vec<_>>().join(" ");
+        for it in split_intentions(&joined) {
+            int_items.push(it);
+        }
+    }
+    let mut uniq: Vec<String> = Vec::new();
+    for it in int_items {
+        if !uniq.iter().any(|u| norm(u) == norm(&it)) {
+            uniq.push(it);
+        }
+    }
+    let mut int_items = uniq;
+
+    // عبارات من كلمتين بتتقسم بالغلط
+    let pairs: [(&str, &str, &str); 1] = [("الصحه", "العافيه", "الصحة والعافية")];
+    for (a, b, canon) in pairs {
+        let mut k = 0;
+        while k + 1 < int_items.len() {
+            if norm(&int_items[k]) == a && norm(&int_items[k + 1]) == b {
+                int_items.splice(k..k + 2, [canon.to_string()]);
+                break;
+            }
+            k += 1;
+        }
+    }
+
+    let full_int = groups
+        .iter()
+        .map(|g| g.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let full_n = norm(&full_int);
+
+    let mut chosen: Vec<String> = Vec::new();
+    let mut dropped = false;
+    let mut original_from_notes: Option<String> = None;
+
+    if !int_items.is_empty() {
+        let first = int_items[0].clone();
+        if norm(&first).starts_with("ان ") || is_dua_text(&first) {
+            let picked = pick_dua_intentions(&full_n);
+            if !picked.is_empty() {
+                if picked.len() > 2 {
+                    note_add(notes, re_sub_first_an(&full_int));
+                }
+                chosen = picked.iter().take(2).cloned().collect();
+                dropped = picked.len() > 2;
+            } else {
+                chosen = vec![first];
+            }
+        } else {
+            let mut cands: Vec<String> = Vec::new();
+            for it in &int_items {
+                if is_dua_text(it) {
+                    break;
+                }
+                cands.push(it.clone());
+            }
+            if cands.is_empty() {
+                cands = vec![first.clone()];
+            }
+            if cands.len() < int_items.len() {
+                at_int.push(format!("بنية {}", full_int));
+            }
+            let all_c = cands.len();
+            let shifa: Vec<String> = cands
+                .iter()
+                .filter(|it| norm(it).contains("شفا"))
+                .cloned()
+                .collect();
+            let others: Vec<String> = cands
+                .iter()
+                .filter(|it| !shifa.contains(it))
+                .cloned()
+                .collect();
+            if !shifa.is_empty() {
+                let mut sh = shifa[0].clone();
+                if let Ok(rx) = Regex::new(r"^(?:ال)?شفاء\s+من\b") {
+                    if is_match(&rx, &norm(&sh)) {
+                        sh = "الشفاء".to_string();
+                    }
+                }
+                chosen = vec![sh];
+                chosen.extend(others.iter().take(1).cloned());
+            } else {
+                chosen = cands.iter().take(2).cloned().collect();
+            }
+            dropped = all_c > 2 && all_c > chosen.len();
+            if all_c > 2 {
+                at_int.push(format!("بنية {}", full_int));
+            }
+        }
+    }
+
+    if chosen.is_empty() && use_notes {
+        let mut hit: Option<(usize, Vec<String>, bool)> = None;
+        let bene = Regex::new(r"^بني[هت]\b").ok();
+        for (ni, n) in notes.iter().enumerate() {
+            let nn = norm(n).trim().to_string();
+            let matches = bene.as_ref().map(|rx| is_match(rx, &nn)).unwrap_or(false);
+            if matches {
+                let picked = pick_dua_intentions(&nn);
+                if !picked.is_empty() {
+                    hit = Some((ni, picked.clone(), picked.len() > 2));
+                }
+                break;
+            }
+        }
+        if let Some((ni, picked, more)) = hit {
+            chosen = picked.iter().take(2).cloned().collect();
+            dropped = more;
+            flags.push("النية اتاخدت من ملاحظة \"بنية ...\" - راجعها".to_string());
+            original_from_notes = Some(notes[ni].clone());
+            if picked.len() <= 2 {
+                notes.remove(ni);
+            }
+        }
+    }
+
+    // نية من ملاحظة دعاء: «والدعاء لها بالشفاء ...» -> الشفاء.
+    // لو الملاحظة كلها نية بس بتتشال، ولو فيها أكتر من كده بتفضل كاملة.
+    if chosen.is_empty() && use_notes {
+        let mut hit: Option<(usize, String, bool)> = None;
+        for (ni, n) in notes.iter().enumerate() {
+            if let Some((canon, whole)) = note_intention(n) {
+                hit = Some((ni, canon, whole));
+                break;
+            }
+        }
+        if let Some((ni, canon, whole)) = hit {
+            chosen = vec![canon];
+            original_from_notes = Some(notes[ni].clone());
+            if whole {
+                notes.remove(ni);
+            }
+        }
+    }
+
+    let mut fixed: Vec<String> = Vec::new();
+    let mut seen_lab: Vec<String> = Vec::new();
+    for (ci, c) in chosen.iter().enumerate() {
+        let (c1, gone) = canon_intention_item(&strip_recipient(c), ci == 0);
+        let c1 = fix_intention(&c1);
+        let lab = pick_dua_intentions(&norm(&c1))
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| norm(&c1));
+        if seen_lab.contains(&lab) {
+            continue;
+        }
+        seen_lab.push(lab);
+        if !gone.is_empty() {
+            flags.push(format!("اتشال من النية \"{}\": {}", c1, gone));
+        }
+        fixed.push(c1);
+    }
+    let chosen = fixed;
+    let mut intention = if chosen.is_empty() {
+        String::new()
+    } else {
+        let mut s = chosen[0].clone();
+        for c in &chosen[1..] {
+            s.push_str(" و");
+            s.push_str(c);
+        }
+        s
+    };
+    if let Ok(rx) = Regex::new(r"^(?:ال)?(?:فدو|فداء)\s+و(?:ال)?بركه$") {
+        if is_match(&rx, norm(&intention).trim()) {
+            intention = "الفداء والبركة".to_string();
+        }
+    }
+    if dropped {
+        let original = if !groups.is_empty() {
+            groups
+                .iter()
+                .map(|g| g.split_whitespace().collect::<Vec<_>>().join(" "))
+                .collect::<Vec<_>>()
+                .join(" + ")
+        } else {
+            original_from_notes.unwrap_or_default()
+        };
+        flags.push(format!(
+            "النوايا أكتر من اتنين - اتاخد \"{}\" (الأصل: «{}»)",
+            intention, original
+        ));
+    }
+    IntentionResult { intention, at_int }
+}

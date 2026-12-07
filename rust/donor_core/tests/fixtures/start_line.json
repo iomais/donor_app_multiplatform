@@ -1,0 +1,375 @@
+{
+ "cases": [
+  {
+   "input": "خروف صدقة",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "3 خروف صدقة",
+   "out": {
+    "count": 3,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "خروفين صدقة",
+   "out": {
+    "count": 2,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "بقرة أضحية",
+   "out": {
+    "count": 1,
+    "animal": "بقرة",
+    "purposes": [
+     "أضحية"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "عقيقة بنية الشكر",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "عقيقة"
+    ],
+    "intention": " الشكر",
+    "open": true,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": true
+   }
+  },
+  {
+   "input": "0️⃣1️⃣ خروف صدقة",
+   "out": {
+    "count": 10,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "ذبيحة",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "ذبيحة",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": true
+   }
+  },
+  {
+   "input": "خروف بالإطعام",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": true,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "عجل بقر 3",
+   "out": {
+    "count": 3,
+    "animal": "بقرة",
+    "purposes": [],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "عجل",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "1️⃣ عقيقة بالاطعام عن",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "عقيقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": true
+   }
+  },
+  {
+   "input": "خروف فدية",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": true,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "خروف فدية صيام",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "فدية صيام",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "خروف عقيفة",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "عقيقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "2 خروف نذر",
+   "out": {
+    "count": 2,
+    "animal": "خروف",
+    "purposes": [
+     "نذر"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "خروف صدقة في ذكرى وفاته",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "في ذكرى وفاته",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "خروف أضحية عن فلان",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "أضحية"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": " فلان",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "ماعز عقيقة عن والدته",
+   "out": {
+    "count": 1,
+    "animal": "ماعز",
+    "purposes": [
+     "عقيقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": " والدته",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "خروف صدقة عن",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "5 خرفان صدقة",
+   "out": {
+    "count": 5,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "خرفان",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": true
+   }
+  },
+  {
+   "input": "خروف بالاطعام مع فلان",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "مع فلان",
+    "fida": false,
+    "eat_default": true,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "بقرة نذر بنية الشفاء",
+   "out": {
+    "count": 1,
+    "animal": "بقرة",
+    "purposes": [
+     "نذر"
+    ],
+    "intention": " الشفاء",
+    "open": true,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  },
+  {
+   "input": "خروف صدقة وعقيقة",
+   "out": {
+    "count": 1,
+    "animal": "خروف",
+    "purposes": [
+     "صدقة",
+     "عقيقة"
+    ],
+    "intention": "",
+    "open": false,
+    "rest": "",
+    "leftover": "",
+    "fida": false,
+    "eat_default": false,
+    "animal_defaulted": false
+   }
+  }
+ ]
+}

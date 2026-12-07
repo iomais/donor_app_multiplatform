@@ -1,0 +1,601 @@
+//! قلب التطبيق: السجلات والتخزين والتصدير/الاستيراد والأرشفة.
+//! مستقل تمامًا عن الواجهة، عشان يفضل قابل للاختبار وللتوسعة.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub mod parse;
+
+use serde_json::{json, Value};
+
+pub const STATUS_APPROVED: &str = "معتمد";
+pub const STATUS_REVIEW: &str = "مراجعة";
+pub const STATUS_UPLOADED: &str = "مرفوع";
+pub const STATUS_DELETED: &str = "محذوف";
+
+/// مخزن السجلات: مجلد بيانات واحد فيه records.json و archive.json و options.json.
+pub struct Store {
+    dir: PathBuf,
+}
+
+impl Store {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        let dir = dir.into();
+        let _ = fs::create_dir_all(&dir);
+        Store { dir }
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn records_path(&self) -> PathBuf {
+        self.dir.join("records.json")
+    }
+
+    pub fn archive_path(&self) -> PathBuf {
+        self.dir.join("archive.json")
+    }
+
+    pub fn options_path(&self) -> PathBuf {
+        self.dir.join("options.json")
+    }
+
+    /// قراءة السجلات. بيقبل شكلين: قائمة مباشرة أو {"records": [...]} زي ملفات الموبايل.
+    pub fn load(&self) -> Result<Vec<Value>, String> {
+        let path = self.records_path();
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let raw = fs::read_to_string(&path).map_err(|e| format!("تعذر قراءة ملف السجلات: {e}"))?;
+        if raw.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        parse_records(&raw)
+    }
+
+    /// كتابة آمنة: ملف مؤقت ثم استبدال، عشان مايتلفش السجل لو حصل قطع.
+    pub fn save(&self, records: &[Value]) -> Result<(), String> {
+        let path = self.records_path();
+        let tmp = self.dir.join("records.json.tmp");
+        let body = serde_json::to_string_pretty(&Value::Array(records.to_vec()))
+            .map_err(|e| format!("تعذر تحويل السجلات: {e}"))?;
+        fs::write(&tmp, body).map_err(|e| format!("تعذر الكتابة على القرص: {e}"))?;
+        fs::rename(&tmp, &path).map_err(|e| format!("تعذر حفظ ملف السجلات: {e}"))?;
+        Ok(())
+    }
+
+    /// تصدير كل السجلات لملف JSON منفصل ويرجع مساره.
+    pub fn export(&self, records: &[Value]) -> Result<String, String> {
+        let name = format!("سجلات_{}.json", stamp_compact());
+        let path = self.dir.join(name);
+        let body = serde_json::to_string_pretty(&Value::Array(records.to_vec()))
+            .map_err(|e| e.to_string())?;
+        fs::write(&path, body).map_err(|e| format!("تعذر التصدير: {e}"))?;
+        Ok(path.to_string_lossy().to_string())
+    }
+
+    /// استيراد: بيضيف السجلات اللي كودها جديد ويرجع عدد اللي اتضاف.
+    pub fn import(&self, text: &str) -> Result<(Vec<Value>, usize), String> {
+        let incoming = parse_records(text)?;
+        let mut records = self.load()?;
+        let mut added = 0usize;
+        for rec in incoming {
+            let code = rec
+                .get("code")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if code.is_empty() {
+                let mut rec = rec;
+                if let Some(obj) = rec.as_object_mut() {
+                    obj.insert("code".into(), Value::String(next_code(&records)));
+                }
+                records.push(rec);
+                added += 1;
+                continue;
+            }
+            let exists = records.iter().any(|r| {
+                r.get("code").and_then(|v| v.as_str()).map(|c| c == code).unwrap_or(false)
+            });
+            if !exists {
+                records.push(rec);
+                added += 1;
+            }
+        }
+        self.save(&records)?;
+        Ok((records, added))
+    }
+
+    /// أرشفة: بينقل السجلات المعتمدة لم لف archive.json وبيرجع مسار الملف.
+    pub fn archive(&self, records: &[Value]) -> Result<(Vec<Value>, String), String> {
+        let mut archived = load_list(&self.archive_path())?;
+        let mut kept: Vec<Value> = Vec::new();
+        for rec in records {
+            if status_of(rec) == STATUS_DELETED {
+                kept.push(rec.clone());
+            } else {
+                archived.push(rec.clone());
+            }
+        }
+        let body = serde_json::to_string_pretty(&Value::Array(archived)).map_err(|e| e.to_string())?;
+        fs::write(self.archive_path(), body).map_err(|e| format!("تعذر الأرشفة: {e}"))?;
+        self.save(&kept)?;
+        Ok((kept, self.archive_path().to_string_lossy().to_string()))
+    }
+
+    /// خيارات الواجهة (أنواع، أغراض، وكلاء، متعاونين). بتتولد بقيم افتراضية أول مرة.
+    pub fn load_options(&self) -> Result<Value, String> {
+        let path = self.options_path();
+        if path.exists() {
+            let raw = fs::read_to_string(&path).map_err(|e| format!("تعذر قراءة الخيارات: {e}"))?;
+            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                return Ok(v);
+            }
+        }
+        let defaults = default_options();
+        let body = serde_json::to_string_pretty(&defaults).map_err(|e| e.to_string())?;
+        let _ = fs::write(&path, body);
+        Ok(defaults)
+    }
+
+    pub fn save_options(&self, options: &Value) -> Result<(), String> {
+        let body = serde_json::to_string_pretty(options).map_err(|e| e.to_string())?;
+        fs::write(self.options_path(), body).map_err(|e| format!("تعذر حفظ الخيارات: {e}"))?;
+        Ok(())
+    }
+}
+
+pub fn parse_records(text: &str) -> Result<Vec<Value>, String> {
+    let value: Value = serde_json::from_str(text).map_err(|e| format!("الملف ليس JSON صالحًا: {e}"))?;
+    match value {
+        Value::Array(items) => Ok(items),
+        Value::Object(map) => match map.get("records") {
+            Some(Value::Array(items)) => Ok(items.clone()),
+            _ => Err("الملف لا يحتوي قائمة سجلات".to_string()),
+        },
+        _ => Err("الملف لا يحتوي قائمة سجلات".to_string()),
+    }
+}
+
+fn load_list(path: &Path) -> Result<Vec<Value>, String> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let raw = fs::read_to_string(path).map_err(|e| format!("تعذر القراءة: {e}"))?;
+    if raw.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    parse_records(&raw)
+}
+
+/// حالة السجل زي الموبايل: محذوف > مرفوع > مراجعة > معتمد.
+pub fn status_of(rec: &Value) -> String {
+    if flag(rec, "deleted") {
+        return STATUS_DELETED.to_string();
+    }
+    if flag(rec, "uploaded") {
+        return STATUS_UPLOADED.to_string();
+    }
+    let raw = rec.get("status").and_then(|v| v.as_str()).unwrap_or("").trim();
+    if raw.is_empty() {
+        STATUS_APPROVED.to_string()
+    } else {
+        raw.to_string()
+    }
+}
+
+fn flag(rec: &Value, key: &str) -> bool {
+    rec.get(key).and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+pub fn quantity_of(value: Option<&Value>) -> i64 {
+    match value {
+        Some(Value::Number(n)) => n.as_i64().unwrap_or(0),
+        Some(Value::String(s)) => s.trim().parse::<i64>().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// كود جديد: أكبر كود رقمي + 1، ولو مفيش يبدأ من 1001.
+pub fn next_code(records: &[Value]) -> String {
+    let mut max = 1000i64;
+    for rec in records {
+        if let Some(code) = rec.get("code").and_then(|v| v.as_str()) {
+            if let Ok(n) = code.trim().parse::<i64>() {
+                if n > max {
+                    max = n;
+                }
+            }
+        }
+    }
+    (max + 1).to_string()
+}
+
+/// إجماليات الخراف والماعز والبقر (بالعدد).
+pub fn totals(records: &[Value]) -> Value {
+    let mut sheep = 0i64;
+    let mut goat = 0i64;
+    let mut cow = 0i64;
+    for rec in records {
+        if status_of(rec) == STATUS_DELETED {
+            continue;
+        }
+        let animal = rec.get("animal").and_then(|v| v.as_str()).unwrap_or("").trim();
+        let qty = quantity_of(rec.get("quantity"));
+        match animal {
+            "خروف" => sheep += qty,
+            "ماعز" => goat += qty,
+            "بقرة" => cow += qty,
+            _ => {}
+        }
+    }
+    json!({ "خروف": sheep, "ماعز": goat, "بقرة": cow })
+}
+
+pub fn stamp() -> String {
+    chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+fn stamp_compact() -> String {
+    chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string()
+}
+
+pub fn default_options() -> Value {
+    json!({
+        "animals": ["خروف", "ماعز", "بقرة"],
+        "purposes": ["صدقة", "عقيقة", "نذر", "أضحية", "أخرى"],
+        "categories": ["مسجد الرحمة", "دار الأيتام"],
+        "coops": ["مؤسسة الخير"],
+        "titles": ["الحاج", "الحاجة"],
+        "max_sook": 7
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_both_shapes() {
+        assert_eq!(parse_records("[]").unwrap().len(), 0);
+        assert_eq!(parse_records(r#"{"records":[{"code":"1"}]}"#).unwrap().len(), 1);
+        assert!(parse_records("nope").is_err());
+    }
+
+    #[test]
+    fn status_precedence() {
+        assert_eq!(status_of(&json!({"deleted": true, "uploaded": true})), STATUS_DELETED);
+        assert_eq!(status_of(&json!({"uploaded": true})), STATUS_UPLOADED);
+        assert_eq!(status_of(&json!({})), STATUS_APPROVED);
+        assert_eq!(status_of(&json!({"status": "مراجعة"})), STATUS_REVIEW);
+    }
+
+    #[test]
+    fn next_code_counts_up() {
+        let recs = vec![json!({"code": "1004"}), json!({"code": "x"})];
+        assert_eq!(next_code(&recs), "1005");
+        assert_eq!(next_code(&[]), "1001");
+    }
+
+    #[test]
+    fn totals_skip_deleted() {
+        let recs = vec![
+            json!({"animal": "خروف", "quantity": "2"}),
+            json!({"animal": "خروف", "quantity": 1, "deleted": true}),
+            json!({"animal": "بقرة", "quantity": 1}),
+        ];
+        let t = totals(&recs);
+        assert_eq!(t["خروف"], 2);
+        assert_eq!(t["بقرة"], 1);
+        assert_eq!(t["ماعز"], 0);
+    }
+}
+
+// ============================================================
+// استيراد ملف TXT المُصدَّر من البرنامج (نقل حرفي لـ parse_txt_file)
+// ============================================================
+
+const TXT_SEPARATOR: &str = "========================================";
+
+fn after_colon(line: &str) -> String {
+    line.splitn(2, ':').nth(1).unwrap_or("").trim().to_string()
+}
+
+/// ينقل اللقب الأول المشترك لمستوى السجل، ويحوّل الألقاب الفردية القديمة إلى اللقب الثاني.
+fn normalize_record_title1(record: &mut Value) {
+    let shared = record
+        .get("title1")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let mut shared = shared;
+
+    let donors = record
+        .get("donors")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    let mut old_values: Vec<String> = Vec::new();
+    for donor in &donors {
+        let t = donor
+            .get("title1")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if !t.is_empty() && !old_values.contains(&t) {
+            old_values.push(t);
+        }
+    }
+    if shared.is_empty() && old_values.len() == 1 {
+        shared = old_values[0].clone();
+    }
+
+    let mut fixed: Vec<Value> = Vec::new();
+    for donor in donors {
+        let mut donor = donor;
+        let old_title = donor
+            .as_object_mut()
+            .and_then(|o| o.remove("title1"))
+            .and_then(|v| v.as_str().map(|s| s.trim().to_string()))
+            .unwrap_or_default();
+        if !old_title.is_empty() && old_title != shared {
+            let current = donor
+                .get("title2")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !current.contains(&old_title) {
+                let joined = [old_title.clone(), current]
+                    .into_iter()
+                    .filter(|p| !p.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if let Some(obj) = donor.as_object_mut() {
+                    obj.insert("title2".into(), Value::String(joined));
+                }
+            }
+        }
+        fixed.push(donor);
+    }
+
+    if let Some(obj) = record.as_object_mut() {
+        obj.insert("title1".into(), Value::String(shared));
+        obj.insert("donors".into(), Value::Array(fixed));
+    }
+}
+
+/// تحليل ملف TXT مُصدَّر من البرنامج الأصلي إلى سجلات (نفس سلوك parse_txt_file).
+pub fn parse_txt_export(content: &str) -> Vec<Value> {
+    let mut records: Vec<Value> = Vec::new();
+
+    for block in content.split(TXT_SEPARATOR) {
+        let block = block.trim();
+        if block.is_empty() {
+            continue;
+        }
+        let lines: Vec<&str> = block.lines().collect();
+
+        let mut category = "ذبائح امه واحده".to_string();
+        let mut coop = String::new();
+        let mut quantity = "1".to_string();
+        let mut animal = "خروف".to_string();
+        let mut purpose = "صدقة".to_string();
+        let mut intention = String::new();
+        let mut title1 = String::new();
+        let mut code = String::new();
+        let mut donors: Vec<Value> = Vec::new();
+        let mut notes_lines: Vec<String> = Vec::new();
+        let mut review_lines: Vec<String> = Vec::new();
+        let mut current: Option<Value> = None;
+        let mut in_donors = false;
+        let mut in_notes = false;
+
+        let mut i = 0usize;
+        while i < lines.len() {
+            let line = lines[i].trim();
+            if line.is_empty() {
+                i += 1;
+                continue;
+            }
+
+            if line.contains("للمراجعة:") || line.starts_with('⚠') {
+                review_lines.push(line.to_string());
+                i += 1;
+                continue;
+            }
+
+            if line.starts_with("السجل رقم:") {
+                i += 1;
+                continue;
+            } else if line.starts_with("الكود:") && !in_donors && !in_notes {
+                code = after_colon(line);
+                i += 1;
+                if code.is_empty() {
+                    while i < lines.len() && lines[i].trim().is_empty() {
+                        i += 1;
+                    }
+                    if i < lines.len() {
+                        let cand = lines[i].trim();
+                        if !cand.is_empty() && !cand.chars().any(|c| c.is_whitespace()) && !cand.contains(':') {
+                            code = cand.to_string();
+                            i += 1;
+                        }
+                    }
+                }
+            } else if line.starts_with("الفئة:") {
+                category = after_colon(line);
+                i += 1;
+            } else if line.starts_with("التعاون:") {
+                coop = after_colon(line);
+                i += 1;
+            } else if line.starts_with("العدد:") {
+                quantity = after_colon(line);
+                i += 1;
+            } else if line.starts_with("النوع:") && !in_donors {
+                animal = after_colon(line);
+                i += 1;
+            } else if line.starts_with("الغرض:") {
+                purpose = after_colon(line);
+                i += 1;
+            } else if line.starts_with("النية:") {
+                intention = after_colon(line);
+                i += 1;
+            } else if line.starts_with("اللقب الأول:") && !in_donors && !in_notes {
+                title1 = after_colon(line);
+                i += 1;
+            } else if line.starts_with("المتبرع رقم") {
+                if let Some(d) = current.take() {
+                    if d.as_object().map(|o| !o.is_empty()).unwrap_or(false) {
+                        donors.push(d);
+                    }
+                }
+                current = Some(json!({
+                    "sook": "", "title1": "", "title2": "", "gender": "ذكر", "name": ""
+                }));
+                in_donors = true;
+                in_notes = false;
+                i += 1;
+            } else if line == "---" {
+                if let Some(d) = current.take() {
+                    if d.as_object().map(|o| !o.is_empty()).unwrap_or(false) {
+                        donors.push(d);
+                    }
+                }
+                in_donors = false;
+                in_notes = true;
+                i += 1;
+            } else if line.starts_with("الملاحظات:") {
+                if let Some(d) = current.take() {
+                    if d.as_object().map(|o| !o.is_empty()).unwrap_or(false) {
+                        donors.push(d);
+                    }
+                }
+                in_donors = false;
+                in_notes = true;
+                i += 1;
+            } else if in_donors {
+                if let Some(obj) = current.as_mut().and_then(|d| d.as_object_mut()) {
+                    if line.starts_with("رقم الصك:") {
+                        obj.insert("sook".into(), Value::String(after_colon(line)));
+                    } else if line.starts_with("اللقب الأول:") {
+                        obj.insert("title1".into(), Value::String(after_colon(line)));
+                    } else if line.starts_with("اللقب الثاني:") {
+                        obj.insert("title2".into(), Value::String(after_colon(line)));
+                    } else if line.starts_with("النوع:") {
+                        obj.insert("gender".into(), Value::String(after_colon(line)));
+                    } else if line.starts_with("الاسم:") {
+                        obj.insert("name".into(), Value::String(after_colon(line)));
+                    }
+                }
+                i += 1;
+            } else if in_notes {
+                if !line.contains("للمراجعة:") && !line.starts_with('⚠') {
+                    notes_lines.push(line.to_string());
+                } else {
+                    review_lines.push(line.to_string());
+                }
+                i += 1;
+            } else {
+                i += 1;
+            }
+        }
+
+        if let Some(d) = current.take() {
+            if d.as_object().map(|o| !o.is_empty()).unwrap_or(false) && !donors.contains(&d) {
+                donors.push(d);
+            }
+        }
+
+        if donors.is_empty() {
+            donors = vec![json!({ "title2": "", "gender": "ذكر", "name": "غير محدد" })];
+        }
+
+        let body_text = notes_lines.join("\n").trim().to_string();
+        let review_text = review_lines.join("\n").trim().to_string();
+
+        let mut record = json!({
+            "code": code,
+            "category": category,
+            "coop": coop,
+            "quantity": quantity,
+            "animal": animal,
+            "purpose": purpose,
+            "intention": intention,
+            "title1": title1,
+            "donors": Value::Array(donors),
+            "body_text": body_text,
+            "review_text": review_text,
+            "timestamp": stamp(),
+            "status": STATUS_REVIEW,
+        });
+        normalize_record_title1(&mut record);
+        records.push(record);
+    }
+
+    records
+}
+
+#[cfg(test)]
+mod txt_tests {
+    use super::*;
+
+    #[test]
+    fn reads_one_block() {
+        let text = "الكود:\nNB-0712-01\nالسجل رقم: 1\nالفئة: ذبائح نور البخاري\nالتعاون: \nالعدد: 2\nالنوع: خروف\nالغرض: صدقة\nالنية: \nاللقب الأول: \nالمتبرع رقم 1\nرقم الصك: 12\nاللقب الأول: الحاج\nاللقب الثاني: \nالنوع: ذكر\nالاسم: أحمد محمود\n---\nالملاحظات:\nملاحظة أولى\n========================================\n";
+        let recs = parse_txt_export(text);
+        assert_eq!(recs.len(), 1);
+        let r = &recs[0];
+        assert_eq!(r["code"], "NB-0712-01");
+        assert_eq!(r["category"], "ذبائح نور البخاري");
+        assert_eq!(r["quantity"], "2");
+        assert_eq!(r["donors"].as_array().unwrap().len(), 1);
+        assert_eq!(r["donors"][0]["name"], "أحمد محمود");
+        assert_eq!(r["body_text"], "ملاحظة أولى");
+        assert_eq!(r["status"], STATUS_REVIEW);
+    }
+
+    #[test]
+    fn defaults_when_empty_donor() {
+        let text = "الفئة: اضاحي التيسير\n========================================\n";
+        let recs = parse_txt_export(text);
+        assert_eq!(recs.len(), 1);
+        assert_eq!(recs[0]["animal"], "خروف");
+        assert_eq!(recs[0]["purpose"], "صدقة");
+        assert_eq!(recs[0]["donors"][0]["name"], "غير محدد");
+    }
+}
+
+/// يحلل نص واتساب كامل (اللصقات اللي المستخدم بيبعتها) ويرجّع سجلات جاهزة للعرض/الحفظ.
+pub fn parse_whatsapp_text(text: &str) -> Vec<Value> {
+    let settings = parse::settings::ParseSettings::default();
+    let mem = parse::record::Memory::default();
+    let out = parse::all::parse_all(text, 1, &settings, &mem);
+    out.records
+        .iter()
+        .map(|r| {
+            json!({
+                "no": r.no,
+                "category": r.category,
+                "coop": r.coop,
+                "quantity": r.quantity,
+                "animal": r.animal,
+                "purpose": r.purpose,
+                "intention": r.intention,
+                "title1": "",
+                "notes": r.notes,
+                "flags": r.flags,
+                "donors": r.donors.iter().map(|d| json!({
+                    "title1": d.title1, "title2": d.title2, "name": d.name,
+                    "gender": d.gender, "hint": d.hint, "sook": d.sook,
+                    "intention": d.intention,
+                })).collect::<Vec<_>>(),
+            })
+        })
+        .collect()
+}
