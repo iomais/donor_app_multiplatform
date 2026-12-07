@@ -39,9 +39,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-36" "build-tools;35.0.0" > /dev/null
 
       - name: تجهيز Rust لأهداف الأندرويد
-        run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          cargo install cargo-ndk --locked
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: تنزيل cargo-ndk (ملف جاهز بدل البناء من المصدر)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: بناء الكور للأندرويد (jniLibs)
         run: |
