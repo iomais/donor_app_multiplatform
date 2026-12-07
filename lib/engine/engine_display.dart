@@ -35,15 +35,9 @@ List<Map<String, dynamic>> homeRecordFromMessage(
   records = records.where((r) => (r["donors"] as List).isNotEmpty).toList();
   for (final r in records) {
     if (str_(r["code"]).isEmpty) {
-<<<<<<< HEAD
       r["code"] = makeCode(r, takenCodes, null, false);
     }
     takenCodes.add(str_(r["code"]));
-=======
-      r["code"] = makeCode(r, takenCodes);
-      takenCodes.add(str_(r["code"]));
-    }
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   }
   return records;
 }
@@ -122,10 +116,7 @@ bool isNoor(Map<String, dynamic> record) {
 }
 
 String orgNameFor(Map<String, dynamic> record) {
-<<<<<<< HEAD
   if (isNoor(record)) return ORG_NAME_NOOR;
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   final override = str_(record["org_name_override"]).trim();
   if (override.isNotEmpty) return override;
   return isNoor(record) ? ORG_NAME_NOOR : ORG_NAME;

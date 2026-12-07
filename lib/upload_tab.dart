@@ -191,7 +191,6 @@ class UploadTabState extends State<UploadTab> {
     widget.onChanged();
   }
 
-<<<<<<< HEAD
   /// حذف سجلات محددة من الموقع بالكود (من تبويب السجلات).
   Future<void> deleteByCodes(List<String> codes, Map<String, String> localNames) async {
     if (_mode != "idle") return;
@@ -290,9 +289,6 @@ class UploadTabState extends State<UploadTab> {
       await deleteByCodes(codes, names);
       return;
     }
-=======
-  Future<void> _startDelete() async {
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -324,13 +320,10 @@ class UploadTabState extends State<UploadTab> {
     }
     final deleted =
         await client.deleteAllSacrifices(() => _stopRequested);
-<<<<<<< HEAD
     if (client.deletedCodes.isNotEmpty) {
       markRecordsDeleted(List<String>.from(client.deletedCodes));
       widget.onChanged();
     }
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     if (mounted) {
       setState(() {
         _deleted = deleted;
@@ -345,6 +338,24 @@ class UploadTabState extends State<UploadTab> {
     // (معاينة طباعة أندرويد) — نفس تنسيق الموقع وخطوطه ولوجو الموقع بالظبط.
     final client = await _getClient();
     if (client == null || !mounted) return;
+    // لازم جلسة دخول حقيقية قبل فتح صفحة الطباعة: الكوكيز بتتملى جوه login()
+    // بس، والـ client بتاع شاشة البداية بيتقفل بعد الدخول — فلو المستخدم دخل
+    // من بره (شاشة البداية) الكوكيز هنا فاضية والموقع بيطلب تسجيل دخول تاني.
+    if (!client.loggedIn || client.sessionCookies.isEmpty) {
+      setState(() {
+        _mode = _lastKind = "print";
+      });
+      _log("جاري تسجيل الدخول للموقع...");
+      final res = await client.login();
+      if (!mounted) return;
+      setState(() => _mode = "idle");
+      if (res != LoginResult.success || client.sessionCookies.isEmpty) {
+        _log("❌ تعذر تسجيل الدخول، مش هنقدر نفتح صفحة الطباعة.");
+        _snack("تعذر تسجيل الدخول للموقع. حاول تاني.");
+        return;
+      }
+    }
+    if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => SitePrintScreen(cookies: client.sessionCookies),
     ));
@@ -361,11 +372,7 @@ class UploadTabState extends State<UploadTab> {
     try {
       final builder = await loadPdfBuilder();
       for (final (_, record) in jobs) {
-<<<<<<< HEAD
         builder.addRecord(applyAgentSettings(record));
-=======
-        builder.addRecord(record);
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       }
       final bytes = await builder.save();
       final dir = await getApplicationDocumentsDirectory();
@@ -448,7 +455,7 @@ class UploadTabState extends State<UploadTab> {
                   const Text("من:"),
                   const SizedBox(width: 4),
                   SizedBox(
-                    width: 60,
+                    width: 48,
                     child: TextFormField(
                       initialValue: _start,
                       key: ValueKey("s$_start${_records.length}"),
@@ -463,7 +470,7 @@ class UploadTabState extends State<UploadTab> {
                   const Text("إلى:"),
                   const SizedBox(width: 4),
                   SizedBox(
-                    width: 60,
+                    width: 48,
                     child: TextFormField(
                       initialValue: _end,
                       key: ValueKey("e$_end${_records.length}"),
@@ -495,7 +502,6 @@ class UploadTabState extends State<UploadTab> {
             ),
             Padding(
               padding: const EdgeInsets.all(8),
-<<<<<<< HEAD
               child: Column(
                 children: [
                   Row(
@@ -554,42 +560,6 @@ class UploadTabState extends State<UploadTab> {
                         ),
                       ),
                     ],
-=======
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF176B43)),
-                    onPressed: idle ? _startUpload : null,
-                    child: const Text("▶ بدء"),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFB26A00)),
-                    onPressed: idle ? null : _stop,
-                    child: const Text("⏹ إيقاف"),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFC0392B)),
-                    onPressed: idle ? _startDelete : _stop,
-                    child: Text(_mode == "delete" ? "⏹ إيقاف" : "🗑 حذف"),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF1565C0)),
-                    onPressed: idle ? _startPrintDownload : null,
-                    child: const Text("🖨 تحميل PDF"),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF6A1B9A)),
-                    onPressed: idle ? _startPdf : null,
-                    child: const Text("📄 إنشاء PDF"),
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
                   ),
                 ],
               ),

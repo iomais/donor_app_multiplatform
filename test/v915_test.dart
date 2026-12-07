@@ -92,13 +92,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byType(Card), findsNWidgets(3));
-    await tester.tap(find.textContaining('النوع: الكل'));
+    await tester.tap(find.textContaining('الوضع: الكل'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('النوع: أضاحي'), findsOneWidget);
-    expect(find.byType(Card), findsNWidgets(1));
-    await tester.tap(find.textContaining('النوع: أضاحي'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('النوع: ذبائح'), findsOneWidget);
+    expect(find.textContaining('الوضع: ذبائح'), findsOneWidget);
     expect(find.byType(Card), findsNWidgets(2));
     // تحديد اتنين -> (2)
     final g1 = await tester.startGesture(tester.getCenter(find.byType(Card).at(0)));
@@ -109,9 +105,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('انتقال بالمحدد إلى تبويب رفع (2)'), findsOneWidget);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('v915_records.png'));
-    await tester.tap(find.textContaining('النوع: ذبائح'));
+    await tester.tap(find.textContaining('الوضع: ذبائح'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('النوع: الكل'), findsOneWidget);
+    expect(find.textContaining('الوضع: أضاحي'), findsOneWidget);
+    expect(find.byType(Card), findsNWidgets(1));
+    await tester.tap(find.textContaining('الوضع: أضاحي'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('الوضع: الكل'), findsOneWidget);
     expect(find.byType(Card), findsNWidgets(3));
   });
 }

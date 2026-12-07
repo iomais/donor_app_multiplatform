@@ -4,7 +4,7 @@ import '../lib/pdf_builder.dart';
 
 void main() async {
   final b = await DonorPdfBuilder.create((name) async =>
-      ByteData.sublistView(File('assets/fonts/$name').readAsBytesSync()));
+      ByteData.sublistView(File(pdfAssetPath(name)).readAsBytesSync()));
   // سجل 1: متبرع واحد قصير (المفروض landscape متلفلف)
   b.addRecord({
     'category': 'ذبائح امه واحده', 'coop': '', 'quantity': '1',

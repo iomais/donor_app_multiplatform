@@ -592,7 +592,38 @@ bool looksLikeSentence(String s) {
     return true;
   }
   if (toks.length >= 3 && toks.any((t) => SENT_WORDS.contains(t))) return true;
+  if (looksLikeProseLine(s)) return true;
   return false;
+}
+
+// أدوات كلام بتتكرر في الدعاء والجمل، ومش بتيجي جوه اسم شخص.
+const Set<String> _proseWords = {
+  "من", "في", "الى", "عن", "ان", "لا", "ما", "كل", "هو", "هي", "انت",
+  "الذي", "التي", "اللي", "ولا", "لن", "لم", "قد", "حتى", "ايضا", "مع",
+  "بعد", "قبل", "عند", "بين", "غير",
+};
+
+/// سطر طويل شكله نثر (دعاء أو جملة) مش اسم شخص.
+/// بيتحكم على الشكل بس: عدد الكلمات، وعلامة نهاية جملة أو أدوات كلام.
+bool looksLikeProseLine(String s) {
+  final toks = _lineTokens(s);
+  if (toks.length < 5) return false;
+  final t = s.trim();
+  if (t.endsWith("..") ||
+      t.endsWith("\u2026") ||
+      t.endsWith(".") ||
+      t.endsWith("!") ||
+      t.endsWith("\u061f")) {
+    return true;
+  }
+  var hits = 0;
+  for (final w in toks) {
+    final base = w.startsWith("و") && w.length > 3 ? sl(w, 1) : w;
+    if (_proseWords.contains(w) || _proseWords.contains(base)) hits++;
+  }
+  if (hits >= 2) return true;
+  // سطر أطول من كده وفيه أداة كلام واحدة كفاية (جملة زي "نرجو من الله...")
+  return toks.length >= 7 && hits >= 1;
 }
 
 // ---------------------------------------------------------------------
@@ -600,7 +631,6 @@ bool looksLikeSentence(String s) {
 // ---------------------------------------------------------------------
 
 final Map<String, String> ORIG_NOTE_TEXT = {};
-<<<<<<< HEAD
 final List<String> ORIG_LINES = [];
 
 void rememberOriginalLines(String raw) {
@@ -612,23 +642,12 @@ void rememberOriginalLines(String raw) {
     final key = ws(l2.replaceAll(_STRIP_CHARS, "").replaceAll(FROM_RE, "عن")).join(" ");
     final val = ws(l2).join(" ");
     if (val.isNotEmpty) ORIG_LINES.add(val);
-=======
-
-void rememberOriginalLines(String raw) {
-  ORIG_NOTE_TEXT.clear();
-  for (var line in raw.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n")) {
-    final l2 = translateChars(
-        line.replaceAll(_BIDI_ONLY, "").replaceAll(" ", " "), _FIX_CHARS);
-    final key = ws(l2.replaceAll(_STRIP_CHARS, "").replaceAll(FROM_RE, "عن")).join(" ");
-    final val = ws(l2).join(" ");
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     if (key.isNotEmpty && key != val) {
       ORIG_NOTE_TEXT.putIfAbsent(key, () => val);
     }
   }
 }
 
-<<<<<<< HEAD
 /// مفتاح مقارنة: من غير تشكيل ولا علامات.
 String _tashkeelKey(String w) => norm(w.replaceAll(_STRIP_CHARS, ""))
     .replaceAll(RegExp(r"[^\u0600-\u06FFA-Za-z0-9]"), "");
@@ -690,8 +709,6 @@ String restoreTashkeel(String name) {
   return name;
 }
 
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 List<String> restoreNotes(List<String> notes) {
   return notes
       .map((n) => ORIG_NOTE_TEXT[ws(n).join(" ")] ?? n)
@@ -704,7 +721,6 @@ String rahmaPronoun(String text) {
   if (m.group(2) != null) return _RAHMA_PRON_MAP[m.group(2)]!;
   return const {"رحمها": "لها", "رحمهم": "لهم", "رحمهما": "لهما"}[m.group(1)] ?? "";
 }
-<<<<<<< HEAD
 
 // ---------------------------------------------------------------------
 // توصيات الذبح: ولد/بنت/ذكر/أنثى، "ضروري ..." (أي يوم)، "ورقتين منفصلتين"
@@ -858,5 +874,3 @@ List<String> extractSlaughterLines(List<String> lines, List<String> out) {
   }
   return kept;
 }
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f

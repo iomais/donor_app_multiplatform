@@ -4,4 +4,4 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'pdf_builder.dart';
 
 Future<DonorPdfBuilder> loadPdfBuilder() => DonorPdfBuilder.create(
-    (name) => rootBundle.load("assets/fonts/$name"));
+    (name) => rootBundle.load(pdfAssetPath(name)));

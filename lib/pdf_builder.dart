@@ -1,11 +1,12 @@
 // إنشاء ملف PDF للطباعة (صفحة لكل سجل) — منقول من PdfBuilder في donor_patched8.
-// الفروق عن سطح المكتب: بدون رمز الدعاء (مفيش خط إيموجي)، والخطوط المدمجة Tajawal
-<<<<<<< HEAD
-// بدل خطوط الويندوز. اللوجو = علامة الموقع (logo_default.jpg) + نص "أمة واحدة" تحتها.
-=======
-// بدل خطوط الويندوز. اللوجو = علامة الموقع (logo_pdf.png) + نص "أمة واحدة" تحتها.
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
+// التنسيق (المقاسات والمسافات والأحجام والألوان ومربع الصكوك) مطابق لمخرَج fpdf2
+// في سكربت البايثون.
+// الخطوط: أول خط في كل سطر من إعدادات السكربت — Tajawal لاسم المؤسسة، Alexandria
+// لسطر التعاون، Cairo Black لسطر الأضحية ورقم الصك، Noto Kufi Arabic للأسماء،
+// Changa للملاحظات/الدعاء (هو المقصود بـ"Change" في السكربت)، Noto Emoji لرمز
+// الدعاء، وSegoe UI Bold للكود وأرقام التواصل.
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:bidi/bidi.dart';
@@ -26,8 +27,13 @@ const int kLandscapeMaxTitleWords = 6;
 const bool kLandscapeCountNiyyaWord = true;
 const int kLandscapeMaxNotesLines = 1;
 const bool kLandscapeRotatedOnPortrait = true;
+const int kLandscapeMaxLines = 4; // أقصى عدد سطور مطبوعة في جسم صفحة العرض
+const double kTitleSizePtLandscapeShrink = 32; // حجم العنوان المخفّض لو المحتوى أطول من المساحة المتاحة
+const double kLandscapeBottomReserveMm = 21.78; // الهامش السفلي المحجوز في صفحة العرض (343 px عند 400 dpi)
+const double kLandscapeCenterInkAdjustMm = 2.5; // تعديل بسيط لأن حبر العربي أعلى من صندوق السطر
+const double kLandscapeBandHeightMm = 111.0; // ارتفاع المساحة المتاحة في صفحة العرض (مقاس من الرندر)
 
-const int kCardOuterPaddingPx = 10;
+const int kCardOuterPaddingPx = 5;
 const String kFrameBorderColor = "#29A5D9";
 const int kFrameBorderWidthPx = 3;
 const int kFrameRadiusPx = 15;
@@ -38,7 +44,7 @@ const double kFontScaleLandscape = 1.0;
 
 const double kCodeSizePt = 17;
 const double kOrgSizePt = 30;
-const double kContactSizePt = 14;
+const double kContactSizePt = 16;
 const double kCoopSizePt = 20;
 const double kTitleSizePt = 30;
 const double kNameSizePt = 33;
@@ -46,7 +52,7 @@ const double kNotesSizePt = 13;
 
 const double kCodeSizePtLandscape = 15;
 const double kOrgSizePtLandscape = 40;
-const double kContactSizePtLandscape = 18;
+const double kContactSizePtLandscape = 16;
 const double kCoopSizePtLandscape = 23;
 const double kTitleSizePtLandscape = 38;
 const double kNameSizePtLandscape = 42;
@@ -56,10 +62,8 @@ const double kCodeMarginBottomMm = 4;
 const double kCodeMarginBottomMmLandscape = 1.4;
 const double kNormalLineHeight = 2.5;
 const double kContactLineHeight = 1.9;
-const double kContactMinWidthMm = 46;
-const double kContactMinWidthMmLandscape = 62;
-const double kContactShiftLeftMm = 6;
-const double kContactShiftLeftMmLandscape = 6;
+const double kContactFrameGapMm = 8;
+const double kContactFrameGapMmLandscape = 8;
 const double kContactTopAdjustEm = -0.45;
 
 const double kBodyTopPaddingMm = 14;
@@ -82,8 +86,31 @@ const String kNotesColor = "#555";
 const double kNotesLineHeight = 1.8;
 const double kNotesMarginTopMm = 8;
 const double kNotesMaxWidthPct = 92;
+// رمز الدعاء قبل أول سطر في الملاحظات/الدعاء ("" لإلغائه). بيتطبع بخط الإيموجي لوحده.
+const String kNotesEmoji = "🤲 ";
 
 const double kFakeBoldStroke = 0.03;
+
+// ------------------------- مربع عدد الصكوك (جنب اسم المتبرع) -------------------------
+// نفس مفاتيح SOOK_* في سكربت البايثون: بيتطبع جوه مربع بحواف دائرية جنب الاسم.
+// كل الأحجام نسبة من حجم خط الأسماء فالمربع بيكبر ويصغر معاه تلقائيًا.
+const bool kSookBoxEnabled = true;
+const bool kSookShowWhenOne = true;
+const String kSookBoxSide = "left"; // "left" = على يسار الاسم / "right" = على يمينه
+const String kSookText = "{n}";
+const bool kSookArabicDigits = false;
+const double kSookBoxHeightEm = 0.94;
+const double kSookBoxMinWidthRatio = 1.0;
+const double kSookBoxPaddingXEm = 0.45;
+const double kSookBoxRadiusRatio = 0.25;
+const double kSookBoxBorderWidthPx = 2;
+const String? kSookBoxBorderColor = null; // null = نفس لون اسم المتبرع
+const String? kSookBoxFillColor = "#fff8e1";
+const double kSookBoxGapEm = 0.5;
+const double kSookBoxYAdjustMm = 0;
+const double kSookFontSizeRatio = 0.62;
+const String? kSookFontColor = null; // null = نفس لون اسم المتبرع
+const double kSookTextYAdjustMm = 0.35;
 
 const String kTextColor = "#222";
 
@@ -117,12 +144,23 @@ List<double> _parsePaddingMm(String value) {
 }
 
 class PdfFonts {
-  late final PdfFont tajawalRegular;
   late final PdfFont tajawalMedium;
   late final PdfFont tajawalBold;
   late final PdfFont tajawalExtraBold;
   late final PdfFont tajawalBlack;
+  late final PdfFont alexandria; // سطر التعاون (FONT_COOP)
+  late final PdfFont cairoBlack; // سطر الأضحية ورقم الصك (FONT_TITLE / FONT_SOOK)
+  late final PdfFont notoKufi; // أسماء المتبرعين (FONT_DONOR)
+  late final PdfFont changa; // الملاحظات/الدعاء (FONT_NOTES = "Change")
+  late final PdfFont segoeBold; // الكود وأرقام التواصل (HEADER_FONT_FAMILY bold)
+  PdfFont? notoEmoji; // رمز الدعاء (FONT_EMOJI) — مش إلزامي
 }
+
+/// مسار الأصل حسب نوعه: الصور في assets/images والخطوط في assets/fonts
+String pdfAssetPath(String name) =>
+    RegExp(r"\.(jpe?g|png)$", caseSensitive: false).hasMatch(name)
+        ? "assets/images/$name"
+        : "assets/fonts/$name";
 
 class DonorPdfBuilder {
   DonorPdfBuilder._(this.fonts, this.doc);
@@ -134,64 +172,65 @@ class DonorPdfBuilder {
     Future<PdfFont> t(String name) async =>
         PdfTtfFont(doc, await fontLoader(name));
     final f = PdfFonts();
-    f.tajawalRegular = await t("Tajawal-Regular.ttf");
     f.tajawalMedium = await t("Tajawal-Medium.ttf");
     f.tajawalBold = await t("Tajawal-Bold.ttf");
     f.tajawalExtraBold = await t("Tajawal-ExtraBold.ttf");
     f.tajawalBlack = await t("Tajawal-Black.ttf");
+    // زي السكربت بالظبط: أول خط متاح من القائمة، ولو الملف مش موجود بنرجع للخط اللي بعده
+    Future<PdfFont> pick(List<String> names, PdfFont fallback) async {
+      for (final n in names) {
+        try {
+          return await t(n);
+        } catch (_) {}
+      }
+      return fallback;
+    }
+
+    f.alexandria = await pick(["Alexandria-Regular.ttf"], f.tajawalMedium);
+    f.cairoBlack = await pick(["Cairo-Black.ttf"], f.tajawalBlack);
+    f.notoKufi = await pick(["NotoKufiArabic-Regular.ttf"], f.tajawalExtraBold);
+    f.changa = await pick(["Changa-Regular.ttf"], f.tajawalMedium);
+    f.segoeBold = await pick(["SegoeUI-Bold.ttf", "SegoeUI.ttf"], f.tajawalBold);
+    try {
+      f.notoEmoji = await t("NotoEmoji-Regular.ttf");
+    } catch (_) {
+      f.notoEmoji = null; // مفيش خط إيموجي: رمز الدعاء بيتشال زي سطح المكتب
+    }
     final b = DonorPdfBuilder._(f, doc);
     try {
-<<<<<<< HEAD
       final bytes = await fontLoader("logo_default.jpg");
-=======
-      final bytes = await fontLoader("logo_pdf.png");
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       b.logoImage = PdfImage.file(doc, bytes: bytes.buffer.asUint8List());
     } catch (_) {
       b.logoImage = null; // بدون لوجو: نفس سلوك سطح المكتب لما logo.jpg مش موجود
     }
-<<<<<<< HEAD
     try {
       final bytes = await fontLoader("logo_noor.jpg");
       b.noorLogoImage = PdfImage.file(doc, bytes: bytes.buffer.asUint8List());
     } catch (_) {
       b.noorLogoImage = null;
     }
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     return b;
   }
 
   final PdfFonts fonts;
   final PdfDocument doc;
   PdfImage? logoImage;
-<<<<<<< HEAD
   PdfImage? noorLogoImage;
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   final Map<String, PdfImage?> _logoCache = {};
 
   /// لوجو السجل: لوجو الوكيل لو متسجل بمسار صورة صالح، غير كده لوجو المؤسسة الافتراضي.
   PdfImage? _logoFor(Map<String, dynamic> record) {
     final path = str_(record["logo_override_path"]).trim();
-<<<<<<< HEAD
     if (path.isEmpty) {
       return isNoor(record) ? (noorLogoImage ?? logoImage) : logoImage;
     }
-=======
-    if (path.isEmpty) return logoImage;
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     if (_logoCache.containsKey(path)) return _logoCache[path];
     PdfImage? img;
     try {
       final bytes = File(path).readAsBytesSync();
       if (bytes.isNotEmpty) img = PdfImage.file(doc, bytes: bytes);
     } catch (_) {}
-<<<<<<< HEAD
     img ??= (isNoor(record) ? (noorLogoImage ?? logoImage) : logoImage);
-=======
-    img ??= logoImage;
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     _logoCache[path] = img;
     return img;
   }
@@ -1056,33 +1095,166 @@ class DonorPdfBuilder {
     return w - 2 * pad - 2 * bw - p[3] - p[1];
   }
 
+  // ---------- مربع الصكوك (نفس sook_count / sook_label / sook_metrics) ----------
+  int? _sookCount(Map<String, dynamic> donor) {
+    if (!kSookBoxEnabled) return null;
+    const arabic = "٠١٢٣٤٥٦٧٨٩";
+    final raw = str_(donor["sook"]).trim();
+    final buf = StringBuffer();
+    for (final r in raw.runes) {
+      final ch = String.fromCharCode(r);
+      final i = arabic.indexOf(ch);
+      buf.write(i >= 0 ? "$i" : ch);
+    }
+    final n = int.tryParse(buf.toString());
+    if (n == null || n <= 0) return null;
+    if (n == 1 && !kSookShowWhenOne) return null;
+    return n;
+  }
+
+  String _sookLabel(int n) {
+    var text = kSookText.replaceAll("{n}", "$n");
+    if (kSookArabicDigits) {
+      const en = "0123456789";
+      const ar = "٠١٢٣٤٥٦٧٨٩";
+      final buf = StringBuffer();
+      for (final r in text.runes) {
+        final ch = String.fromCharCode(r);
+        final i = en.indexOf(ch);
+        buf.write(i >= 0 ? ar[i] : ch);
+      }
+      text = buf.toString();
+    }
+    return text;
+  }
+
+  _SookMetrics? _sookMetrics(Map<String, dynamic> donor, double nameSize) {
+    final n = _sookCount(donor);
+    if (n == null) return null;
+    final font = fonts.cairoBlack;
+    final disp = shapeText(_sookLabel(n));
+    final fs = nameSize * kSookFontSizeRatio;
+    final tw = _width(font, fs, disp);
+    final bh = nameSize * kPt * kSookBoxHeightEm;
+    final bw = math.max(bh * kSookBoxMinWidthRatio,
+        tw + 2 * kSookBoxPaddingXEm * fs * kPt);
+    final gap = nameSize * kPt * kSookBoxGapEm;
+    return _SookMetrics(font, disp, fs, bw, bh, gap);
+  }
+
+  void _drawSookBox(PdfGraphics g, _SookMetrics m, double cxMm, double cyMm,
+      PdfColor nameColor, double cardHMm) {
+    final bw = m.bw;
+    final bh = m.bh;
+    final x = cxMm - bw / 2;
+    final y = cyMm - bh / 2 + kSookBoxYAdjustMm;
+    final border =
+        kSookBoxBorderColor != null ? _color(kSookBoxBorderColor!) : nameColor;
+    final lineW = kSookBoxBorderWidthPx * kPx;
+    final fill = kSookBoxFillColor != null ? _color(kSookBoxFillColor!) : null;
+    // الحد بيترسم نص جوه ونص بره، فبنقلّص المستطيل بنصف السُمك عشان الأبعاد تفضل زي ما هي
+    final inset = lineW > 0 ? lineW / 2 : 0.0;
+    final radius = math.min(math.min(bh * kSookBoxRadiusRatio, bh / 2), bw / 2) -
+        inset;
+    g.saveContext();
+    if (fill != null) g.setFillColor(fill);
+    if (lineW > 0) {
+      g.setStrokeColor(border);
+      g.setLineWidth(lineW * PdfPageFormat.mm);
+    }
+    final rMm = math.max(radius, 0.0) * PdfPageFormat.mm;
+    final boxW = bw - 2 * inset;
+    final boxH = bh - 2 * inset;
+    g.drawRRect((x + inset) * PdfPageFormat.mm,
+        (_flipH - (y + inset + boxH)) * PdfPageFormat.mm,
+        boxW * PdfPageFormat.mm, boxH * PdfPageFormat.mm, rMm, rMm);
+    if (fill != null && lineW > 0) {
+      g.fillAndStrokePath();
+    } else if (fill != null) {
+      g.fillPath();
+    } else if (lineW > 0) {
+      g.strokePath();
+    }
+    g.restoreContext();
+    final color = kSookFontColor != null ? _color(kSookFontColor!) : nameColor;
+    final ty = cyMm - bh / 2 + kSookTextYAdjustMm;
+    _drawText(g, m.disp, m.font, m.fs, color, cxMm, ty, bh, cardHMm,
+        fakeBold: true);
+  }
+
+  /// خط الإيموجي لو موجود وفيه كل الرموز المطلوبة، وإلا null (زي emoji_font في السكربت).
+  PdfFont? _emojiFontFor(String emojiTxt) {
+    final f = fonts.notoEmoji;
+    if (f == null || emojiTxt.isEmpty) return null;
+    for (final r in emojiTxt.runes) {
+      if (!f.isRuneSupported(r)) return null;
+    }
+    return f;
+  }
+
   bool _isLandscape(Map<String, dynamic> record) {
     if (record["force_landscape"] == true) return true;
     if (record["force_portrait"] == true) return false;
     if (!kLandscapeEnabled) return false;
-    final donors = (record["donors"] as List?) ?? [];
-    if (donors.length != 1) return false;
-    if (titleRowWords(record,
-            landscapeCountNiyyaWord: kLandscapeCountNiyyaWord) >
-        kLandscapeMaxTitleWords) return false;
-    final notes = notesLines(record);
-    if (notes.length > kLandscapeMaxNotesLines) return false;
+    final n = _landscapeLineCount(record);
+    if (n > kLandscapeMaxLines + 1) return false;
+    // سطر زيادة واحد بس ممكن يتعوّض بتصغير العنوان لو المحتوى دخل المساحة
+    final tSize = n > kLandscapeMaxLines ? kTitleSizePtLandscapeShrink : null;
+    return _bodyHeightMm(record, titleSize: tSize) <= kLandscapeBandHeightMm;
+  }
 
+  /// ارتفاع جسم الصفحة بالمليمتر لو اترسم فعليًا
+  double _bodyHeightMm(Map<String, dynamic> record, {double? titleSize}) {
+    final items = _bodyItems(record, true, _contentWidthMm(true),
+        titleSize: titleSize);
+    return items.fold<double>(0, (a, it) => a + it.mt + it.h + it.mb);
+  }
+
+  /// عدد السطور اللي بتتطبع فعليًا في جسم صفحة العرض.
+  /// بيتحسب بنفس عرض الطباعة: العنوان بعرض المحتوى كامل، الأسماء بعد خصم مربع الصك،
+  /// والدعاء بـ 92% من العرض. الدعاء بيتحسب سطر واحد لحد سطرين، ومن ٣ سطور بسطوره.
+  int _landscapeLineCount(Map<String, dynamic> record) {
     final cwid = _contentWidthMm(true);
-    final line = donorLine(donors[0] as Map<String, dynamic>, true);
-    if (line.isNotEmpty) {
-      if (_wrap(line, fonts.tajawalExtraBold, _fsize(kNameSizePt, kNameSizePtLandscape, true), cwid).length > 1) {
-        return false;
-      }
+    var n = 0;
+    if (str_(record["coop"]).trim().isNotEmpty) n += 1;
+
+    final tSize = _fsize(kTitleSizePt, kTitleSizePtLandscape, true);
+    n += _wrap(titleSentence(record), fonts.cairoBlack, tSize, cwid).length;
+
+    final donors = (record["donors"] as List?) ?? [];
+    final nSize = _fsize(kNameSizePt, kNameSizePtLandscape, true);
+    for (var i = 0; i < donors.length; i++) {
+      final d = donors[i] as Map<String, dynamic>;
+      final line = donorLine(d, i == 0);
+      if (line.isEmpty) continue;
+      final sm = _sookMetrics(d, nSize);
+      final avail = cwid - (sm != null ? sm.bw + sm.gap : 0);
+      n += _wrap(line, fonts.notoKufi, nSize, avail).length;
     }
+
+    final notes = notesLines(record);
     if (notes.isNotEmpty) {
-      final size = _fsize(kNotesSizePt, kNotesSizePtLandscape, true);
+      final pSize = _fsize(kNotesSizePt, kNotesSizePtLandscape, true);
       final maxW = cwid * kNotesMaxWidthPct / 100;
-      if (_wrap(notes[0], fonts.tajawalMedium, size, maxW).length > 1) {
-        return false;
+      final emojiTxt = kNotesEmoji.trim();
+      final efont = _emojiFontFor(emojiTxt);
+      final prefix = efont != null
+          ? _width(efont, pSize, emojiTxt) + _width(fonts.changa, pSize, " ")
+          : 0.0;
+      var rendered = 0;
+      for (var i = 0; i < notes.length; i++) {
+        var w = _wrap(notes[i], fonts.changa, pSize, maxW);
+        if (i == 0 &&
+            efont != null &&
+            w.isNotEmpty &&
+            _width(fonts.changa, pSize, w[0]) + prefix > maxW) {
+          w = _wrap(notes[i], fonts.changa, pSize, maxW - prefix);
+        }
+        rendered += w.length;
       }
+      n += rendered <= 2 ? 1 : rendered;
     }
-    return true;
+    return n;
   }
 
   // ---------- الرسم ----------
@@ -1096,8 +1268,8 @@ class DonorPdfBuilder {
       {bool fakeBold = false}) {
     final text = _prep(display, font);
     final wMm = font.stringMetrics(text).advanceWidth * sizePt * kPt;
-    // الـ baseline جوه السطر (تقريب fpdf2 cell: النص متوسط رأسيًا)
-    final baseDownMm = yTopMm + lineHMm / 2 + sizePt * kPt * 0.35;
+    // الـ baseline جوه السطر — نفس حساب fpdf2 cell: y + h/2 + 0.3 × حجم الخط
+    final baseDownMm = yTopMm + lineHMm / 2 + sizePt * kPt * 0.3;
     final x = (xCenterMm - wMm / 2) * PdfPageFormat.mm;
     final y = (cardHMm - baseDownMm) * PdfPageFormat.mm;
     g.setFillColor(color);
@@ -1116,7 +1288,7 @@ class DonorPdfBuilder {
   double _drawHeader(PdfGraphics g, Map<String, dynamic> record, bool land,
       double cl, double cr, double top, double cardHMm) {
     final black = _color(kTextColor);
-    final headFont = fonts.tajawalBold;
+    final headFont = fonts.segoeBold;
     final orgFont = fonts.tajawalBold;
 
     // التواصل (يسار)
@@ -1126,12 +1298,11 @@ class DonorPdfBuilder {
     final label = shapeText(CONTACT_LABEL);
     final cLines = [label, ...phones];
     final cMarginTop = kContactTopAdjustEm * cSize * kPt;
-    final shift = land ? kContactShiftLeftMmLandscape : kContactShiftLeftMm;
-    final cW = [
-      (land ? kContactMinWidthMmLandscape : kContactMinWidthMm),
-      ...cLines.map((t) => _width(headFont, cSize, t)),
-    ].reduce((a, b) => a > b ? a : b);
-    final cCx = cl - shift + cW / 2;
+    final gap = land ? kContactFrameGapMmLandscape : kContactFrameGapMm;
+    final cW = cLines.map((t) => _width(headFont, cSize, t)).reduce(math.max);
+    // الحافة الداخلية للإطار (يسار) + المسافة الفاضية + نص عرض التواصل
+    final frameInnerLeft = cl - _parsePaddingMm(kFramePadding)[3];
+    final cCx = frameInnerLeft + gap + cW / 2;
     for (var i = 0; i < cLines.length; i++) {
       _drawText(g, cLines[i], headFont, cSize, black, cCx,
           top + cMarginTop + i * cLh, cLh, cardHMm);
@@ -1159,13 +1330,7 @@ class DonorPdfBuilder {
       g.drawImage(logo, (cr - logoW) * PdfPageFormat.mm,
           (cardHMm - top - imgH) * PdfPageFormat.mm,
           logoW * PdfPageFormat.mm, imgH * PdfPageFormat.mm);
-<<<<<<< HEAD
       logoH = imgH;
-=======
-      _drawText(g, shapeText("أمة واحدة"), orgFont, txtSize, black,
-          cr - logoW / 2, top + imgH + gap, txtH, cardHMm);
-      logoH = imgH + gap + txtH;
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     }
     final headerH = [logoH, cMarginTop + cLh * cLines.length, centerH]
         .reduce((a, b) => a > b ? a : b);
@@ -1210,11 +1375,26 @@ class DonorPdfBuilder {
     final headerBottom = _drawHeader(g, record, land, cl, cr, ct, _flipH);
 
     // الجسم
-    final items = _bodyItems(record, land, cwid);
-    final total =
-        items.fold<double>(0, (a, it) => a + it.mt + it.h + it.mb);
     final topPad = land ? kBodyTopPaddingMmLandscape : kBodyTopPaddingMm;
-    var y = headerBottom + topPad;
+    final bandTop = headerBottom + topPad;
+    final bandBottom = (fy + fh - bw) - kLandscapeBottomReserveMm;
+    var items = _bodyItems(record, land, cwid);
+    var total = items.fold<double>(0, (a, it) => a + it.mt + it.h + it.mb);
+    if (land && total > bandBottom - bandTop) {
+      // المحتوى أطول من المساحة: نصغّر العنوان بس عشان الصفحة تفضل بالعرض ومتوسّطة
+      final shrunk = _bodyItems(record, land, cwid,
+          titleSize: kTitleSizePtLandscapeShrink);
+      final st = shrunk.fold<double>(0, (a, it) => a + it.mt + it.h + it.mb);
+      if (st < total) {
+        items = shrunk;
+        total = st;
+      }
+    }
+    var y = bandTop;
+    if (land) {
+      final free = bandBottom - y - total;
+      if (free > 0) y += free / 2 - kLandscapeCenterInkAdjustMm;
+    }
     final cx = (cl + cr) / 2;
     for (final it in items) {
       y += it.mt;
@@ -1224,7 +1404,8 @@ class DonorPdfBuilder {
   }
 
   List<_BodyItem> _bodyItems(
-      Map<String, dynamic> record, bool land, double cwid) {
+      Map<String, dynamic> record, bool land, double cwid,
+      {double? titleSize}) {
     final items = <_BodyItem>[];
     final donors = (record["donors"] as List?) ?? [];
     final g0 = _currentGraphics!;
@@ -1232,7 +1413,7 @@ class DonorPdfBuilder {
     // التعاون
     final coop = str_(record["coop"]).trim();
     if (coop.isNotEmpty) {
-      final font = fonts.tajawalMedium;
+      final font = fonts.alexandria;
       final size = _fsize(kCoopSizePt, kCoopSizePtLandscape, land);
       final lh = size * kPt * kNormalLineHeight;
       final lab = shapeText(COOP_LABEL);
@@ -1252,8 +1433,8 @@ class DonorPdfBuilder {
 
     // العنوان
     {
-      final font = fonts.tajawalBlack;
-      final size = _fsize(kTitleSizePt, kTitleSizePtLandscape, land);
+      final font = fonts.cairoBlack;
+      final size = titleSize ?? _fsize(kTitleSizePt, kTitleSizePtLandscape, land);
       final lh = size * kPt * kTitleLineHeight;
       final lines = _wrap(titleSentence(record), font, size, cwid);
       final color = _color(kTitleColor);
@@ -1266,7 +1447,7 @@ class DonorPdfBuilder {
 
     // أسماء المتبرعين
     {
-      final font = fonts.tajawalExtraBold;
+      final font = fonts.notoKufi;
       final size = _fsize(kNameSizePt, kNameSizePtLandscape, land);
       final lh = size * kPt * kNameLineHeight;
       for (var i = 0; i < donors.length; i++) {
@@ -1275,13 +1456,35 @@ class DonorPdfBuilder {
         if (line.isEmpty) continue;
         final female = str_(d["gender"]).trim() == "أنثى";
         final color = _color(female ? kFemaleColor : kMaleColor);
-        final lines = _wrap(line, font, size, cwid);
+        final sm = _sookMetrics(d, size); // null لو مفيش صكوك
+        final avail = cwid - (sm != null ? sm.bw + sm.gap : 0);
+        final lines = _wrap(line, font, size, avail);
         items.add(_BodyItem(kNameMarginMm, kNameMarginMm, lh * lines.length,
             (cx, y) {
+          final last = lines.length - 1;
           for (var j = 0; j < lines.length; j++) {
-            _drawText(g0, lines[j], font, size, color, cx, y + j * lh, lh,
-                _cardH,
-                fakeBold: true);
+            final ly = y + j * lh;
+            if (sm != null && j == last) {
+              // آخر سطر من الاسم + المربع بيتوسّطوا مع بعض ككتلة واحدة
+              final tw = _width(font, size, lines[j]);
+              final total = tw + sm.gap + sm.bw;
+              final right = cx + total / 2;
+              double nameCx, boxCx;
+              if (kSookBoxSide == "right") {
+                boxCx = right - sm.bw / 2;
+                nameCx = right - sm.bw - sm.gap - tw / 2;
+              } else {
+                nameCx = right - tw / 2;
+                boxCx = right - tw - sm.gap - sm.bw / 2;
+              }
+              _drawText(g0, lines[j], font, size, color, nameCx, ly, lh,
+                  _cardH,
+                  fakeBold: true);
+              _drawSookBox(g0, sm, boxCx, ly + lh / 2, color, _cardH);
+            } else {
+              _drawText(g0, lines[j], font, size, color, cx, ly, lh, _cardH,
+                  fakeBold: true);
+            }
           }
         }));
       }
@@ -1290,20 +1493,42 @@ class DonorPdfBuilder {
     // الملاحظات / الدعاء
     final notes = notesLines(record);
     if (notes.isNotEmpty) {
-      final font = fonts.tajawalMedium;
+      final font = fonts.changa;
       final size = _fsize(kNotesSizePt, kNotesSizePtLandscape, land);
       final lh = size * kPt * kNotesLineHeight;
       final maxW = cwid * kNotesMaxWidthPct / 100;
+      final emojiTxt = kNotesEmoji.trim();
+      final efont = _emojiFontFor(emojiTxt);
+      final ew = efont != null ? _width(efont, size, emojiTxt) : 0.0;
+      final prefix = efont != null ? ew + _width(font, size, " ") : 0.0;
       final lines = <String>[];
-      for (final n in notes) {
-        lines.addAll(_wrap(n, font, size, maxW));
+      for (var idx = 0; idx < notes.length; idx++) {
+        var wrapped = _wrap(notes[idx], font, size, maxW);
+        if (idx == 0 &&
+            efont != null &&
+            wrapped.isNotEmpty &&
+            _width(font, size, wrapped[0]) + prefix > maxW) {
+          wrapped = _wrap(notes[idx], font, size, maxW - prefix); // سيب مكان للرمز
+        }
+        lines.addAll(wrapped);
       }
       final color = _color(kNotesColor);
       items.add(_BodyItem(kNotesMarginTopMm, 0, lh * lines.length, (cx, y) {
         for (var j = 0; j < lines.length; j++) {
-          _drawText(g0, lines[j], font, size, color, cx, y + j * lh, lh,
-              _cardH,
-              fakeBold: true);
+          final yy = y + j * lh;
+          if (j == 0 && efont != null) {
+            // الرمز في أول السطر (أقصى اليمين) والنص بعده ناحية اليسار
+            final tw = _width(font, size, lines[j]);
+            final right = cx + (tw + prefix) / 2;
+            _drawText(g0, emojiTxt, efont, size, color, right - ew / 2, yy, lh,
+                _cardH);
+            _drawText(g0, lines[j], font, size, color,
+                right - prefix - tw / 2, yy, lh, _cardH,
+                fakeBold: true);
+          } else {
+            _drawText(g0, lines[j], font, size, color, cx, yy, lh, _cardH,
+                fakeBold: true);
+          }
         }
       }));
     }
@@ -1316,16 +1541,16 @@ class DonorPdfBuilder {
   double _flipH = 0;
 
   void addRecord(Map<String, dynamic> record) {
-    final land = _isLandscape(record);
-    final rotated = land && kLandscapeRotatedOnPortrait;
-    final W = (land ? kPageHeightMm : kPageWidthMm).toDouble();
-    final H = (land ? kPageWidthMm : kPageHeightMm).toDouble();
     final page = PdfPage(doc,
         pageFormat: PdfPageFormat(kPageWidthMm * PdfPageFormat.mm,
             kPageHeightMm * PdfPageFormat.mm,
             marginAll: 0));
     final g = page.getGraphics();
     _currentGraphics = g;
+    final land = _isLandscape(record);
+    final rotated = land && kLandscapeRotatedOnPortrait;
+    final W = (land ? kPageHeightMm : kPageWidthMm).toDouble();
+    final H = (land ? kPageWidthMm : kPageHeightMm).toDouble();
     _flipH = rotated ? 0.0 : H;
     _cardH = _flipH;
     if (rotated) {
@@ -1341,6 +1566,16 @@ class DonorPdfBuilder {
   }
 
   Future<Uint8List> save() => doc.save();
+}
+
+class _SookMetrics {
+  _SookMetrics(this.font, this.disp, this.fs, this.bw, this.bh, this.gap);
+  final PdfFont font;
+  final String disp;
+  final double fs;
+  final double bw;
+  final double bh;
+  final double gap;
 }
 
 class _BodyItem {

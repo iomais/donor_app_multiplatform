@@ -17,26 +17,16 @@ final Map<String, List<String>> DEFAULTS = {
   "adahi_categories": [
     "اضاحى أمه واحده", "أبقار أمه واحده", "أضاحي النبيلة", "أضاحي عمر",
     "ش/احمد العيسوي", "د/محمد خشبة", "اضاحي ش/ايهاب", "اضاحي ش/هادي",
-<<<<<<< HEAD
     "اضاحي محمود ماهر", "أضاحى أحمد نبيل",
     "أضاحى دكتور على", "أضاحى الجبالى", "الشيخ محمد خضير",
     "اضاحي الحاجه / فاطمه عبد المجيد",
-=======
-    "اضاحي محمود ماهر", "ذبائح يوم عرفه", "ذبائح امه واحده", "أضاحى أحمد نبيل",
-    "أضاحى دكتور على", "أضاحى الجبالى", "ذبائح ش/ايهاب", "الشيخ محمد خضير",
-    "مؤسسة نُور البُخاري", "ذبائح نور البخاري", "اضاحي الحاجه / فاطمه عبد المجيد",
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     "اضاحي ابو حمزه", "اضاحي ام / اسلام", "اضاحي ش/ محمد الموافى",
     "اضاحي/ ش تامر شكرى", "اضاحي م/ محمد دوا", "اضاحي م/ أحمد سلطان",
     "اضاحي مدحت", "اضاحي ا/ حنان صفوت", "أضاحى طارق الغتيت",
     "اضاحي ا. نورا عبد المعبود", "أضاحي د.محمد سعد فودة", "اضاحي م/ رباب",
     "اضاحي ا/ محمد على اكتوبر", "اضاحي ا/ سعاد الحداد", "اضاحي التيسير"
   ],
-<<<<<<< HEAD
   "categories": ["ذبائح امه واحده", "ذبائح يوم عرفه", "ذبائح نور البخاري", "ذبائح ش/ايهاب"],
-=======
-  "categories": ["ذبائح امه واحده", "مؤسسة نُور البُخاري", "ذبائح ش/ايهاب"],
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   "coop_options": [
     "",
     'فريق "ومما رزقناهم ينفقون"',
@@ -67,7 +57,6 @@ final Map<String, List<String>> DEFAULTS = {
 
 const Set<String> BLANK_FIRST_KEYS = {"coop_options", "intentions"};
 
-<<<<<<< HEAD
 // قواعد حروف/أرقام الكود (بتتكتب في code_rules.json في بيانات التطبيق وتتعدل منه)
 const Map<String, dynamic> CODE_RULES_DEFAULT = {
   "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
@@ -81,17 +70,6 @@ const Map<String, dynamic> CODE_RULES_DEFAULT = {
   "arafa_purpose_default": "ص",
   "unknown_agent": "XX",
 };
-=======
-const int CODE_RANDOM_LEN = 4;
-const Map<String, String> CODE_ANIMAL_LETTERS = {
-  "خروف": "S", "ماعز": "G", "بقرة": "C", "عجل": "C"
-};
-const Map<String, String> CODE_PURPOSE_LETTERS = {
-  "صدقة": "C", "عقيقة": "A", "نذر": "V", "أضحية": "S"
-};
-const String CODE_UNKNOWN_LETTER = "X";
-final RegExp CODE_LETTERS_RE = RegExp(r"^[A-Z]{3}$");
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 const String CODE_LINE_LABEL = "الكود:";
 
 const String OUTPUT_FILE = "provisioned_records.txt";
@@ -99,7 +77,6 @@ const bool SACRIFICES_FORMAT = true;
 const bool LOG_PURPOSE_FIXES = false;
 const String DEFAULT_CATEGORY = "ذبائح امه واحده";
 
-<<<<<<< HEAD
 // مرادفات الوكيل: أي اسم من دول بيتحول للاسم الأساسي
 const String NOOR_AGENT = "ذبائح نور البخاري";
 const List<String> CATEGORY_ALIAS_TEXTS = ["مؤسسة نور البخاري", "مؤسسة نُور البُخاري"];
@@ -111,14 +88,6 @@ final List<String> CATEGORIES = [
   "اضاحي محمود ماهر", "أضاحى أحمد نبيل",
   "أضاحى دكتور على", "أضاحى الجبالى", "الشيخ محمد خضير",
   "اضاحي الحاجه / فاطمه عبد المجيد",
-=======
-final List<String> CATEGORIES = [
-  "اضاحى أمه واحده", "أبقار أمه واحده", "أضاحي النبيلة", "أضاحي عمر",
-  "ش/احمد العيسوي", "د/محمد خشبة", "اضاحي ش/ايهاب", "اضاحي ش/هادي",
-  "اضاحي محمود ماهر", "ذبائح يوم عرفه", "ذبائح امه واحده", "أضاحى أحمد نبيل",
-  "أضاحى دكتور على", "أضاحى الجبالى", "ذبائح ش/ايهاب", "الشيخ محمد خضير",
-  "مؤسسة نُور البُخاري", "ذبائح نور البخاري", "اضاحي الحاجه / فاطمه عبد المجيد",
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   "اضاحي ابو حمزه", "اضاحي ام / اسلام", "اضاحي ش/ محمد الموافى",
   "اضاحي/ ش تامر شكرى", "اضاحي م/ محمد دوا", "اضاحي م/ أحمد سلطان",
   "اضاحي مدحت", "اضاحي ا/ حنان صفوت", "أضاحى طارق الغتيت",
@@ -160,6 +129,8 @@ const Set<String> LOCATION_TOKENS = {
 const List<String> NOTE_PATTERNS = [
   "اللهم", "الدعاء", "ادعي", "يارب", "نسال الله", "اسال الله", "مع تكثيف",
   "بارك الله", "حفظها الله", "حفظه الله", "اقاربهم", "شفاء لا يغادر",
+  // مناسبة الميلاد: السطر ده ملاحظة، والتاريخ اللي تحته بيلحقها
+  "يوم الميلاد", "يوم ميلاد", "تاريخ الميلاد", "تاريخ ميلاد",
 ];
 
 const Map<String, String> NAME_TYPO_FIXES = {
@@ -203,11 +174,16 @@ final RegExp POINTER_START = RegExp(
 final RegExp DONOR_SPLIT = RegExp(r"[\u{1F448}\u{1F449}\u2022\u25CF\u25AA]+", unicode: true);
 final RegExp KEYCAP_RE = RegExp(r"([0-9\u0660-\u0669])\ufe0f?\u20e3");
 
+// قبول كل صيغ هيدر النسخ من واتساب: يوم/شهر أو يوم/شهر/سنة، فاصلة عربية،
+// أرقام عربية، 24 ساعة، ص/م أو AM/PM، ثواني، وعلامات اتجاه حول الرقم.
+const String _hd = r"[0-9\u0660-\u0669]";
 final RegExp HEADER_RE = RegExp(
-    r"\[(?:\d{1,2}:\d{2}[^\]\n]{0,25}\d{2,4}"
-    r"|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?"
-    r"|\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2},?\s*\d{1,2}:\d{2}(?::\d{2})?"
-    r"\s*(?:[APap]\.?[Mm]\.?|[صم])?)\]\s*[^:\n\[\]]{1,60}?:[ \t]*");
+    "\\[\\s*(?:"
+    "$_hd{1,2}[:.]$_hd{2}[^\\]\\n]{0,25}$_hd{2,4}"
+    "|$_hd{1,4}[/.\\-]$_hd{1,2}(?:[/.\\-]$_hd{1,4})?"
+    "\\s*[,\\u060c]?\\s*$_hd{1,2}:$_hd{2}(?::$_hd{2})?"
+    "\\s*(?:[APap]\\.?[Mm]\\.?|[صم])?"
+    ")\\]\\s*[^:\\n\\[\\]]{1,60}?:[ \\t]*");
 final RegExp FORWARDED_RE =
     RegExp(r"^\s*\[Forwarded\][ \t]*", caseSensitive: false);
 final RegExp SYSTEM_RE = RegExp(
@@ -666,11 +642,7 @@ const List<String> PHONES_QAWAFEL = ["01096795555"];
 const String COOP_QAWAFEL_KEYWORD = "قوافل الخير";
 const String CATEGORY_QAWAFEL_KEYWORD = "ش/ايهاب";
 const String ORG_NAME = "مؤسسة أمة واحدة";
-<<<<<<< HEAD
 const String ORG_NAME_NOOR = "مؤسسة نور البخاري";
-=======
-const String ORG_NAME_NOOR = "مؤسسة نُور البُخاري";
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 const String COOP_LABEL = "بالتعاون مع:";
 const String NOTES_EMOJI = "🤲 ";
 const String MARTYR_SUFFIX = " بإذن الله";
@@ -700,7 +672,6 @@ final List<String> _MALE_SEED = """محمد احمد محمود مصطفي عل�
 
 // القواعد المحمّلة من lists.json (تملأها طبقة التخزين)
 Map<String, dynamic> RULES = <String, dynamic>{};
-<<<<<<< HEAD
 
 
 // ---------- أكواد الوكلاء + الأرقام والمتعاون الافتراضيين (مدمجة) ----------
@@ -749,5 +720,3 @@ const Map<String, AgentDefault> AGENT_DEFAULTS = {
   "اضاحي ا/ سعاد الحداد": AgentDefault("SD"),
   "اضاحي التيسير": AgentDefault("TY"),
 };
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f

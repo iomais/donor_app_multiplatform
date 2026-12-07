@@ -22,7 +22,7 @@ void main() {
       'body_text': '', 'timestamp': '2026-12-03T10:00:00',
     };
     Future<void> make(Map<String, dynamic> r, String out) async {
-      final b = await DonorPdfBuilder.create((n) async => ByteData.sublistView(File('assets/fonts/$n').readAsBytesSync()));
+      final b = await DonorPdfBuilder.create((n) async => ByteData.sublistView(File(pdfAssetPath(n)).readAsBytesSync()));
       b.addRecord(r);
       File(out).writeAsBytesSync(await b.save());
     }

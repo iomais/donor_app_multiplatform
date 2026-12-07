@@ -1,6 +1,5 @@
-package com.ommahwaheda.donor_app
+package com.ummahwahedah
 
-<<<<<<< HEAD
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -40,8 +39,3 @@ class MainActivity : FlutterActivity() {
             }
     }
 }
-=======
-import io.flutter.embedding.android.FlutterActivity
-
-class MainActivity : FlutterActivity()
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f

@@ -15,7 +15,7 @@ void main() {
         'donors': [{'sook': '', 'title1': '', 'title2': '', 'name': 'اسم تجربة', 'gender': 'ذكر'}],
         'body_text': '', 'timestamp': '2026-12-03T10:00:00',
       };
-      final b = await DonorPdfBuilder.create((n) async => ByteData.sublistView(File('assets/fonts/$n').readAsBytesSync()));
+      final b = await DonorPdfBuilder.create((n) async => ByteData.sublistView(File(pdfAssetPath(n)).readAsBytesSync()));
       expect(b.logoImage, isNotNull);
       expect(b.noorLogoImage, isNotNull);
       b.addRecord(applyAgentSettings(rec));

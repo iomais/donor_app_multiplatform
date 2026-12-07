@@ -120,10 +120,7 @@ final List<Map<String, dynamic>> EXCLUDED = <Map<String, dynamic>>[];
     records.add(r);
   }
   applyMemoryHints(records);
-<<<<<<< HEAD
   assignPreparedCodes(records);
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   return (records, ignored);
 }
 
@@ -187,7 +184,6 @@ String _normAr(String? text) {
   return t;
 }
 
-<<<<<<< HEAD
 bool isArafaAgent(Map<String, dynamic> record) {
   final c = _normAr(str_(record["category"]));
   return c.contains(_normAr("يوم عرفه"));
@@ -305,41 +301,6 @@ void assignPreparedCodes(List<Map<String, dynamic>> records) {
     final c = makeCode(r, taken, null, false);
     _putCodeFirst(r, c);
     taken.add(c);
-=======
-String codeCategoryLetter(Map<String, dynamic> record) {
-  final category = str_(record["category"]).trim();
-  // حرف مخصص من إعدادات الوكيل (تاب قوائم) لو متسجل.
-  final custom = str_(readAgentSettings(category)["code_letter"]).trim();
-  if (custom.isNotEmpty) return custom.substring(0, 1).toUpperCase();
-  final cat = _normAr(category);
-  if (cat.contains(_normAr("نور البخاري"))) return "N";
-  if (cat.contains(_normAr("ايهاب"))) return "E";
-  return "O";
-}
-
-String codeLetters(Map<String, dynamic> record) {
-  return codeCategoryLetter(record) +
-      (CODE_ANIMAL_LETTERS[str_(record["animal"]).trim()] ??
-          CODE_UNKNOWN_LETTER) +
-      (CODE_PURPOSE_LETTERS[str_(record["purpose"]).trim()] ??
-          CODE_UNKNOWN_LETTER);
-}
-
-final Random _rng = Random.secure();
-const String _HEX = "0123456789ABCDEF";
-
-String makeCode(Map<String, dynamic> record, Set<String> taken,
-    [String? dateText]) {
-  final now = DateTime.now();
-  final dt = dateText ??
-      "${now.month.toString().padLeft(2, "0")}${now.day.toString().padLeft(2, "0")}";
-  final letters = codeLetters(record);
-  while (true) {
-    final rnd = String.fromCharCodes(Iterable.generate(
-        CODE_RANDOM_LEN, (_) => _HEX.codeUnitAt(_rng.nextInt(16))));
-    final code = "$dt-$letters-$rnd";
-    if (!taken.contains(code)) return code;
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   }
 }
 
@@ -365,7 +326,6 @@ bool syncRecordCodes(List<Map<String, dynamic>> records) {
     if (code.isEmpty || seen.contains(code)) {
       newCode = makeCode(r, taken);
     } else {
-<<<<<<< HEAD
       final mnew = _CODE_NEW_RE.firstMatch(code);
       final legacy = _CODE_NORMAL_RE.hasMatch(code) ||
           _CODE_ARAFA_RE.hasMatch(code);
@@ -377,14 +337,6 @@ bool syncRecordCodes(List<Map<String, dynamic>> records) {
         } else if (mnew != null &&
             mnew.group(1) != agentCodeFor(r)) {
           newCode = makeCode(r, taken, mnew.group(2));
-=======
-      final parts = code.split("-");
-      if (parts.length == 3 && reMatch(CODE_LETTERS_RE, parts[1]) != null) {
-        final letters = codeLetters(r);
-        if (parts[1] != letters) {
-          newCode = "${parts[0]}-$letters-${parts[2]}";
-          if (taken.contains(newCode)) newCode = makeCode(r, taken, parts[0]);
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
         }
       }
     }
@@ -460,7 +412,6 @@ String formatRecord(Map<String, dynamic> rec) {
   }
   return lines.join("\n");
 }
-<<<<<<< HEAD
 
 final RegExp _SERIAL_RE = RegExp(r"^(.+)-(\d{2})(\d{2})-(\d+)$");
 
@@ -521,5 +472,3 @@ void assignImportCodes(
     setCounter(key, n);
   }
 }
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f

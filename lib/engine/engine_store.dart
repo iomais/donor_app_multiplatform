@@ -23,11 +23,8 @@ Map<String, String> getPaths() {
     "old_options_json": "$_appDir/options.json",
     "txt": "$_appDir/$dataName.txt",
     "archive": "$_appDir/Archive",
-<<<<<<< HEAD
     "counters": "$_appDir/code_counters.json",
     "code_rules": "$_appDir/code_rules.json",
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
   };
 }
 
@@ -50,7 +47,6 @@ Map<String, dynamic> loadRules() {
   return RULES;
 }
 
-<<<<<<< HEAD
 // نقل وكلاء الذبائح من الأضاحي + توحيد اسم نور البخاري + إزالة التكرار
 void _migrateAgentsV20(Map<String, dynamic> data) {
   const noor = "ذبائح نور البخاري";
@@ -100,8 +96,6 @@ void _migrateAgentsV20(Map<String, dynamic> data) {
   data["agents_v20"] = true;
 }
 
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 void ensureOptionsFile() {
   final paths = getPaths();
   final path = paths["options_json"]!;
@@ -129,7 +123,6 @@ void ensureOptionsFile() {
       data["intentions"] = items;
       changed = true;
     }
-<<<<<<< HEAD
     if (data["agents_v20"] != true) {
       _migrateAgentsV20(data);
       changed = true;
@@ -157,8 +150,6 @@ void ensureOptionsFile() {
       data["agent_defaults_v23"] = true;
       changed = true;
     }
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
     DEFAULTS.forEach((key, defaultValues) {
       if (!data.containsKey(key)) {
         data[key] = defaultValues;
@@ -179,7 +170,6 @@ Map<String, dynamic> _readOptionsData() {
   return <String, dynamic>{};
 }
 
-<<<<<<< HEAD
 /// الافتراضي المدمج للوكيل (كود/أرقام/متعاون) بالاسم، مع توحيد نور البخاري
 /// والمقارنة بدون تشكيل/همزات.
 AgentDefault? agentDefaultFor(String name) {
@@ -288,17 +278,6 @@ void setCounter(String key, int value) {
   } catch (_) {}
 }
 
-=======
-Map<String, dynamic> readAgentSettings(String category) {
-  final data = _readOptionsData();
-  final all = data["agent_settings"];
-  if (all is Map && all[category] is Map) {
-    return Map<String, dynamic>.from(all[category] as Map);
-  }
-  return <String, dynamic>{};
-}
-
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 void writeAgentSettings(String category, Map<String, dynamic> settings) {
   final path = getPaths()["options_json"]!;
   ensureOptionsFile();
@@ -424,7 +403,6 @@ bool _saveRecordsFile(String path, List<Map<String, dynamic>> records) {
   }
 }
 
-<<<<<<< HEAD
 /// بيغيّر كود سجل محفوظ (بعد تصادم مؤكد على الموقع).
 bool updateRecordCode(String oldCode, String newCode) {
   final path = getPaths()["json"]!;
@@ -446,8 +424,6 @@ bool updateRecordCode(String oldCode, String newCode) {
   }
 }
 
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
 int markRecordsUploaded(List<String> codes, [String? sourcePath]) {
   final codeSet = codes.map((c) => c.trim()).where((c) => c.isNotEmpty).toSet();
   if (codeSet.isEmpty) return 0;
@@ -475,7 +451,6 @@ int markRecordsUploaded(List<String> codes, [String? sourcePath]) {
       if (!codeSet.contains(str_(record["code"]).trim())) continue;
       record["uploaded"] = true;
       record["uploaded_at"] = nowText;
-<<<<<<< HEAD
       record.remove("deleted");
       record.remove("deleted_at");
       hits++;
@@ -517,8 +492,6 @@ int markRecordsDeleted(List<String> codes, [String? sourcePath]) {
       if (!codeSet.contains(str_(record["code"]).trim())) continue;
       record["deleted"] = true;
       record["deleted_at"] = nowText;
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
       hits++;
     }
     if (hits == 0) continue;
@@ -997,7 +970,6 @@ String writeExcluded() {
   File(path).writeAsStringSync(body.join("\n") + "\n");
   return path;
 }
-<<<<<<< HEAD
 
 /// بيطبّق إعدادات الوكيل (لوجو / أرقام / اسم المؤسسة) على نسخة من السجل قبل
 /// بناء الـPDF، عشان اللوجو اللي اتحدد في تاب القوائم يظهر فعلًا في الملف.
@@ -1074,5 +1046,3 @@ Set<String> reservedCodesForMonth(String mm) {
   }
   return out;
 }
-=======
->>>>>>> 294b6650fd988347f7e6ac6edb22b830ca331a6f
