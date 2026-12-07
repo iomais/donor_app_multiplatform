@@ -133,3 +133,20 @@ jobs:
           name: donors-desktop-windows
           path: out/*
           if-no-files-found: error
+
+      # نسخة من الملفات على فرع dist عشان تبقى متاحة كملفات من غير API token
+      - name: نشر الملفات على فرع dist
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          git config user.name "ci"
+          git config user.email "ci@local"
+          $lines = @()
+          foreach ($f in Get-ChildItem out -File) {
+            $hash = git hash-object -w $f.FullName
+            $lines += ("100644 blob " + $hash + "`t" + $f.Name)
+          }
+          [IO.File]::WriteAllText("$PWD/tree_input.txt", (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+          $tree = (Get-Content tree_input.txt -Raw) | git mktree
+          $commit = git commit-tree $tree -m "نسخة سطح المكتب"
+          git push --force origin ($commit + ":refs/heads/dist")
