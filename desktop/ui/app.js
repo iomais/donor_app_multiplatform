@@ -1116,7 +1116,7 @@ function uploadStrayNumbers(text) {
 function renderUpload() {
   const live = uploadLive();
   el('upload-count').value = String(live.length);
-  el('upload-pending').textContent = String(live.filter((rec) => statusOf(rec) !== 'مرفوع').length);
+  if (el('upload-pending')) el('upload-pending').textContent = String(live.filter((rec) => statusOf(rec) !== 'مرفوع').length);
   uploadRenderSelects();
   if (!el('upload-from').value && !el('upload-to').value && uploadLive().length) uploadResetRange();
   uploadRenderLog();

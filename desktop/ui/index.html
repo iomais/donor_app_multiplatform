@@ -209,21 +209,15 @@
           <div class="card" id="upload-records-card">
             <h2>السجلات</h2>
 
-            <div class="field-row">
-              <button id="btn-upload-file" class="secondary">اختيار ملف</button>
-              <input id="upload-file-path" type="text" readonly placeholder="مفيش ملف مختار" dir="ltr">
+            <div class="records-row">
+              <div class="field btn"><label>&nbsp;</label><button id="btn-upload-file" class="secondary">اختيار ملف</button></div>
+              <div class="field path"><label for="upload-file-path">الملف المختار</label>
+                <input id="upload-file-path" type="text" readonly placeholder="مفيش ملف مختار" dir="ltr"></div>
+              <div class="field btn"><label>&nbsp;</label><button id="btn-upload-today" class="secondary">سجل اليوم</button></div>
+              <div class="field count"><label for="upload-count">عدد السجلات</label>
+                <input id="upload-count" type="text" value="0" readonly></div>
             </div>
             <input id="upload-file" type="file" accept=".json,.txt" hidden>
-
-            <div class="field-row">
-              <button id="btn-upload-today" class="secondary">سجل اليوم</button>
-            </div>
-
-            <div class="field">
-              <label for="upload-count">عدد السجلات</label>
-              <input id="upload-count" type="text" value="0" disabled>
-            </div>
-            <p class="muted small-note">غير المرفوع: <span id="upload-pending">0</span></p>
 
             <div class="range-row">
               <div class="field small"><label for="upload-from">من</label><select id="upload-from"></select></div>
