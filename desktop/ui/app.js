@@ -1087,16 +1087,29 @@ function uploadNum(code) {
 }
 
 function uploadRenderSelects() {
-  const codes = uploadLive().map((rec) => String(rec.code))
-    .sort((a, b) => uploadNum(a) - uploadNum(b));
+  // القوائم بترتيب السجل في الملف المحمّل: الرقم الأول هو أول سجل
+  const live = uploadLive();
   [['upload-from', '— من الأول —'], ['upload-to', '— للآخر —']].forEach(([id, blank]) => {
     const sel = el(id);
     if (!sel) return;
     const current = sel.value;
     sel.innerHTML = '<option value="">' + blank + '</option>' +
-      codes.map((code) => '<option value="' + escapeHtml(code) + '">' + escapeHtml(code) + '</option>').join('');
-    if (current && codes.includes(current)) sel.value = current;
+      live.map((rec, i) => '<option value="' + (i + 1) + '">' + (i + 1) + ' — ' +
+        escapeHtml(String(rec.code)) + '</option>').join('');
+    if (current && Number(current) >= 1 && Number(current) <= live.length) sel.value = current;
   });
+}
+
+// بعد تحميل ملف أو تحديث السجل اليومي: المدى بيرجع من 1 لآخر سجل
+function uploadResetRange() {
+  const n = uploadLive().length;
+  el('upload-from').value = n ? '1' : '';
+  el('upload-to').value = n ? String(n) : '';
+  el('upload-stray').value = '';
+}
+
+function uploadStrayNumbers(text) {
+  return String(text).split(/[\s,،]+/).filter(Boolean).map((x) => Number(x));
 }
 
 function renderUpload() {
@@ -1104,6 +1117,7 @@ function renderUpload() {
   el('upload-count').textContent = String(live.length);
   el('upload-pending').textContent = String(live.filter((rec) => statusOf(rec) !== 'مرفوع').length);
   uploadRenderSelects();
+  if (!el('upload-from').value && !el('upload-to').value && uploadLive().length) uploadResetRange();
   uploadRenderLog();
   if (!el('site-user').value && state.options && state.options.site_user) {
     el('site-user').value = state.options.site_user;
@@ -1116,30 +1130,34 @@ function renderUpload() {
 }
 
 function uploadTargets() {
-  const stray = el('upload-stray').value.trim();
-  const from = el('upload-from').value;
-  const to = el('upload-to').value;
   const live = uploadLive();
+  const n = live.length;
+  if (!n) return [];
+  const stray = el('upload-stray').value.trim();
+  const invalid = (nums) => nums.filter((x) => !Number.isInteger(x) || x < 1 || x > n);
   if (stray) {
-    const wanted = stray.split(/[\s,،]+/).filter(Boolean);
-    return live.filter((rec) => wanted.includes(String(rec.code)));
+    const wanted = uploadStrayNumbers(stray);
+    const bad = invalid(wanted);
+    if (bad.length) {
+      toast('أرقام السجلات لازم تكون بين 1 و ' + n + ': ' + bad.join('، '), true);
+      return [];
+    }
+    const seen = new Set();
+    return wanted.filter((x) => (seen.has(x) ? false : seen.add(x)))
+      .map((x) => live[x - 1]).filter(Boolean);
   }
-  if (from && to) {
-    const a = uploadNum(from);
-    const b = uploadNum(to);
-    const lo = Math.min(a, b);
-    const hi = Math.max(a, b);
-    return live.filter((rec) => {
-      const n = uploadNum(rec.code);
-      return n >= lo && n <= hi;
-    });
+  const from = el('upload-from').value ? Number(el('upload-from').value) : 1;
+  const to = el('upload-to').value ? Number(el('upload-to').value) : n;
+  const bad = invalid([from, to]);
+  if (bad.length) {
+    toast('المدى لازم يكون بين 1 و ' + n + '.', true);
+    return [];
   }
-  if (from) return live.filter((rec) => String(rec.code) === from);
-  return live;
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  return live.slice(lo - 1, hi);
 }
 
-// مسار الرفع: «استخدم API» متعّلّم = HTTP، وشيل العلامة = محرك المتصفح.
-// «العمل في الخلفية» بيخص مسار المتصفح بس.
 function uploadEngine() {
   const useApi = el('use-api').checked;
   return { engine: useApi ? 'api' : 'browser', headless: el('run-background').checked, useApi };
@@ -1196,6 +1214,7 @@ async function uploadStart() {
   let done = 0;
   let ok = 0;
   let bad = 0;
+  const numberOf = (rec) => uploadLive().findIndex((r) => String(r.code) === String(rec.code)) + 1;
   for (const rec of list) {
     if (upload.stop) {
       uploadLog('اتوقف بأمر منك عند ' + done + ' من ' + list.length + '.', 'dim');
@@ -1206,7 +1225,7 @@ async function uploadStart() {
     try {
       if (demo) {
         await new Promise((r) => setTimeout(r, 220));
-        uploadLog('معاينة: ' + rec.code + ' — اترفع.', 'ok');
+        uploadLog('معاينة: سجل ' + numberOf(rec) + ' (كود ' + rec.code + ') — اترفع.', 'ok');
         ok += 1;
         continue;
       }
@@ -1214,14 +1233,14 @@ async function uploadStart() {
       if (res && res.ok) {
         state.records = await tauri.invoke('set_status', { code: rec.code, status: 'مرفوع' });
         ok += 1;
-        uploadLog('تم رفع ' + rec.code + '.', 'ok');
+        uploadLog('تم رفع سجل ' + numberOf(rec) + ' (كود ' + rec.code + ').', 'ok');
       } else {
         bad += 1;
-        uploadLog('فشل ' + rec.code + ': ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');
+        uploadLog('فشل سجل ' + numberOf(rec) + ' (كود ' + rec.code + '): ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');
       }
     } catch (err) {
       bad += 1;
-      uploadLog('فشل ' + rec.code + ': ' + err, 'bad');
+      uploadLog('فشل سجل ' + numberOf(rec) + ' (كود ' + rec.code + '): ' + err, 'bad');
     }
   }
   upload.running = false;
@@ -1292,8 +1311,10 @@ async function uploadFilePicked(file) {
   try {
     const res = await tauri.invoke('import_records', { text });
     state.records = res.records;
-    uploadLog('استوردت ' + res.added + ' سجل من ' + file.name + '.', 'ok');
     renderUpload();
+    uploadResetRange();
+    uploadRenderSelects();
+    uploadLog('استوردت ' + res.added + ' سجل من ' + file.name + ' — المدى اتظبط من 1 لـ ' + uploadLive().length + '.', 'ok');
   } catch (err) {
     uploadLog('الاستيراد فشل: ' + err, 'bad');
     toast('الاستيراد فشل: ' + err, true);
@@ -1307,8 +1328,10 @@ async function uploadToday() {
     return;
   }
   state.records = await tauri.invoke('list_records');
-  uploadLog('سجل اليوم: ' + uploadLive().length + ' سجل.', 'dim');
   renderUpload();
+  uploadResetRange();
+  uploadRenderSelects();
+  uploadLog('سجل اليوم: ' + uploadLive().length + ' سجل — المدى من 1 لـ ' + uploadLive().length + '.', 'dim');
 }
 
 // ---------- استماع ----------
