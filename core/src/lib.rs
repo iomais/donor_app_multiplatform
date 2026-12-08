@@ -571,6 +571,11 @@ mod txt_tests {
     }
 }
 
+/// مفتاح الاسم في ذاكرة الأسماء (gender_by_name.json) — نفس مفتاح تطبيق الموبايل.
+pub fn name_key(name: &str) -> String {
+    parse::record::first_name_key(name)
+}
+
 /// يحلل نص واتساب كامل (اللصقات اللي المستخدم بيبعتها) ويرجّع سجلات جاهزة للعرض/الحفظ.
 pub fn parse_whatsapp_text(text: &str) -> Vec<Value> {
     parse_whatsapp_with(text, &parse::settings::ParseSettings::default())
@@ -582,9 +587,39 @@ pub fn parse_whatsapp_with_options(text: &str, options: &Value) -> Vec<Value> {
 }
 
 fn parse_whatsapp_with(text: &str, settings: &parse::settings::ParseSettings) -> Vec<Value> {
-    let mem = parse::record::Memory::default();
-    let out = parse::all::parse_all(text, 1, settings, &mem);
+    parse_whatsapp_with_mem(text, settings, &parse::record::Memory::default())
+}
+
+fn parse_whatsapp_with_mem(
+    text: &str,
+    settings: &parse::settings::ParseSettings,
+    mem: &parse::record::Memory,
+) -> Vec<Value> {
+    let out = parse::all::parse_all(text, 1, settings, mem);
     out.records.iter().map(record_value).collect()
+}
+
+/// ذاكرة الأسماء (gender_by_name.json) -> Memory بتاع المحلل.
+/// نفس صيغة ملف الموبايل: { "males": [...], "females": [...], "notes": [...], "ignored": [...] }.
+fn memory_from_json(raw: &Value) -> parse::record::Memory {
+    let list = |key: &str| -> Vec<String> {
+        raw.get(key)
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut mem = parse::record::Memory::default();
+    mem.females = list("females");
+    mem.males = list("males");
+    mem.mem_notes = list("notes");
+    mem.mem_ignored = list("ignored");
+    mem
 }
 
 /// سجل من المحلل -> JSON بنفس شكل اللي التطبيق بيستقبله.
@@ -609,11 +644,22 @@ fn record_value(r: &parse::all::Record) -> Value {
     })
 }
 
+/// نفس التحليل بس بذاكرة الأسماء اللي جاية من gender_by_name.json.
+pub fn parse_whatsapp_with_options_mem(text: &str, options: &Value, memory: &Value) -> Vec<Value> {
+    let settings = parse::settings::ParseSettings::from_options(options);
+    parse_whatsapp_with_mem(text, &settings, &memory_from_json(memory))
+}
+
 /// تحليل + أسباب الرفض اللي المحلل رجّعها بنصه العربي، عشان شاشة الاعتماد
 /// تقدر تعرض سبب فشل الرسالة الحقيقي بدل نص عام.
 pub fn parse_whatsapp_report(text: &str, options: &Value) -> Value {
+    parse_whatsapp_report_with(text, options, &json!({}))
+}
+
+/// نفس parse_whatsapp_report بس بذاكرة الأسماء (gender_by_name.json).
+pub fn parse_whatsapp_report_with(text: &str, options: &Value, memory: &Value) -> Value {
     let settings = parse::settings::ParseSettings::from_options(options);
-    let mem = parse::record::Memory::default();
+    let mem = memory_from_json(memory);
     let out = parse::all::parse_all(text, 1, &settings, &mem);
     let records: Vec<Value> = out.records.iter().map(record_value).collect();
     let mut reasons: Vec<String> = Vec::new();

@@ -594,18 +594,50 @@ function titleLine(rec) {
 }
 
 // سطر المتبرع: الصك (sook)، التمييز (title2)، الاسم (name) — الفاضي بيتشال
+// نوع المتبرع اللي التحليل طلعه: من حقل gender، ولو فاضي من hint بتاع ملف الأسماء
+function genderOf(d) {
+  // الأولوية لذاكرة الأسماء (gender_by_name.json) زي تطبيق الموبايل، وبعدها
+  // النوع اللي المحلل استنتجه من الرسالة
+  const h = (d && d.hint ? String(d.hint) : '').trim();
+  if (h === 'أنثى' || h === 'ذكر') return h;
+  const g = (d && d.gender ? String(d.gender) : '').trim();
+  if (g === 'أنثى' || g === 'f') return 'أنثى';
+  if (g === 'ذكر' || g === 'm') return 'ذكر';
+  return '';
+}
+
+// مفتاح صغير (ذكر / أنثى) في آخر سطر المتبرع، على قد السطر
+function genderToggle(d, idx) {
+  const g = genderOf(d);
+  const cls = (v) => (g === v ? ' on' : '');
+  return '<span class="msg-gender" data-donor="' + idx + '">' +
+    '<button type="button" data-g="ذكر" class="g-m' + cls('ذكر') + '">ذكر</button>' +
+    '<button type="button" data-g="أنثى" class="g-f' + cls('أنثى') + '">أنثى</button>' +
+    '</span>';
+}
+
+// سطر المتبرع: نصه في سطر، ومفتاح النوع في آخر السطر على طول
+// (لو فيه أكتر من متبرع، كل اسم بياخد مفتاحه جنبه)
 function donorLine(rec) {
   const donors = Array.isArray(rec.donors) ? rec.donors : [];
-  const bits = [];
-  donors.forEach((d) => {
+  const segments = (d, withToggle, idx) => {
     const sak = (d.sook || '').toString().trim();
     const title2 = (d.title2 || '').trim();
     const name = (d.name || '').trim();
-    if (sak) bits.push('الصك ' + sak);
-    if (title2) bits.push('التمييز ' + title2);
-    if (name) bits.push('الاسم ' + name);
-  });
-  return bits.join(' · ');
+    const seg = [];
+    if (sak) seg.push('الصك ' + escapeHtml(sak));
+    if (title2) seg.push('التمييز ' + escapeHtml(title2));
+    if (name) seg.push('الاسم ' + escapeHtml(name) + (withToggle ? genderToggle(d, idx) : ''));
+    return seg.join(' · ');
+  };
+  const many = donors.length > 1;
+  const text = donors
+    .map((d, idx) => segments(d, many, idx))
+    .filter(Boolean)
+    .join(' · ');
+  if (!text) return '';
+  const tail = many ? '' : genderToggle(donors[0], 0);
+  return '<span class="msg-donor-text">' + text + '</span>' + tail;
 }
 
 // الملاحظات: سطور نص الرسالة اللي المحلل حطها في body_text
@@ -619,6 +651,36 @@ function notesBlock(rec) {
   if (!lines.length) return '';
   const rows = lines.map((l) => `<p class="msg-notes-line">${escapeHtml(l)}</p>`).join('');
   return `<div class="msg-notes"><p class="msg-notes-head">الملاحظات</p>${rows}</div>`;
+}
+
+// تاريخ ووقت الرسالة من نفس الحقل اللي جاي من المستمع (YYYY-MM-DD HH:MM:SS)
+// وبيتعرض «يوم/شهر الوقت» زي 8/12 14:14
+function msgStamp(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  // 12 ساعة بساعة بصفر في الأول، من غير AM/PM
+  const hour12 = (h) => {
+    const n = Number(h) % 12;
+    return String(n === 0 ? 12 : n).padStart(2, '0');
+  };
+  // ص قبل الظهر و م بعده
+  const mark = (h) => (Number(h) < 12 ? ' ص' : ' م');
+  const full = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  if (full) {
+    return Number(full[3]) + '/' + Number(full[2]) + '@' + hour12(full[4]) + ':' + full[5] + mark(full[4]);
+  }
+  const clock = raw.match(/^(\d{1,2}):(\d{2})/);
+  if (clock) return hour12(clock[1]) + ':' + clock[2] + mark(clock[1]);
+  return raw;
+}
+
+// توصيات الذبح زي ما تطبيق الموبايل بيعرضها في السجل
+function slaughterText(rec) {
+  const list = rec && Array.isArray(rec.slaughter)
+    ? rec.slaughter.map((x) => String(x || '').trim()).filter(Boolean)
+    : [];
+  if (!list.length) return 'لا توجد توصيات ذبح';
+  return 'توصيات الذبح: ' + list.join(' - ');
 }
 
 function renderApproveMessages() {
@@ -651,11 +713,13 @@ function renderApproveMessages() {
         card.innerHTML = `
           <div class="msg-head">
             <div class="msg-who"><span class="msg-serial">${i + 1}</span></div>
-            <span class="muted small">${escapeHtml(m.time || '')}</span>
+            <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
           </div>
           <p class="msg-fail">فشل التحليل${whyPart}</p>
           <textarea class="msg-edit" rows="4"></textarea>
-          <div class="msg-actions"><button class="primary small" data-act="save">حفظ</button></div>`;
+          <div class="msg-actions solo">
+            <span class="msg-actions-btns"><button class="primary small" data-act="save">حفظ</button></span>
+          </div>`;
         const ta = card.querySelector('.msg-edit');
         ta.value = (m.draft !== undefined ? m.draft : m.text) || '';
         ta.addEventListener('input', () => { m.draft = ta.value; });
@@ -666,13 +730,15 @@ function renderApproveMessages() {
       card.innerHTML = `
         <div class="msg-head">
           <div class="msg-who"><span class="msg-serial">${i + 1}</span></div>
-          <span class="muted small">${escapeHtml(m.time || '')}</span>
+          <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
         </div>
         <p class="msg-fail">فشل التحليل${whyPart}</p>
         <p class="msg-text">${escapeHtml(m.text || '')}</p>
-        <div class="msg-actions">
-          <button class="secondary small danger" data-act="edit">تعديل</button>
-          <button class="secondary small danger" data-act="delete">حذف</button>
+        <div class="msg-actions solo">
+          <span class="msg-actions-btns">
+            <button class="secondary small danger" data-act="edit">تعديل</button>
+            <button class="secondary small danger" data-act="delete">حذف</button>
+          </span>
         </div>`;
       card.querySelector('[data-act="edit"]').addEventListener('click', () => {
         m.editing = true;
@@ -686,19 +752,80 @@ function renderApproveMessages() {
     card.innerHTML = `
       <div class="msg-head">
         <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}${coopPart}</div>
-        <span class="muted small">${escapeHtml(m.time || '')}</span>
+        <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
       </div>
       <p class="msg-title-line">${escapeHtml(titleLine(m.rec || {}))}</p>
-      ${donorLine(m.rec || {}) ? `<p class="msg-donor">${escapeHtml(donorLine(m.rec || {}))}</p>` : ''}
+      ${donorLine(m.rec || {}) ? `<p class="msg-donor">${donorLine(m.rec || {})}</p>` : ''}
       ${notesBlock(m.rec || {})}
       <div class="msg-actions">
-        <button class="primary small" data-act="approve">اعتماد</button>
-        <button class="secondary small danger" data-act="delete">حذف</button>
+        <span class="msg-slaughter">${escapeHtml(slaughterText(m.rec || {}))}</span>
+        <span class="msg-actions-btns">
+          <button class="primary small" data-act="approve">اعتماد</button>
+          <button class="secondary small danger" data-act="delete">حذف</button>
+        </span>
       </div>`;
     card.querySelector('[data-act="approve"]').addEventListener('click', () => approveMessage(m));
     card.querySelector('[data-act="delete"]').addEventListener('click', () => deleteMessage(m));
+    card.querySelectorAll('.msg-gender').forEach((box) => {
+      box.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-g]');
+        if (!btn) return;
+        e.stopPropagation();
+        setDonorGender(m, Number(box.getAttribute('data-donor')), btn.getAttribute('data-g'));
+      });
+    });
     grid.appendChild(card);
   });
+}
+
+// مفتاح الاسم زي ذاكرة الأسماء في المحلل (أول كلمة، و«عبد/ابو/ام/ابي» كلمتين)
+function nameKey(name) {
+  const n = String(name || '')
+    .normalize('NFKC')
+    .replace(/\u0640/g, '')
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0300-\u036F]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/[ىیئ]/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ک/g, 'ك');
+  const toks = n.trim().split(/\s+/).filter(Boolean);
+  if (!toks.length) return '';
+  if (['عبد', 'ابو', 'ام', 'ابي'].indexOf(toks[0]) >= 0 && toks.length > 1) {
+    return toks[0] + ' ' + toks[1];
+  }
+  return toks[0];
+}
+
+// تغيير نوع المتبرع من الكارت: بيعدّل السجل اللي هيتحفظ، وبيحدّث كل الكروت
+// اللي فيها نفس الاسم، وبيحفظ الاسم في ذاكرة الأسماء (gender_by_name.json)
+function setDonorGender(msg, idx, value) {
+  const main = msg.rec;
+  const donor = main && main.donors ? main.donors[idx] : null;
+  if (!donor) return;
+  const key = nameKey(donor.name);
+  const apply = (d) => {
+    d.gender = value;
+    d.hint = value;
+  };
+  [msg.rec].concat(msg.recs || []).forEach((rec) => {
+    if (!rec || !Array.isArray(rec.donors) || !rec.donors[idx]) return;
+    apply(rec.donors[idx]);
+  });
+  state.listen.feed.forEach((other) => {
+    if (!other || !other.rec || other === msg) return;
+    [other.rec].concat(other.recs || []).forEach((rec) => {
+      if (!rec || !Array.isArray(rec.donors)) return;
+      rec.donors.forEach((d) => {
+        if (key && nameKey(d.name) === key) apply(d);
+      });
+    });
+  });
+  renderApprove();
+  if (!demo) {
+    tauri
+      .invoke('remember_gender', { name: donor.name, gender: value })
+      .catch((err) => toast('اتغيّر على الكارت، بس مش اتكتب في ملف الأسماء: ' + err, true));
+  }
 }
 
 // حذف رسالة من قائمة الانتظار نهائيًا: مش بتعمل سجل ومش بترجع تاني
@@ -736,8 +863,148 @@ async function saveEditedMessage(msg) {
   renderApprove();
 }
 
+const WEEKDAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+// اسم اليوم + التاريخ الرقمي d/m/yyyy
+function whenLabel(date) {
+  return WEEKDAY_AR[date.getDay()] + ' ' + date.getDate() + '/' + (date.getMonth() + 1) + '/' + date.getFullYear();
+}
+
+// سؤال تأكيد بسيط جوه التطبيق: بيرجع true لو المستخدم دوّس اعتماد
+function askConfirm(text, when) {
+  return new Promise((resolve) => {
+    const backdrop = el('ask-backdrop');
+    const ok = el('ask-ok');
+    const cancel = el('ask-cancel');
+    const whenEl = el('ask-when');
+    if (when) {
+      whenEl.textContent = when;
+      whenEl.hidden = false;
+    } else {
+      whenEl.textContent = '';
+      whenEl.hidden = true;
+    }
+    el('ask-text').textContent = text;
+    backdrop.hidden = false;
+    const done = (value) => {
+      backdrop.hidden = true;
+      ok.removeEventListener('click', onOk);
+      cancel.removeEventListener('click', onCancel);
+      resolve(value);
+    };
+    const onOk = () => done(true);
+    const onCancel = () => done(false);
+    ok.addEventListener('click', onOk);
+    cancel.addEventListener('click', onCancel);
+  });
+}
+
+// تطبيع للبحث في نص التوصية (بلا تشكيل ولا فروق حروف)
+function normWords(text) {
+  return String(text || '')
+    .normalize('NFKC')
+    .replace(/\u0640/g, '')
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0300-\u036F]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/[ىیئ]/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// أيام الأسبوع زي ما المحلل بيسجلها (0 = الأحد في جافاسكريبت)
+const SLAUGHTER_DAYS = [
+  ['السبت', 6],
+  ['الاحد', 0],
+  ['الاثنين', 1], ['الاتنين', 1],
+  ['الثلاثاء', 2], ['الثلاثا', 2], ['التلات', 2],
+  ['الاربعاء', 3], ['الاربعا', 3], ['الاربع', 3],
+  ['الخميس', 4],
+  ['الجمعه', 5], ['الجمعا', 5],
+];
+const SLAUGHTER_TODAY = ['اليوم', 'انهارده', 'النهارده', 'انهاردا', 'النهاردا'];
+const SLAUGHTER_TOMORROW = ['بكره', 'بكرا', 'غدا', 'غد', 'الغد'];
+// بعد بكره / بعد يومين = بعد يومين من يوم الرسالة
+const SLAUGHTER_TWO_DAYS = ['بكره', 'بكرا', 'يومين', 'يومان', 'يوميين'];
+
+// «بعد بكره» / «بعد يومين» (وبعد بكرا / بعد يومان)
+function hasTwoDaysPhrase(toks) {
+  for (let i = 0; i < toks.length - 1; i += 1) {
+    if (toks[i] === 'بعد' && SLAUGHTER_TWO_DAYS.indexOf(toks[i + 1]) >= 0) return true;
+  }
+  return false;
+}
+
+// يوم من غير ساعة
+function zeroDay(d) {
+  const x = new Date(d.getTime());
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+function addDays(d, n) {
+  const x = new Date(d.getTime());
+  x.setDate(x.getDate() + n);
+  return x;
+}
+
+// يوم الرسالة نفسه (نفس اللي في هيدر الكارت)، من غير ساعة
+function msgDay(msg) {
+  const raw = msg && (msg.time || (msg.rec && msg.rec.timestamp));
+  const d = raw ? new Date(raw) : new Date();
+  if (Number.isNaN(d.getTime())) return zeroDay(new Date());
+  return zeroDay(d);
+}
+
+// تواريخ الذبح اللي بتحددها التوصية، محسوبة من يوم الرسالة مش من يوم الاعتماد
+function slaughterDues(msg) {
+  const recs = [msg.rec].concat(msg.recs || []).filter(Boolean);
+  const items = [];
+  recs.forEach((rec) => (rec.slaughter || []).forEach((x) => items.push(String(x || ''))));
+  const sent = msgDay(msg);
+  const dues = [];
+  for (const item of items) {
+    const text = normWords(item);
+    if (!text) continue;
+    const toks = text.split(' ');
+    if (hasTwoDaysPhrase(toks)) {
+      dues.push({ date: addDays(sent, 2), label: 'بعد بكره' });
+      continue;
+    }
+    if (toks.some((t) => SLAUGHTER_TOMORROW.indexOf(t) >= 0)) {
+      dues.push({ date: addDays(sent, 1), label: 'بكره' });
+      continue;
+    }
+    const day = SLAUGHTER_DAYS.find((pair) => toks.indexOf(pair[0]) >= 0);
+    if (day) {
+      const diff = (day[1] - sent.getDay() + 7) % 7;
+      dues.push({ date: addDays(sent, diff), label: day[0] });
+      continue;
+    }
+    if (toks.some((t) => SLAUGHTER_TODAY.indexOf(t) >= 0)) {
+      dues.push({ date: sent, label: 'النهارده' });
+    }
+  }
+  return dues;
+}
+
+// لو فيه يوم ذبح لسه جاي (بالنسبة للنهارده) بيرجع أقرب تاريخ، وإلا null
+function slaughterFutureDay(msg) {
+  const today = zeroDay(new Date());
+  const later = slaughterDues(msg).filter((x) => x.date.getTime() > today.getTime());
+  if (!later.length) return null;
+  later.sort((a, b) => a.date.getTime() - b.date.getTime());
+  return later[0];
+}
+
 async function approveMessage(msg) {
   if (demo) return toast('وضع المعاينة: الاعتماد بيشتغل داخل التطبيق على ويندوز.', true);
+  // توصية الذبح فيها يوم لسه ما جاش: نسأل قبل الاعتماد
+  const later = slaughterFutureDay(msg);
+  if (later) {
+    const go = await askConfirm('لسه الوقت ما جاش، تحب تعتمد برضه؟', whenLabel(later.date));
+    if (!go) return;
+  }
   const list = (msg.recs && msg.recs.length) ? msg.recs : [];
   if (!list.length) return toast('الرسالة دي مش متحللة لسجل.', true);
   let saved = 0;
@@ -745,6 +1012,7 @@ async function approveMessage(msg) {
     for (const rec of list) {
       const copy = Object.assign({}, rec);
       delete copy.code;
+      delete copy.hint;
       state.records = await tauri.invoke('save_record', { record: copy });
       saved += 1;
     }

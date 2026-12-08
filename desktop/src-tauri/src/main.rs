@@ -12,6 +12,36 @@ use tauri::Manager;
 
 struct AppState {
     store: Mutex<Store>,
+    /// محتوى gender_by_name.json (نفس صيغة ملف الموبايل). بيتحدّث في الذاكرة
+    /// وبيتكتب على القرص مع كل تغيير نوع من الكارت.
+    gender_memory: Mutex<Value>,
+}
+
+/// أماكن ملف ذاكرة الأسماء: جانب التطبيق، وجانب مجلد data اللي جواه.
+fn gender_memory_paths() -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            out.push(dir.join("gender_by_name.json"));
+            out.push(dir.join("data").join("gender_by_name.json"));
+        }
+    }
+    out
+}
+
+/// بيقرا الملف مرة واحدة عند التشغيل. لو مش موجود أو مش مقروء بيرجع {} وبنشتغل
+/// بترجيح المحلل زي الأول.
+fn load_gender_memory() -> Value {
+    for path in gender_memory_paths() {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                if value.is_object() {
+                    return value;
+                }
+            }
+        }
+    }
+    json!({})
 }
 
 #[tauri::command]
@@ -171,7 +201,14 @@ fn parse_whatsapp_text(
         let store = state.store.lock().map_err(|e| e.to_string())?;
         store.load_options().unwrap_or_else(|_| serde_json::json!({}))
     };
-    Ok(donor_core::parse_whatsapp_with_options(&text, &options))
+    let memory = state
+        .gender_memory
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone();
+    Ok(donor_core::parse_whatsapp_with_options_mem(
+        &text, &options, &memory,
+    ))
 }
 
 /// نفس التحليل، بس بيرجّع كمان أسباب الرفض اللي المحلل طلعها (عشان الكارت الأحمر).
@@ -184,7 +221,102 @@ fn parse_whatsapp_report(
         let store = state.store.lock().map_err(|e| e.to_string())?;
         store.load_options().unwrap_or_else(|_| serde_json::json!({}))
     };
-    Ok(donor_core::parse_whatsapp_report(&text, &options))
+    let memory = state
+        .gender_memory
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone();
+    Ok(donor_core::parse_whatsapp_report_with(&text, &options, &memory))
+}
+
+/// كتابة ذاكرة الأسماء بشكل آمن: ملف مؤقت في نفس المجلد ثم استبدال،
+/// عشان لو التطبيق اتقفل في النص الملف مايبقاش ناقص.
+fn save_gender_memory(value: &Value) -> Result<std::path::PathBuf, String> {
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    for path in gender_memory_paths() {
+        if path.exists() {
+            candidates.push(path);
+        }
+    }
+    for path in gender_memory_paths() {
+        candidates.push(path);
+    }
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    let mut last_err = String::from("مفيش مسار متاح لملف ذاكرة الأسماء");
+    for path in candidates {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = path.with_file_name("gender_by_name.json.tmp");
+        if std::fs::write(&tmp, text.as_bytes()).is_err() {
+            last_err = format!("تعذر الكتابة في {}", path.display());
+            continue;
+        }
+        if std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            last_err = format!("تعذر استبدال {}", path.display());
+            continue;
+        }
+        return Ok(path);
+    }
+    Err(last_err)
+}
+
+/// حفظ نوع المتبرع في ذاكرة الأسماء: الاسم بيتنقل لقائمة males أو females
+/// ويتشال من التانية، وبيرجع مفتاح الاسم عشان الواجهة تحدّث باقي الكروت.
+/// لو الكتابة فشلت بترجع رسالة خطأ، لكن الذاكرة نفسها بتفضل متحدّثة.
+#[tauri::command]
+fn remember_gender(
+    state: tauri::State<'_, AppState>,
+    name: String,
+    gender: String,
+) -> Result<Value, String> {
+    let key = donor_core::name_key(&name);
+    if key.is_empty() {
+        return Err("الاسم فاضي".to_string());
+    }
+    let female = gender.trim() == "أنثى";
+    let mut mem = state.gender_memory.lock().map_err(|e| e.to_string())?;
+    if !mem.is_object() {
+        *mem = json!({});
+    }
+    let strings = |value: &Value, key: &str| -> Vec<String> {
+        value
+            .get(key)
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(|s| s.to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut males = strings(&mem, "males");
+    let mut females = strings(&mem, "females");
+    if female {
+        males.retain(|x| x != &key);
+        if !females.iter().any(|x| x == &key) {
+            females.push(key.clone());
+        }
+    } else {
+        females.retain(|x| x != &key);
+        if !males.iter().any(|x| x == &key) {
+            males.push(key.clone());
+        }
+    }
+    if let Some(obj) = mem.as_object_mut() {
+        obj.insert("males".into(), json!(males));
+        obj.insert("females".into(), json!(females));
+        obj.entry("notes".to_string()).or_insert_with(|| json!([]));
+        obj.entry("ignored".to_string()).or_insert_with(|| json!([]));
+    }
+    let snapshot = mem.clone();
+    drop(mem);
+    match save_gender_memory(&snapshot) {
+        Ok(path) => Ok(json!({ "key": key, "path": path.to_string_lossy() })),
+        Err(err) => Err(err),
+    }
 }
 
 /// تغيير حالة سجل (اعتماد / إرجاع للمراجعة).
@@ -304,6 +436,7 @@ fn main() {
                 .unwrap_or_else(|_| std::path::PathBuf::from("."));
             app.manage(AppState {
                 store: Mutex::new(Store::new(dir)),
+                gender_memory: Mutex::new(load_gender_memory()),
             });
             app.manage(listener::Listener::new());
             Ok(())
@@ -319,7 +452,7 @@ fn main() {
             archive_records,
             load_options,
             save_options,
-            parse_txt_text, parse_whatsapp_text, parse_whatsapp_report,
+            parse_txt_text, parse_whatsapp_text, parse_whatsapp_report, remember_gender,
             set_status,
             record_card,
             listener::listen_connect,
