@@ -306,15 +306,17 @@ async fn site_upload_one(
     pass: String,
     engine: Option<String>,
     headless: Option<bool>,
+    first: Option<bool>,
 ) -> Result<Value, String> {
     if engine.as_deref() == Some("browser") {
         let arc = br.inner().clone();
         let rec = record.clone();
         let on_behalf = site::on_behalf_text(&record);
         let headless = headless.unwrap_or(true);
+        let first = first.unwrap_or(false);
         let out = tauri::async_runtime::spawn_blocking(move || {
             arc.ensure(headless, &user, &pass)?;
-            arc.upload(&rec, &on_behalf)
+            arc.upload(&rec, &on_behalf, first)
         })
         .await
         .map_err(|e| e.to_string())?;
