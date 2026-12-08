@@ -1672,9 +1672,6 @@ function wireEvents() {
   el('btn-export').addEventListener('click', exportRecords);
   el('btn-import').addEventListener('click', importRecords);
   el('btn-archive').addEventListener('click', archiveRecords);
-  el('btn-upload-export').addEventListener('click', exportRecords);
-  el('btn-upload-import').addEventListener('click', importRecords);
-  el('btn-upload-archive').addEventListener('click', archiveRecords);
   el('btn-upload-pdf').addEventListener('click', printCard);
   el('btn-site-login').addEventListener('click', siteLogin);
   el('use-api').addEventListener('change', uploadSyncChecks);
@@ -1829,12 +1826,10 @@ function wireEvents() {
   el('btn-save').addEventListener('click', saveRecord);
   el('btn-clear').addEventListener('click', clearForm);
   el('btn-save-options').addEventListener('click', saveOptions);
-  el('btn-print').addEventListener('click', printCard);
 
   document.addEventListener('keydown', (e) => {
     const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key.toLowerCase() === 'p') { e.preventDefault(); printCard(); }
-    else if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); clearForm(); setView('add'); }
+    if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); clearForm(); setView('add'); }
     else if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); if (state.view === 'add') saveRecord(); }
     else if (e.key === 'Escape') { setView('records'); }
   });
