@@ -230,6 +230,39 @@ function sortValue(rec, col) {
   return '';
 }
 
+// بطاقات الإحصاء زي تبويب السجل في السكريبت القديم: شريط لون فوق، رقم كبير،
+// ووصف تحته — وبتتحسب على كل السجلات، مش على المفلتر.
+const STAT_CARDS = [
+  { key: 'records', title: 'السجلات', emoji: '📋', color: '#173b59' },
+  { key: 'donors', title: 'المتبرعون', emoji: '👥', color: '#5b4b8a' },
+  { key: 'خروف', title: 'خروف', emoji: '🐑', color: '#2e7d32' },
+  { key: 'ماعز', title: 'ماعز', emoji: '🐐', color: '#1565c0' },
+  { key: 'بقرة', title: 'بقرة', emoji: '🐄', color: '#c2571a' },
+];
+
+function statValues() {
+  const all = state.records;
+  const out = { records: all.length, donors: 0, 'خروف': 0, 'ماعز': 0, 'بقرة': 0 };
+  all.forEach((rec) => {
+    out.donors += Array.isArray(rec.donors) ? rec.donors.length : 0;
+    const animal = String(rec.animal || '').trim();
+    if (animal in out) out[animal] += Number(rec.quantity) || 1;
+  });
+  return out;
+}
+
+function renderStatCards() {
+  const box = el('stat-cards');
+  if (!box) return;
+  const values = statValues();
+  box.innerHTML = STAT_CARDS.map((card) =>
+    '<div class="stat-card">' +
+      '<span class="strip" style="background:' + card.color + '"></span>' +
+      '<span class="num" style="color:' + card.color + '">' + values[card.key] + '</span>' +
+      '<span class="cap">' + card.emoji + ' ' + card.title + '</span>' +
+    '</div>').join('');
+}
+
 function renderRecords() {
   const rows = filteredRecords();
   const { col, dir } = state.sort;
@@ -240,13 +273,7 @@ function renderRecords() {
     return dir === 'asc' ? String(va).localeCompare(String(vb), 'ar') : String(vb).localeCompare(String(va), 'ar');
   });
 
-  const totals = totalsOf(state.records);
-  el('totals').innerHTML = [
-    ['🐑', 'الخراف', totals['خروف']],
-    ['🐐', 'الماعز', totals['ماعز']],
-    ['🐄', 'البقر', totals['بقرة']],
-  ].map(([emoji, label, value]) =>
-    `<span class="total">${emoji} ${label} <strong>${value}</strong></span>`).join('');
+  renderStatCards();
 
   document.querySelectorAll('thead th.sortable').forEach((th) => {
     th.classList.remove('sorted-asc', 'sorted-desc');
