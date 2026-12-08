@@ -4,8 +4,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import 'engine/engine.dart';
 import 'engine/rust/rust_core.dart';
 
@@ -44,7 +42,6 @@ class OmmahApiClient {
   OmmahApiClient(
       {void Function(String msg)? log,
       this.sourceJsonPath,
-      http.Client? httpClient,
       required String username,
       required String password})
       : log = log ?? ((_) {}),
