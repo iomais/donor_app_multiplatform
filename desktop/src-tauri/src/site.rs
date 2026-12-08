@@ -18,6 +18,8 @@ pub struct SiteState {
     csrf: Mutex<String>,
     xsrf: Mutex<String>,
     create_url: Mutex<String>,
+    /// خرايط «الاسم → الرقم» من صفحة الإنشاء (فئات/أغراض/أنواع)
+    maps: Mutex<Value>,
     pub logged_in: Mutex<bool>,
     cancel: AtomicBool,
 }
@@ -38,6 +40,7 @@ impl SiteState {
         Self {
             client,
             csrf: Mutex::new(String::new()),
+            maps: Mutex::new(json!({})),
             xsrf: Mutex::new(String::new()),
             create_url: Mutex::new(format!("{SITE}/sacrifices")),
             logged_in: Mutex::new(false),
@@ -70,6 +73,19 @@ impl SiteState {
 
     fn xsrf(&self) -> String {
         self.xsrf.lock().map(|t| t.clone()).unwrap_or_default()
+    }
+
+    fn set_maps(&self, m: Value) {
+        if let Ok(mut g) = self.maps.lock() {
+            *g = m;
+        }
+    }
+
+    fn maps(&self) -> Value {
+        self.maps
+            .lock()
+            .map(|m| m.clone())
+            .unwrap_or_else(|_| json!({}))
     }
 
     /// بيحفظ كوكي XSRF من ردّ الموقع (لازم يتبعت في الهيدر مع كل POST).
@@ -219,7 +235,7 @@ impl SiteState {
         if !token.is_empty() {
             self.set_token(token);
         }
-        if let Some(action) = first_group(&html, r#"<form[^>]*action="([^"]+)""#) {
+        if let Some(action) = create_action(&html) {
             if let Ok(mut g) = self.create_url.lock() {
                 *g = if action.starts_with("http") {
                     action
@@ -229,6 +245,8 @@ impl SiteState {
             }
         }
         let props = inertia_props(&html).unwrap_or_else(|| json!({}));
+        // خرايط الاسم → الرقم: الموقع بياخد الأرقام مش الأسامي
+        self.set_maps(name_id_maps(&props));
         Ok(json!({
             "categories": pick_list(&props, &["categor"]),
             "purposes": pick_list(&props, &["purpose"]),
@@ -237,11 +255,23 @@ impl SiteState {
     }
 
     /// رفع سجل واحد. بيرجّع Ok(code) أو Err(سبب).
+    ///
+    /// نفس تسلسل عميل البايثون اللي بيرفع فعلاً: قبل كل سجل بنقرا صفحة الإنشاء
+    /// (توكن جديد + خرايط الأرقام)، والتوكن بيتبعت في الهيدر X-CSRF-TOKEN كمان،
+    /// والنجاح مش أي حالة تحت 400 — لازم الموقع مايرجعناش لصفحة الإنشاء تاني.
     pub async fn upload_one(&self, record: &Value, user: &str, pass: &str) -> Result<String, String> {
         let mut attempt = 0;
         loop {
             attempt += 1;
-            let payload = build_payload(record, &self.token());
+            if let Err(e) = self.load_create_page().await {
+                if attempt >= 2 {
+                    return Err(format!("تعذر تجهيز صفحة الإنشاء: {e}"));
+                }
+                self.login(user, pass).await?;
+                continue;
+            }
+            let token = self.token();
+            let payload = build_payload(record, &token, &self.maps());
             let xsrf = self.xsrf();
             let mut req = self
                 .client
@@ -249,7 +279,8 @@ impl SiteState {
                 .header("Referer", format!("{SITE}/sacrifices/create"))
                 .header("Origin", SITE)
                 .header("X-Requested-With", "XMLHttpRequest")
-                .header("Accept", "text/html, application/json");
+                .header("Accept", "application/json, text/html, */*")
+                .header("X-CSRF-TOKEN", token.clone());
             if !xsrf.is_empty() {
                 req = req.header("X-XSRF-TOKEN", url_decode(&xsrf));
             }
@@ -260,6 +291,7 @@ impl SiteState {
                 .map_err(|e| format!("net_error: {e}"))?;
             self.capture_cookies(&res);
             let status = res.status().as_u16();
+            let final_url = res.url().to_string();
             let body = res.text().await.unwrap_or_default();
             match status {
                 419 if attempt <= 2 => {
@@ -268,6 +300,22 @@ impl SiteState {
                 }
                 422 => return Err(format!("http_422: {}", trim_body(&body))),
                 200..=302 => {
+                    // الموقع لما يرفض بيرجعنا لصفحة الإنشاء أو للدخول — ده مش نجاح
+                    if final_url.contains("/sacrifices/create") {
+                        let why = create_errors(&body);
+                        return Err(if why.is_empty() {
+                            "الموقع رجّع صفحة الإنشاء تاني (السجل ماتسجلش).".to_string()
+                        } else {
+                            format!("الموقع رفض السجل: {why}")
+                        });
+                    }
+                    if final_url.contains("/login") {
+                        return Err("الجلسة انتهت والموقع رجّع صفحة الدخول.".to_string());
+                    }
+                    let why = create_errors(&body);
+                    if !why.is_empty() {
+                        return Err(format!("الموقع رفض السجل: {why}"));
+                    }
                     if body.contains("مكرر") {
                         return Err("duplicate".into());
                     }
@@ -410,10 +458,19 @@ fn gender_code(g: &str) -> String {
 }
 
 /// بناء الحقول اللي بتتبعت للموقع (نفس ترتيب السكريبت القديم).
-pub fn build_payload(record: &Value, token: &str) -> Vec<(String, String)> {
+/// الفئة والغرض والنوع بيتبعتوا **أرقام** زي عميل البايثون، مش أسامي.
+pub fn build_payload(record: &Value, token: &str, maps: &Value) -> Vec<(String, String)> {
     let s = |k: &str| {
         record
             .get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
+    let id_of = |kind: &str, name: &str| -> String {
+        maps.get(kind)
+            .and_then(|v| v.get(name))
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .trim()
@@ -424,14 +481,46 @@ pub fn build_payload(record: &Value, token: &str) -> Vec<(String, String)> {
     let purpose = s("purpose");
     let animal = s("animal");
     let body = s("body_text");
+    // الرقم من صفحة الإنشاء، ولو مش موجود نرجع لخرايط البايثون
+    // اسم الفئة القديم بيتحول لاسم الفئة الحالي زي عميل البايثون
+    let cat_key = if cat == "مؤسسة أمة_واحدة" {
+        "ذبائح امه واحده".to_string()
+    } else {
+        cat.clone()
+    };
+    let mut cat_id = id_of("categories", &cat_key);
+    if cat_id.is_empty() {
+        // مطابقة تقريبية: الاسم جوه اسم أو العكس
+        if let Some(m) = maps.get("categories").and_then(|v| v.as_object()) {
+            for (k, v) in m.iter() {
+                if let Some(id) = v.as_str() {
+                    if !cat_key.is_empty() && (k.contains(&cat_key) || cat_key.contains(k.as_str())) {
+                        cat_id = id.to_string();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if cat_id.is_empty() {
+        cat_id = "11".to_string();
+    }
+    let mut type_id = id_of("animals", &animal);
+    if type_id.is_empty() {
+        type_id = animal_id_fallback(&animal).to_string();
+    }
+    let mut purpose_id = id_of("purposes", &purpose);
+    if purpose_id.is_empty() {
+        purpose_id = purpose_id_fallback(&purpose).to_string();
+    }
     p.push(("_token".into(), token.into()));
     p.push(("code".into(), site_code_text(&s("code"))));
-    p.push(("category".into(), cat.clone()));
-    p.push(("category_id".into(), cat));
-    p.push(("type".into(), animal.clone()));
-    p.push(("type_id".into(), animal));
-    p.push(("purpose".into(), purpose.clone()));
-    p.push(("purpose_id".into(), purpose));
+    p.push(("category".into(), cat_id.clone()));
+    p.push(("category_id".into(), cat_id));
+    p.push(("type".into(), type_id.clone()));
+    p.push(("type_id".into(), type_id));
+    p.push(("purpose".into(), purpose_id.clone()));
+    p.push(("purpose_id".into(), purpose_id));
     p.push(("coop".into(), s("coop")));
     p.push(("count".into(), s("quantity")));
     p.push(("on_behalf".into(), on_behalf_text(record)));
@@ -460,6 +549,161 @@ pub fn build_payload(record: &Value, token: &str) -> Vec<(String, String)> {
         }
     }
     p
+}
+
+/// رابط الـPOST بتاع الفورم: بنفضّل فورم الإنشاء، ولو مالوش action نرجع للمسار الافتراضي.
+fn create_action(html: &str) -> Option<String> {
+    let re = regex::Regex::new(r"<form([^>]*)>").ok()?;
+    let mut first: Option<String> = None;
+    for c in re.captures_iter(html) {
+        let attrs = c.get(1).map(|m| m.as_str()).unwrap_or("");
+        let action = match first_group(attrs, r#"action="([^"]+)""#) {
+            Some(a) => a,
+            None => continue,
+        };
+        let low = attrs.to_lowercase();
+        if low.contains("sacrifice") || low.contains("create") {
+            return Some(action);
+        }
+        if first.is_none() {
+            first = Some(action);
+        }
+    }
+    first
+}
+
+/// رقم النوع من غير صفحة الموقع (نفس خرايط عميل البايثون).
+fn animal_id_fallback(name: &str) -> &'static str {
+    match name.trim() {
+        "خروف" => "1",
+        "جدي" | "ماعز" => "2",
+        "بقرة" => "3",
+        "جمل" => "4",
+        _ => "1",
+    }
+}
+
+/// رقم الغرض من غير صفحة الموقع.
+fn purpose_id_fallback(name: &str) -> &'static str {
+    match name.trim() {
+        "أضحية" => "1",
+        "صدقة" => "2",
+        "عقيقة" => "3",
+        "نذر" => "4",
+        _ => "1",
+    }
+}
+
+/// خرايط «الاسم → الرقم» من props صفحة الإنشاء (فئات، purposeOptions، الأنواع).
+fn name_id_maps(page: &Value) -> Value {
+    // data-page جذره الصفحة، والخيارات جوه props (بنقبل الاتنين)
+    let props = page.get("props").unwrap_or(page);
+    let mut categories = serde_json::Map::new();
+    let mut purposes = serde_json::Map::new();
+    let mut animals = serde_json::Map::new();
+
+    fn id_text(v: &Value) -> String {
+        match v {
+            Value::String(s) => s.trim().to_string(),
+            Value::Number(n) => n.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    fn collect(val: &Value, out: &mut serde_json::Map<String, Value>) {
+        match val {
+            Value::Array(items) => {
+                for item in items {
+                    if let Some(obj) = item.as_object() {
+                        let name = obj
+                            .get("name")
+                            .or_else(|| obj.get("label"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                        let id = obj
+                            .get("id")
+                            .or_else(|| obj.get("value"))
+                            .map(id_text)
+                            .unwrap_or_default();
+                        if !name.is_empty() && !id.is_empty() {
+                            out.insert(name, Value::String(id));
+                        }
+                    }
+                }
+            }
+            // {"1": "udhiyah", "2": "sadaqah"}
+            Value::Object(map) => {
+                for (k, v) in map {
+                    if let Some(slug) = v.as_str() {
+                        let slug = slug.trim();
+                        let key = k.trim();
+                        if !slug.is_empty() && !key.is_empty() {
+                            out.insert(slug.to_string(), Value::String(key.to_string()));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if let Some(list) = props.get("categories") {
+        collect(list, &mut categories);
+    }
+    if let Some(list) = props.get("purposeOptions") {
+        collect(list, &mut purposes);
+    }
+    if let Some(map) = props.as_object() {
+        for (k, val) in map {
+            let kl = k.to_lowercase();
+            if ["type", "animal", "نوع", "حيوان"]
+                .iter()
+                .any(|n| kl.contains(*n))
+            {
+                collect(val, &mut animals);
+            }
+        }
+    }
+    json!({
+        "categories": Value::Object(categories),
+        "purposes": Value::Object(purposes),
+        "animals": Value::Object(animals),
+    })
+}
+
+/// رسائل الأخطاء من صفحة Inertia بعد ما الموقع يرفض السجل (props.errors).
+fn create_errors(body: &str) -> String {
+    let page = match inertia_props(body) {
+        Some(p) => p,
+        None => return String::new(),
+    };
+    let errors = match page.get("props").and_then(|p| p.get("errors")) {
+        Some(Value::Object(m)) => m.clone(),
+        _ => return String::new(),
+    };
+    let mut out: Vec<String> = Vec::new();
+    for (_k, v) in errors.iter() {
+        match v {
+            Value::String(s) => {
+                if !s.trim().is_empty() {
+                    out.push(s.trim().to_string());
+                }
+            }
+            Value::Array(items) => {
+                for it in items {
+                    if let Some(s) = it.as_str() {
+                        if !s.trim().is_empty() {
+                            out.push(s.trim().to_string());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out.join(" · ")
 }
 
 fn first_group(text: &str, pattern: &str) -> Option<String> {

@@ -1471,12 +1471,21 @@ async function uploadFilePicked(file) {
 }
 
 async function uploadToday() {
+  // «سجل اليوم» = ملف السجلات اللي التطبيق بيكتب فيه، فبينكتب مساره في خانة الملف
+  upload.fileName = '';
   if (demo) {
+    el('upload-file-path').value = '(وضع المعاينة) records.json';
     uploadLog('معاينة: سجل اليوم فيه ' + uploadLive().length + ' سجل.', 'dim');
     renderUpload();
     return;
   }
   state.records = await tauri.invoke('list_records');
+  try {
+    const info = await tauri.invoke('app_info');
+    if (info && info.records_path) el('upload-file-path').value = info.records_path;
+  } catch (err) {
+    // المسار للعرض بس — مش حرج
+  }
   renderUpload();
   uploadResetRange();
   uploadRenderSelects();
