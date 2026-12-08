@@ -1,16 +1,13 @@
-// عميل API لموقع أمة واحدة — منقول من OmmahAPIClient في donor_patched8.
-// نفس التسلسل: دخول -> قراءة صفحة الإنشاء (توكن + خيارات) -> رفع/حذف/تحميل.
+// عميل API لموقع أمة واحدة — غلاف رفيع على عميل Rust المشترك (donor_core::site).
+// الشبكة كلها هناك: دخول -> قراءة صفحة الإنشاء (توكن + خيارات) -> رفع/حذف.
+// تحميل ملف الطباعة مش هنا (بيفتح في WebView من شاشة الطباعة).
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import 'engine/engine.dart';
 import 'engine/rust/rust_core.dart';
-import 'pdf_builder.dart';
-import 'pdf_font_assets.dart';
 
 const String kUploadSite = "https://app.ommah-waheda.org";
 // بيانات الدخول بتتدخل من شاشة تسجيل الدخول وتتخزن مشفرة على الجهاز (CredsStore).
@@ -38,35 +35,6 @@ String animalTypeId(String name, [Map<String, String>? dynamicIds]) {
   final a = name.trim();
   if (dynamicIds != null && dynamicIds.containsKey(a)) return dynamicIds[a]!;
   return kAnimalNameToId[a] ?? "1";
-}
-
-class _Res {
-  final int statusCode;
-  final String body;
-  final List<int> bodyBytes;
-  final Map<String, String> headers;
-  final String finalUrl;
-  _Res(this.statusCode, this.body, this.bodyBytes, this.headers, this.finalUrl);
-}
-
-String _htmlUnescape(String s) => s
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#039;", "'")
-    .replaceAll("&#x27;", "'")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
-
-/// صفحة Inertia (data-page) من HTML الصفحة.
-Map<String, dynamic> _extractInertiaPage(String html) {
-  final m = RegExp(r'id="app"[^>]*data-page="([^"]*)"').firstMatch(html);
-  if (m != null) {
-    try {
-      final decoded = jsonDecode(_htmlUnescape(m.group(1)!));
-      if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {}
-  }
-  return <String, dynamic>{};
 }
 
 /// نتيجة محاولة الدخول — عشان الشاشة توضح سبب الفشل بالظبط.
@@ -261,124 +229,6 @@ class OmmahApiClient {
     } finally {
       poller.cancel();
     }
-  }
-
-  // ---------- تحميل ملف الطباعة ----------
-  // ده مش جزء من عميل الـAPI المشترك (سطح المكتب بينزّله من المتصفح). هنا
-  // بنجيب صفحة المعاينة بكوكيز الجلسة اللي فتحها الكور، ونرسم PDF محليًا.
-  Future<String?> downloadPrintFile(String saveDir,
-      {Future<ByteData> Function(String name)? fontLoader}) async {
-    if (!loggedIn && await login() != LoginResult.success) return null;
-    await _refreshCookies();
-    try {
-      final client = http.Client();
-      String html;
-      try {
-        final req = http.Request("GET", Uri.parse("$kUploadSite/sacrifices/preview"));
-        req.headers.addAll({
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-              "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-          "Accept": "application/json, text/html, application/pdf, */*",
-          "Accept-Language": "ar,en;q=0.9",
-        });
-        if (_cookies.isNotEmpty) {
-          req.headers["Cookie"] =
-              _cookies.entries.map((e) => "${e.key}=${e.value}").join("; ");
-        }
-        final streamed = await client.send(req).timeout(const Duration(seconds: 25));
-        final bytes = await streamed.stream.toBytes();
-        if (streamed.statusCode != 200) {
-          log("⚠️ تعذر تحميل المعاينة (الحالة: ${streamed.statusCode}).");
-          return null;
-        }
-        html = utf8.decode(bytes, allowMalformed: true);
-      } finally {
-        client.close();
-      }
-      final props = _extractInertiaPage(html)["props"];
-      final sac = props is Map ? props["sacrifices"] : null;
-      final rows = sac is Map && sac["data"] is List
-          ? sac["data"] as List
-          : (sac is List ? sac : const []);
-      if (rows.isEmpty) {
-        log("⚠️ المعاينة رجعت بدون بيانات.");
-        return null;
-      }
-      final records = [
-        for (final row in rows)
-          if (row is Map) _siteRowToRecord(Map<String, dynamic>.from(row))
-      ];
-      // الطباعة من كريت راست زي سطح المكتب؛ لو مش متاح نرجع لباني دارت.
-      Uint8List? bytes = await renderWithRust(records);
-      if (bytes == null) {
-        fontLoader ??= (name) async =>
-            ByteData.view(File(pdfAssetPath(name)).readAsBytesSync().buffer);
-        final builder = await DonorPdfBuilder.create(fontLoader);
-        for (final record in records) {
-          builder.addRecord(record);
-        }
-        bytes = await builder.save();
-      }
-      final now = DateTime.now();
-      String two(int v) => v.toString().padLeft(2, "0");
-      final name = "ذبائح_${now.year}-${two(now.month)}-${two(now.day)}"
-          "_${two(now.hour)}-${two(now.minute)}-${two(now.second)}.pdf";
-      final outPath = "$saveDir/$name";
-      File(outPath).writeAsBytesSync(bytes, flush: true);
-      log("✅ تم تحميل ملف الطباعة PDF (${rows.length} ذبيحة): $outPath");
-      return outPath;
-    } catch (e) {
-      log("❌ تعذر تحميل ملف الطباعة: $e");
-      return null;
-    }
-  }
-
-  // تحويل صف المعاينة من الموقع لشكل سجل التطبيق اللي DonorPdfBuilder بيفهمه.
-  // on_behalf بييجي جاهز من السيرفر، فبنمرر سطر العنوان كاملًا في override_title.
-  static const Map<int, String> _siteAnimals = {
-    1: "خروف",
-    2: "ماعز",
-    3: "بقرة",
-    4: "جمل",
-  };
-
-  Map<String, dynamic> _siteRowToRecord(Map<String, dynamic> row) {
-    int asInt(Object? v, [int d = 0]) => v is int ? v : int.tryParse("$v") ?? d;
-    final type = asInt(row["type"], 1);
-    final countRaw = asInt(row["count"], 1);
-    final count = countRaw <= 0 ? 1 : countRaw;
-    final animal = _siteAnimals[type] ?? "خروف";
-    final onBehalf = (row["on_behalf"] ?? "").toString().trim();
-    final title = "${animalText(animal, count)}${onBehalf.isEmpty ? "" : " $onBehalf"}";
-    final donors = <Map<String, dynamic>>[];
-    for (final d in (row["donors"] is List ? row["donors"] as List : const [])) {
-      if (d is! Map) continue;
-      final g = asInt(d["gender"]);
-      donors.add({
-        "name": (d["name"] ?? "").toString(),
-        "title1": "",
-        "title2": (d["discrimination"] ?? "").toString(),
-        "gender": g == 1 ? "ذكر" : (g == 2 ? "أنثى" : ""),
-        "sook": d["quota"] == null ? "" : "${d["quota"]}",
-      });
-    }
-    final cat = row["populated_category"];
-    final isMain = cat is Map && (cat["is_main"] == true || cat["is_main"] == 1);
-    final coop = isMain ? "" : (row["coop"] ?? "").toString().trim();
-    final prayer = (row["prayer"] ?? "").toString().trim();
-    final land = asInt(row["layout"], 2) == 1;
-    return {
-      "animal": animal,
-      "quantity": count,
-      "purpose": "",
-      "override_title": title,
-      "donors": donors,
-      "coop": coop,
-      "code": (row["code"] ?? "").toString(),
-      "category": (row["category_name"] ?? row["category"] ?? "").toString(),
-      "body_text": prayer,
-      land ? "force_landscape" : "force_portrait": true,
-    };
   }
 
   void close() {
