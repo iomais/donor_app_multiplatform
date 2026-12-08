@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub mod parse;
+pub mod tables;
 
 use serde_json::{json, Value};
 

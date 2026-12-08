@@ -1,10 +1,30 @@
 # -*- coding: utf-8 -*-
-"""يولّد ثوابت Rust من كائنات البرنامج الأصلي (تعبيرات نمطية وقوائم) بدون أي تغيير."""
+"""يولّد ثوابت Rust من كائنات البرنامج الأصلي (تعبيرات نمطية وقوائم) بدون أي تغيير.
+
+المخرجات:
+- core/src/parse/regexes.rs : الأنماط والقوائم وخرائط المحارف.
+- core/src/tables.rs        : القواميس النصية، في ملف واحد يستخدمه المحلل والكارت،
+                              وregexes.rs بيعيد تصديرها عشان كود المحلل ما يتغيّرش.
+"""
 import json, os, re, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 from donor_ref import load
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else "/downloads/donor_original-ff859cb3.py"
+ROOT = os.path.dirname(os.path.dirname(HERE))
+REGEX_PATH = os.path.join(ROOT, "core", "src", "parse", "regexes.rs")
+TABLES_PATH = os.path.join(ROOT, "core", "src", "tables.rs")
+
+SRC = sys.argv[1] if len(sys.argv) > 1 else os.environ.get(
+    "DONOR_ORIGINAL", os.path.join(ROOT, "donor_original.py"))
+if not os.path.exists(SRC):
+    sys.exit(
+        "مش لاقي ملف البرنامج الأصلي: %s\n"
+        "مرّره كأول وسيط: python3 tools/parity/gen_consts.py /path/to/donor_original.py\n"
+        "أو حطّ مساره في المتغير DONOR_ORIGINAL."
+        % SRC)
+
 m = load(SRC)
 
 def snake(n): return n.lower()
@@ -50,6 +70,7 @@ def rs_str(s):
             out.append(ch)
     return '"' + ''.join(out) + '"'
 
+# ------------------------- regexes.rs -------------------------
 out = []
 out.append("//! ثوابت مولّدة آليًا من البرنامج الأصلي (بايثون). لا تُعدّل يدويًا.")
 out.append("//! المصدر: tools/parity/gen_consts.py")
@@ -77,9 +98,12 @@ for k in sorted(lists):
     items = ", ".join(rs_str(x) for x in lists[k])
     out.append(f"pub const {k}: &[&str] = &[{items}];")
 out.append("")
+# القواميس نفسها في tables.rs، وبنعيد تصديرها هنا عشان كود المحلل ما يتغيّرش.
+out.append("// القواميس نفسها في tables.rs (نسخة واحدة يستخدمها المحلل والكارت).")
+out.append("pub use crate::tables::{")
 for k in sorted(strdicts):
-    items = ", ".join(f"({rs_str(a)}, {rs_str(b)})" for a, b in strdicts[k].items())
-    out.append(f"pub const {k}: &[(&str, &str)] = &[{items}];")
+    out.append(f"    {k},")
+out.append("};")
 out.append("")
 out.append("#[cfg(test)]")
 out.append("mod compile_tests {")
@@ -97,8 +121,21 @@ for k in sorted(charmaps):
     out.append(f"pub const {k}: &[(u32, &str)] = &[{items}];")
 out.append("")
 
-path = "/downloads/work/desktop_rs/donors_app_desktop/core/src/parse/regexes.rs"
-os.makedirs(os.path.dirname(path), exist_ok=True)
-open(path, "w", encoding="utf-8").write("\n".join(out))
+# ------------------------- tables.rs -------------------------
+tables = []
+tables.append("//! ثوابت القواميس المولّدة آليًا من البرنامج الأصلي (بايثون). لا تُعدّل يدويًا.")
+tables.append("//! المصدر: tools/parity/gen_consts.py")
+tables.append("#![allow(dead_code)]")
+tables.append("")
+for k in sorted(strdicts):
+    items = ", ".join(f"({rs_str(a)}, {rs_str(b)})" for a, b in strdicts[k].items())
+    tables.append(f"pub const {k}: &[(&str, &str)] = &[{items}];")
+tables.append("")
+
+for path, body in ((REGEX_PATH, out), (TABLES_PATH, tables)):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "w", encoding="utf-8").write("\n".join(body))
+
 print("regexes:", len(regex), "lists:", len(lists), "dicts:", len(strdicts))
-print("wrote", path, os.path.getsize(path), "bytes")
+print("wrote", REGEX_PATH, os.path.getsize(REGEX_PATH), "bytes")
+print("wrote", TABLES_PATH, os.path.getsize(TABLES_PATH), "bytes")
