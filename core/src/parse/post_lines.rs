@@ -293,6 +293,12 @@ pub fn parse_record_post_lines(
         }
 
         if ctx.state.in_int {
+            // سطر بيبدأ بشرطة «/» = اسم متبرع، مش تكملة نية
+            if s.trim_start().starts_with('/') && !ctx.int_groups.is_empty() {
+                ctx.state.in_int = false;
+                add_donor(ctx, &s);
+                continue;
+            }
             if pointer {
                 ctx.state.in_int = false;
                 continue;

@@ -1,0 +1,64 @@
+//! انحدار: رسالة بتنتهي بـ «لكل من :» وبعدها أسماء المتبرعين كانت بتتجاهل بالكامل.
+//!
+//! السبب: كلمة «عن» هي الوحيدة اللي كانت بتقفل جملة النية، فـ«لكل من :» كانت بتخلي
+//! النية مفتوحة لآخر الرسالة، والأسماء بتتقرأ كتكملة للنية، والسجل بيتشال لأن مفيهوش متبرعين.
+
+use donor_core::parse::all::parse_all;
+use donor_core::parse::record::Memory;
+use donor_core::parse::settings::ParseSettings;
+
+const MSG: &str = "مؤسسة أمة_واحدة بالتعاون مع فريق ومما رزقناهم ينفقون \n\n1️⃣ خروف صدقة بالاطعام بنية الشفاء و العافية شفاء لا يغادر سقما و الحفظ من كل سوء لكل من : \n\n/ نجاة ابو النور أمين \n/ رنا رضا صالح \n\nوالدعاء لهما كثيرا";
+
+#[test]
+fn lkull_man_closes_the_intention_and_keeps_donors() {
+    let res = parse_all(MSG, 1, &ParseSettings::default(), &Memory::default());
+
+    assert_eq!(res.ignored, 0, "الرسالة اتجاهلت بالكامل");
+    assert!(res.excluded.is_empty(), "فيه سجلات مستبعدة: {:?}", res.excluded.len());
+    assert_eq!(res.records.len(), 1, "المفروض سجل واحد");
+
+    let r = &res.records[0];
+    assert_eq!(r.category, "ذبائح امه واحده");
+    assert_eq!(r.coop, "فريق \"ومما رزقناهم ينفقون\"");
+    assert_eq!(r.animal, "خروف");
+    assert_eq!(r.purpose, "صدقة");
+    assert_eq!(r.quantity, "1");
+    assert_eq!(r.intention, "الشفاء والحفظ من كل سوء");
+
+    let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();
+    assert_eq!(names, vec!["نجاة ابو النور أمين", "رنا رضا صالح"]);
+
+    assert!(
+        r.notes.iter().any(|n| n.contains("والدعاء لهما كثيرا")),
+        "ملاحظة الدعاء ضاعت: {:?}",
+        r.notes
+    );
+    // النص الأصلي للنية محفوظ في التنبيه عشان يتراجع
+    assert!(
+        r.flags.iter().any(|f| f.contains("الأصل")),
+        "مفيش تنبيه بالنص الأصلي: {:?}",
+        r.flags
+    );
+}
+
+#[test]
+fn an_form_gives_the_same_result() {
+    let msg = MSG.replace("لكل من :", "عن :");
+    let res = parse_all(&msg, 1, &ParseSettings::default(), &Memory::default());
+    assert_eq!(res.records.len(), 1);
+    let r = &res.records[0];
+    assert_eq!(r.intention, "الشفاء والحفظ من كل سوء");
+    let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();
+    assert_eq!(names, vec!["نجاة ابو النور أمين", "رنا رضا صالح"]);
+}
+
+#[test]
+fn lkull_man_without_separator_is_not_a_terminator() {
+    // «لكل من يمرض» دعاء عادي، مش بداية أسماء
+    let msg = "مؤسسة أمة واحدة\n\n1️⃣ خروف صدقة بالاطعام بنية الشفاء لكل من يمرض\n\n/ نجاة ابو النور أمين";
+    let res = parse_all(msg, 1, &ParseSettings::default(), &Memory::default());
+    assert_eq!(res.records.len(), 1);
+    assert_eq!(res.records[0].intention, "الشفاء لكل من يمرض");
+    let names: Vec<String> = res.records[0].donors.iter().map(|d| d.name.clone()).collect();
+    assert_eq!(names, vec!["نجاة ابو النور أمين"]);
+}
