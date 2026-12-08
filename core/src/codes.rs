@@ -677,13 +677,6 @@ mod tests {
 // واجهة واحدة بيستخدمها سطح المكتب والأندرويد (عن طريق الـFFI)، عشان
 // التكويد يبقى نسخة واحدة بس: {"op": "...", ...} -> {"ok": true, ...}
 
-fn parse_json(text: &str, fallback: Value) -> Value {
-    if text.trim().is_empty() {
-        return fallback;
-    }
-    serde_json::from_str(text).unwrap_or(fallback)
-}
-
 fn as_records(value: &Value) -> Vec<Value> {
     match value {
         Value::Array(items) => items.clone(),
@@ -709,7 +702,12 @@ fn as_codes(value: &Value) -> HashSet<String> {
 
 /// نقطة واحدة للتكويد: كل العمليات من هنا (سطح المكتب والأندرويد).
 pub fn api(request_json: &str) -> String {
-    let req = parse_json(request_json, json!({}));
+    let req: Value = match serde_json::from_str::<Value>(request_json.trim()) {
+        Ok(v) if v.is_object() => v,
+        // طلب مكسور (مثلاً مسار ويندوز بعلامات \ مش مهربة) مايتحولش لطلب فاضي
+        // بصمت — بنرجع خطأ عشان الطرف التاني يشوف المشكلة.
+        _ => return json!({ "ok": false, "error": "طلب غير صالح (JSON)" }).to_string(),
+    };
     let dir = req.get("dir").and_then(|v| v.as_str()).unwrap_or(".").to_string();
     let codes = Codes::new(&dir);
     let options = req.get("options").cloned().unwrap_or_else(|| json!({}));
@@ -803,19 +801,25 @@ mod api_tests {
         let v: Value = serde_json::from_str(&fmt).unwrap();
         assert_eq!(v["code"], "UW-0412-07");
 
-        api(&format!(r#"{{"op":"set_floor","dir":"{d}","agent":"UW","n":12}}"#));
-        let floor = api(&format!(r#"{{"op":"floor","dir":"{d}","agent":"UW"}}"#));
+        api(&json!({"op":"set_floor","dir":d,"agent":"UW","n":12}).to_string());
+        let floor = api(&json!({"op":"floor","dir":d,"agent":"UW"}).to_string());
         let v: Value = serde_json::from_str(&floor).unwrap();
         assert_eq!(v["floor"], 12);
 
-        api(&format!(r#"{{"op":"commit","dir":"{d}","code":"UW-0412-03"}}"#));
-        let res = api(&format!(r#"{{"op":"reserved","dir":"{d}"}}"#));
+        api(&json!({"op":"commit","dir":d,"code":"UW-0412-03"}).to_string());
+        let res = api(&json!({"op":"reserved","dir":d}).to_string());
         let v: Value = serde_json::from_str(&res).unwrap();
         assert!(v["codes"].as_array().unwrap().iter().any(|c| c == "UW-0412-03"));
 
-        let cnt = api(&format!(r#"{{"op":"counter","dir":"{d}","key":"C|2026|UW-0412"}}"#));
+        let cnt = api(&json!({"op":"counter","dir":d,"key":"C|2026|UW-0412"}).to_string());
         let v: Value = serde_json::from_str(&cnt).unwrap();
         assert!(v["value"].is_number());
+
+        // طلب مكسور بيرجع خطأ واضح مش نتيجة فاضية
+        let bad = api(r#"{"op":"floor","dir":"C:\temp\x","agent":"UW"}"#);
+        let v: Value = serde_json::from_str(&bad).unwrap();
+        assert_eq!(v["ok"], false);
+        assert!(v["error"].as_str().unwrap().contains("JSON"));
     }
 
     #[test]
@@ -824,15 +828,17 @@ mod api_tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let d = dir.to_string_lossy().to_string();
-        let make = api(&format!(
-            r#"{{"op":"make","dir":"{d}","record":{{"category":"ذبائح امه واحده"}},"ddmm":"0412","commit":true}}"#
-        ));
+        let make = api(&json!({
+            "op":"make","dir":d,
+            "record":{"category":"ذبائح امه واحده"},"ddmm":"0412","commit":true
+        }).to_string());
         let v: Value = serde_json::from_str(&make).unwrap();
         assert_eq!(v["code"], "UW-0412-01");
 
-        let sync = api(&format!(
-            r#"{{"op":"sync","dir":"{d}","records":[{{"category":"ذبائح امه واحده","code":""}}]}}"#
-        ));
+        let sync = api(&json!({
+            "op":"sync","dir":d,
+            "records":[{"category":"ذبائح امه واحده","code":""}]
+        }).to_string());
         let v: Value = serde_json::from_str(&sync).unwrap();
         assert_eq!(v["changed"], true);
         assert!(v["records"][0]["code"].as_str().unwrap().starts_with("UW-"));
