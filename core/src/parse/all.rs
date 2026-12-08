@@ -8,7 +8,7 @@ use super::donor_extra::gender_hint;
 use super::intent::is_dua_text;
 use super::intent::is_location_line;
 use super::message::{clean_text, drop_chatter, is_start_line, split_messages};
-use super::notes::restore_name_harakat;
+use super::notes::{remember_original_lines, restore_name_harakat};
 use super::record::{first_name_key, memory_gender, Corrections, Donor, Memory};
 use super::record_parse::{parse_record, ParsedRecord};
 use super::regexes;
@@ -172,6 +172,8 @@ pub fn parse_all(
     settings: &ParseSettings,
     mem: &Memory,
 ) -> ParseAllResult {
+    // لازم قبل التنظيف: بيحفظ السطور الأصلية والتشكيل عشان نرجّعهم بعد التحليل.
+    remember_original_lines(text);
     let text = clean_text(text);
     let mut raw: Vec<Record> = Vec::new();
     let mut ignored = 0usize;

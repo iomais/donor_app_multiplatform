@@ -24,6 +24,9 @@ void main() {
     final btn = tester.widget<FilledButton>(find.bySubtype<FilledButton>());
     expect(btn.onPressed, isNull, reason: 'الزرار لازم يتقفل وهو بيحلل');
     // وبعد ما يخلص: المؤشر يختفي والنتايج تظهر
+    // التحليل في isolate، فبنستناه في زمن حقيقي قبل ما نستقر على الواجهة.
+    await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 1200)));
     await tester.pumpAndSettle();
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('اعتماد'), findsWidgets);
