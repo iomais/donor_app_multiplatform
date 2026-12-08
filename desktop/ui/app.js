@@ -749,28 +749,33 @@ function genderToggle(d, idx) {
     '</span>';
 }
 
-// سطر المتبرع: نصه في سطر، ومفتاح النوع في آخر السطر على طول
-// (لو فيه أكتر من متبرع، كل اسم بياخد مفتاحه جنبه)
-function donorLine(rec) {
+// سطور المتبرعين: كل متبرع في سطر لوحده — الصك، التمييز، الاسم،
+// ومفتاح النوع في آخر سطر صاحبه
+function donorLines(rec) {
   const donors = Array.isArray(rec.donors) ? rec.donors : [];
-  const segments = (d, withToggle, idx) => {
-    const sak = (d.sook || '').toString().trim();
-    const title2 = (d.title2 || '').trim();
-    const name = (d.name || '').trim();
-    const seg = [];
-    if (sak) seg.push('الصك ' + escapeHtml(sak));
-    if (title2) seg.push('التمييز ' + escapeHtml(title2));
-    if (name) seg.push('الاسم ' + escapeHtml(name) + (withToggle ? genderToggle(d, idx) : ''));
-    return seg.join(' · ');
-  };
-  const many = donors.length > 1;
-  const text = donors
-    .map((d, idx) => segments(d, many, idx))
-    .filter(Boolean)
-    .join(' · ');
-  if (!text) return '';
-  const tail = many ? '' : genderToggle(donors[0], 0);
-  return '<span class="msg-donor-text">' + text + '</span>' + tail;
+  return donors
+    .map((d, idx) => {
+      const sak = (d.sook || '').toString().trim();
+      const title2 = (d.title2 || '').trim();
+      const name = (d.name || '').trim();
+      const seg = [];
+      if (sak) seg.push('الصك ' + escapeHtml(sak));
+      if (title2) seg.push('التمييز ' + escapeHtml(title2));
+      if (name) seg.push('الاسم ' + escapeHtml(name));
+      const text = seg.join(' · ');
+      if (!text) return '';
+      return '<span class="msg-donor-text">' + text + '</span>' + genderToggle(d, idx);
+    })
+    .filter(Boolean);
+}
+
+// بلوك المتبرعين في الكارت: كل سطر لوحده، ومسافة صغيرة بين السطور
+function donorsBlock(rec) {
+  const rows = donorLines(rec);
+  if (!rows.length) return '';
+  return '<div class="msg-donors">' +
+    rows.map((row) => '<p class="msg-donor">' + row + '</p>').join('') +
+    '</div>';
 }
 
 // الملاحظات: سطور نص الرسالة اللي المحلل حطها في body_text
@@ -888,7 +893,7 @@ function renderApproveMessages() {
         <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
       </div>
       <p class="msg-title-line">${escapeHtml(titleLine(m.rec || {}))}</p>
-      ${donorLine(m.rec || {}) ? `<p class="msg-donor">${donorLine(m.rec || {})}</p>` : ''}
+      ${donorsBlock(m.rec || {})}
       ${notesBlock(m.rec || {})}
       <div class="msg-actions">
         <span class="msg-slaughter">${escapeHtml(slaughterText(m.rec || {}))}</span>
