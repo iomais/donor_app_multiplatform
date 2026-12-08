@@ -8,8 +8,25 @@ import 'package:donor_app/engine/engine.dart';
 import 'package:donor_app/pdf_builder.dart';
 import 'package:donor_app/crop_screen.dart';
 
+/// صورة اختبار صغيرة: بنعملها من أصول التطبيق عشان الاختبار يشتغل من غير
+/// ما يعتمد على ملف موجود قبل كده في /tmp.
+void setupLogoFixture() {
+  final src = File('assets/images/logo_default.jpg');
+  final dst = File('/tmp/logo_src.png');
+  if (dst.existsSync() && dst.lengthSync() > 0) return;
+  if (src.existsSync()) {
+    dst.writeAsBytesSync(src.readAsBytesSync());
+    return;
+  }
+  final fallback = File('android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png');
+  if (fallback.existsSync()) dst.writeAsBytesSync(fallback.readAsBytesSync());
+}
+
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() {
+    loadFonts();
+    setupLogoFixture();
+  });
   test('agent logo reaches the PDF', () async {
     final dir = Directory('/tmp/logo_home')..createSync(recursive: true);
     setAppDir(dir.path);
