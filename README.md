@@ -208,7 +208,7 @@ npx @tauri-apps/cli@^2 build
 
 ```text
 target/release/donors-desktop.exe      # الملف التنفيذي
-target/release/bundle/nsis/            # ملف التثبيت
+target/release/bundle/nsis             # ملف التثبيت
 ```
 
 ### المستمع (sidecar)
