@@ -156,12 +156,11 @@ donor_app_multiplatform/
 
 ### الجلسة والخصوصية
 
-- جلسة واتساب (`session.sqlite3`) بتتخزن في مجلد بيانات التطبيق فقط:
-  `%APPDATA%\com.iomais.donorsdesktop\wa`
+- جلسة واتساب (`session.sqlite3`) بتتخزن جوه مجلد بيانات التطبيق: مجلد `com.iomais.donorsdesktop` جوه `%APPDATA%`، وجواه مجلد `wa`.
 - «تسجيل الخروج» بيمسح الجلسة، فالمرة اللي بعدها بيظهر كود جديد.
 - المستمع ملف تنفيذي منفصل (`donor_listener.exe`) عشان تحديثات التطبيق تفضل صغيرة:
   - النسخة المحمولة (`DonorsDesktop-portable.zip`) فيها التطبيق والمستمع جنب بعض، والتطبيق بيلاقيه من غير تثبيت.
-  - لو نزّلته بنفسك (سحب الملف على التبويب)، بيتنسخ في `%APPDATA%\com.iomais.donorsdesktop\listener` مع رقم إصدار، والتطبيق بيطلب تحديثه لو الرقم اتغيّر.
+  - لو نزّلته بنفسك (سحب الملف على التبويب)، بيتنسخ في مجلد `listener` جوه `com.iomais.donorsdesktop` جوه `%APPDATA%`، مع رقم إصدار، والتطبيق بيطلب تحديثه لو الرقم اتغيّر.
 
 تفاصيل أكتر في [`desktop/docs/LISTEN.md`](desktop/docs/LISTEN.md).
 
@@ -206,8 +205,11 @@ npx @tauri-apps/cli@^2 build
 ```
 
 الناتج في جذر المستودع لأن مساحة العمل واحدة:
-- `target/release/donors-desktop.exe`
-- `target/release/bundle/nsis/` (ملف التثبيت)
+
+```text
+target/release/donors-desktop.exe      # الملف التنفيذي
+target/release/bundle/nsis/            # ملف التثبيت
+```
 
 ### المستمع (sidecar)
 
