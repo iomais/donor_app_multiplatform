@@ -20,6 +20,9 @@ Future<void> _run(WidgetTester tester, String msg, String tag) async {
   ));
   await tester.enterText(find.byType(TextField).last, msg);
   await tester.tap(find.byIcon(Icons.play_arrow));
+  // التحليل في isolate: بنستناه في زمن حقيقي الأول.
+  await tester.runAsync(
+      () => Future.delayed(const Duration(milliseconds: 1200)));
   await tester.pumpAndSettle();
   expect(find.text('اعتماد'), findsOneWidget);
   await expectLater(

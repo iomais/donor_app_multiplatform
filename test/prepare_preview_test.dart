@@ -20,6 +20,9 @@ void main() {
     ));
     await tester.enterText(find.byType(TextField).last, "[10:00, 03/12/2026] أ: ذبائح امه واحده\nخروف صدقة بنية الشفاء عن\nمحمد أحمد علي\nمحمود حسن علي");
     await tester.tap(find.byIcon(Icons.play_arrow));
+    // التحليل بيحصل في isolate، فبنستناه في زمن حقيقي قبل ما نستقر على الواجهة.
+    await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 1200)));
     await tester.pumpAndSettle();
     expect(find.text('اعتماد'), findsOneWidget);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('prepare_card.png'));

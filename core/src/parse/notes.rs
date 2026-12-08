@@ -45,6 +45,14 @@ pub fn is_detail_line(s: &str, have_donors: bool) -> bool {
     if regexes::DETAIL_FIRST_WORDS.iter().any(|w| *w == t0 || *w == b0) {
         return true;
     }
+    // «يوم الميلاد» / «يوم الذكرى»: «يوم» لوحدها مش كلمة تفصيل، بس مع اللي بعدها بتبقى ملاحظة.
+    if (t0 == "يوم" || b0 == "يوم") && toks.len() >= 2 {
+        let t1 = strip_edges(&toks[1]);
+        let bare = t1.strip_prefix("ال").unwrap_or(&t1).to_string();
+        if regexes::DETAIL_FIRST_WORDS.iter().any(|w| *w == t1 || *w == bare) {
+            return true;
+        }
+    }
     if !have_donors {
         return false;
     }

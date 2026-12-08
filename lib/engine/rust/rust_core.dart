@@ -13,6 +13,8 @@ import 'package:ffi/ffi.dart';
 
 typedef _ParseC = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef _ParseDart = Pointer<Utf8> Function(Pointer<Utf8>);
+typedef _Parse2C = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
+typedef _Parse2Dart = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
 typedef _FreeC = Void Function(Pointer<Utf8>);
 typedef _FreeDart = void Function(Pointer<Utf8>);
 typedef _VerC = Pointer<Utf8> Function();
@@ -41,9 +43,13 @@ class RustParseResult {
 }
 
 class RustCore {
-  RustCore._(this._parse, this._parseTxt, this._free, this._version);
+  RustCore._(this._parse, this._parseTxt, this._free, this._version,
+      [this._parse2]);
 
   final _ParseDart _parse;
+  /// نفس التحليل بس ومعاه إعدادات المستخدم (lists.json). بيبقى null لو
+  /// المكتبة القديمة اللي على الجهاز لسه مش فيها الدالة دي.
+  final _Parse2Dart? _parse2;
   final _ParseDart _parseTxt;
   final _FreeDart _free;
   final _VerDart _version;
@@ -60,11 +66,19 @@ class RustCore {
     if (_instance != null) return _instance;
     try {
       final lib = _open();
+      _Parse2Dart? parse2;
+      try {
+        parse2 = lib.lookupFunction<_Parse2C, _Parse2Dart>(
+            'donor_parse_whatsapp_settings');
+      } catch (_) {
+        parse2 = null;
+      }
       _instance = RustCore._(
         lib.lookupFunction<_ParseC, _ParseDart>('donor_parse_whatsapp'),
         lib.lookupFunction<_ParseC, _ParseDart>('donor_parse_txt'),
         lib.lookupFunction<_FreeC, _FreeDart>('donor_free'),
         lib.lookupFunction<_VerC, _VerDart>('donor_core_version'),
+        parse2,
       );
       _loadError = null;
       return _instance;
@@ -84,23 +98,44 @@ class RustCore {
   String get version => _version().toDartString();
 
   /// نص واتساب كامل -> سجلات + المستبعد + عدد المتجاهل.
-  RustParseResult parseWhatsapp(String text) {
-    return RustParseResult.fromData(_decode(_call(_parse, text)));
+  /// [settingsJson] هو محتوى lists.json بتاع المستخدم (الوكلاء وأرقامهم).
+  RustParseResult parseWhatsapp(String text, {String settingsJson = '{}'}) {
+    return RustParseResult.fromData(_decode(_callWithSettings(text, settingsJson)));
   }
 
   /// نفس التحليل بس في isolate منفصل: الـ UI ما يتجمدش أثناءه.
   /// الاستدعاء المتزامن بيقفل الـ isolate الرئيسي طول ما Rust بيحلل.
-  static Future<RustParseResult> parseWhatsappAsync(String text) async {
-    final data = await Isolate.run(() => _parseInIsolate(text));
+  static Future<RustParseResult> parseWhatsappAsync(String text,
+      {String settingsJson = '{}'}) async {
+    final data = await Isolate.run(() => _parseInIsolate(text, settingsJson));
     return RustParseResult.fromData(data);
   }
 
-  static Map<String, dynamic> _parseInIsolate(String text) {
+  static Map<String, dynamic> _parseInIsolate(String text, String settingsJson) {
     final core = tryLoad();
     if (core == null) {
       throw StateError('rust core not loaded: ${_loadError ?? 'unknown'}');
     }
-    return core._decode(core._call(core._parse, text));
+    return core._decode(core._callWithSettings(text, settingsJson));
+  }
+
+  String _callWithSettings(String text, String settingsJson) {
+    final parse2 = _parse2;
+    if (parse2 == null) return _call(_parse, text);
+    final input = text.toNativeUtf8();
+    final settings = settingsJson.toNativeUtf8();
+    try {
+      final out = parse2(input, settings);
+      if (out == nullptr) return '{"error":"null result"}';
+      try {
+        return out.toDartString();
+      } finally {
+        _free(out);
+      }
+    } finally {
+      malloc.free(input);
+      malloc.free(settings);
+    }
   }
 
   Map<String, dynamic> _decode(String raw) =>

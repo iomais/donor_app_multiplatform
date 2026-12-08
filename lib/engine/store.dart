@@ -28,6 +28,19 @@ Map<String, String> getPaths() {
   };
 }
 
+/// محتوى lists.json زي ما هو، عشان يتبعت لكور الراست مع كل تحليل.
+/// بيتقرأ من الملف كل مرة، فأي تعديل في تبويب قوائم بيوصل للمحلل على طول.
+String optionsJsonForCore() {
+  try {
+    final f = File(getPaths()["options_json"]!);
+    if (!f.existsSync()) return "{}";
+    final raw = f.readAsStringSync();
+    return raw.trim().isEmpty ? "{}" : raw;
+  } catch (_) {
+    return "{}";
+  }
+}
+
 void _atomicWriteJson(String path, Object data) {
   final tmpPath = path + ".tmp";
   final f = File(tmpPath);

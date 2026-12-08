@@ -60,6 +60,37 @@ pub extern "C" fn donor_parse_whatsapp(ptr: *const c_char) -> *mut c_char {
     into_c(body.to_string())
 }
 
+/// نفس التحليل بس بإعدادات المستخدم (محتوى lists.json) -> {"records":...}
+#[no_mangle]
+pub extern "C" fn donor_parse_whatsapp_settings(
+    ptr: *const c_char,
+    settings_ptr: *const c_char,
+) -> *mut c_char {
+    if ptr.is_null() {
+        return into_c("{\"error\":\"null input\"}".to_string());
+    }
+    let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().to_string();
+    let settings = if settings_ptr.is_null() {
+        ParseSettings::default()
+    } else {
+        let raw = unsafe { CStr::from_ptr(settings_ptr) }
+            .to_string_lossy()
+            .to_string();
+        match serde_json::from_str::<serde_json::Value>(&raw) {
+            Ok(value) => ParseSettings::from_options(&value),
+            Err(_) => ParseSettings::default(),
+        }
+    };
+    let mem = Memory::default();
+    let out = parse_all(&text, 1, &settings, &mem);
+    let body = serde_json::json!({
+        "records": out.records.iter().map(json_record).collect::<Vec<_>>(),
+        "excluded": out.excluded.iter().map(json_record).collect::<Vec<_>>(),
+        "ignored": out.ignored,
+    });
+    into_c(body.to_string())
+}
+
 /// تصدير TXT من الموقع -> [records]
 #[no_mangle]
 pub extern "C" fn donor_parse_txt(ptr: *const c_char) -> *mut c_char {

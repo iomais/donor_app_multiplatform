@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use fancy_regex::Regex;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::block::is_coop_text;
 use super::intent::{resolve_pre, tidy_side};
@@ -49,6 +50,46 @@ impl Default for ParseSettings {
                 coop: "جروب \"قوافل الخير\"".to_string(),
             }],
         }
+    }
+}
+
+impl ParseSettings {
+    /// بيبني الإعدادات من محتوى lists.json (تبويب قوائم) اللي الواجهة بتبعته.
+    /// مفيش إعدادات = الافتراضي (نفس سلوك الكور قبل كده).
+    pub fn from_options(options: &Value) -> ParseSettings {
+        let mut settings = ParseSettings::default();
+        let Some(map) = options.get("agent_settings").and_then(|v| v.as_object()) else {
+            return settings;
+        };
+        for (name, body) in map {
+            let name = name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let phones: Vec<String> = body
+                .get("phones")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|p| p.as_str())
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let coop = body
+                .get("default_coop")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            settings.agents.push(Agent {
+                name: name.to_string(),
+                phones,
+                coop,
+            });
+        }
+        settings
     }
 }
 

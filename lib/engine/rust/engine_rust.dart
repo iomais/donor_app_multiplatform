@@ -14,7 +14,7 @@ import 'rust_core.dart';
   loadMemory();
   final core = RustCore.tryLoad();
   if (core == null) throw StateError('rust core not loaded');
-  return _finish(core.parseWhatsapp(text), startNo);
+  return _finish(core.parseWhatsapp(text, settingsJson: optionsJsonForCore()), startNo);
 }
 
 /// نفس الحاجة بس التحليل نفسه في isolate منفصل (الواجهة ما تتجمدش).
@@ -23,7 +23,7 @@ Future<(List<Map<String, dynamic>>, int)> parseAllRustAsync(String text,
   loadRules();
   loadMemory();
   if (RustCore.tryLoad() == null) throw StateError('rust core not loaded');
-  final out = await RustCore.parseWhatsappAsync(text);
+  final out = await RustCore.parseWhatsappAsync(text, settingsJson: optionsJsonForCore());
   return _finish(out, startNo);
 }
 
