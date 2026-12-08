@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 mod listener;
 mod pdf_assets;
+mod site;
 
 use donor_core::{next_code, stamp, stamp_compact, status_of, totals, Store};
 use serde_json::{json, Value};
@@ -211,6 +212,55 @@ fn load_options(state: tauri::State<'_, AppState>) -> Result<Value, String> {
 fn save_options(state: tauri::State<'_, AppState>, options: Value) -> Result<(), String> {
     let store = state.store.lock().map_err(|e| e.to_string())?;
     store.save_options(&options)
+}
+
+// ---------------------------------------------------------------- الموقع
+
+/// دخول الموقع بحساب المستخدم (الحساب بيجي من الإعدادات، مش مكتوب في الكود).
+#[tauri::command]
+async fn site_login(
+    site: tauri::State<'_, site::SiteState>,
+    user: String,
+    pass: String,
+) -> Result<Value, String> {
+    site.login(&user, &pass).await?;
+    Ok(json!({ "ok": true }))
+}
+
+/// خيارات صفحة الإنشاء (فئات، أغراض، أنواع) — للمراجعة قبل الرفع.
+#[tauri::command]
+async fn site_options(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
+    site.load_create_page().await
+}
+
+/// رفع سجل واحد. بيرجّع الكود لما ينجح، والسبب لما يفشل.
+#[tauri::command]
+async fn site_upload_one(
+    site: tauri::State<'_, site::SiteState>,
+    record: Value,
+    user: String,
+    pass: String,
+) -> Result<Value, String> {
+    match site.upload_one(&record, &user, &pass).await {
+        Ok(code) => Ok(json!({ "ok": true, "code": code })),
+        Err(e) => Ok(json!({ "ok": false, "reason": e })),
+    }
+}
+
+/// حذف كل السجلات من الموقع (بيستخدم من/إلى اللي على الموقع نفسه).
+#[tauri::command]
+async fn site_delete_all(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
+    let n = site.delete_all().await?;
+    Ok(json!({ "deleted": n }))
+}
+
+/// تحميل PDF: بنفتح صفحة السجلات في المتصفح الافتراضي، والطباعة من نظام
+/// التشغيل هي اللي بتطلع الـ PDF. مفيش مسار تاني.
+#[tauri::command]
+fn site_open_preview() -> Result<String, String> {
+    let url = format!("{}/sacrifices", site::SITE);
+    open_path(&url);
+    Ok(url)
 }
 
 /// تفاصيل سجل واحد لمعاينة البطاقة (نفس ترتيب سطور الطباعة).
@@ -470,6 +520,7 @@ fn main() {
                 gender_memory: Mutex::new(load_gender_memory()),
             });
             app.manage(listener::Listener::new());
+            app.manage(site::SiteState::new());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -487,6 +538,11 @@ fn main() {
             parse_txt_text, parse_whatsapp_text, parse_whatsapp_report, remember_gender,
             set_status,
             record_card,
+            site_login,
+            site_options,
+            site_upload_one,
+            site_delete_all,
+            site_open_preview,
             listener::listen_connect,
             listener::listen_set_group,
             listener::listen_pause,

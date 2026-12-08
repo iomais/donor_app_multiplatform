@@ -208,18 +208,57 @@
 
       <section id="view-upload" class="view" hidden>
         <header class="view-head"><h1>رفع</h1></header>
+
         <div class="setup-grid">
           <div class="card">
-            <h2>التصدير والرفع</h2>
-            <p class="muted">تصدير السجلات لملف JSON، أو طباعة بطاقات الاعتماد PDF.</p>
+            <h2>حساب الموقع</h2>
+            <p class="muted">الحساب بيتحفظ في الإعدادات على جهازك، ومش مكتوب جوه البرنامج.</p>
+            <div class="field"><label for="site-user">اسم المستخدم</label><input id="site-user" type="text" autocomplete="off" dir="ltr"></div>
+            <div class="field"><label for="site-pass">كلمة السر</label><input id="site-pass" type="password" autocomplete="off" dir="ltr"></div>
+            <div class="row-end">
+              <button id="btn-site-login" class="secondary">دخول الموقع</button>
+              <span id="site-state" class="muted small-note">لسه مسجلش دخول.</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>السجلات</h2>
+            <p class="muted">اختار ملف سجلات أو حدّد المدى من السجل اليومي.</p>
+            <div class="row-end">
+              <button id="btn-upload-file" class="secondary">اختيار ملف</button>
+              <button id="btn-upload-today" class="secondary">سجل اليوم</button>
+              <input id="upload-file" type="file" accept=".json,.txt" hidden>
+            </div>
+            <p id="upload-file-name" class="muted small-note">مفيش ملف مختار.</p>
             <div class="kv">
               <div><span>السجلات</span><strong id="upload-count">0</strong></div>
               <div><span>غير المرفوع</span><strong id="upload-pending">0</strong></div>
             </div>
-            <div class="row-end">
-              <button id="btn-upload-export" class="primary">تصدير</button>
-              <button id="btn-upload-pdf" class="secondary">إنشاء PDF</button>
-            </div>
+            <div class="field"><label for="upload-from">من كود</label><select id="upload-from"></select></div>
+            <div class="field"><label for="upload-to">إلى كود</label><select id="upload-to"></select></div>
+            <div class="field"><label for="upload-stray">متفرقة</label><input id="upload-stray" type="text" placeholder="أكواد مفصولة بفاصلة، مثال: 1004, 1010" dir="ltr"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>الرفع</h2>
+          <div class="row-end">
+            <button id="btn-upload-start" class="primary">بدء الرفع</button>
+            <button id="btn-upload-stop" class="secondary">إيقاف</button>
+            <button id="btn-upload-delete" class="secondary">حذف من الموقع</button>
+            <button id="btn-upload-download" class="secondary">تحميل PDF</button>
+            <button id="btn-upload-pdf" class="secondary">إنشاء PDF</button>
+            <span id="upload-progress" class="muted small-note">جاهز.</span>
+          </div>
+          <p class="muted small-note">تحميل PDF بيفتح صفحة السجلات في المتصفح، والطباعة من النظام هي اللي بتطلع الملف.</p>
+          <div id="upload-log" class="upload-log"><div class="empty small">سجل الرفع هيظهر هنا.</div></div>
+        </div>
+
+        <div class="setup-grid">
+          <div class="card">
+            <h2>التصدير</h2>
+            <p class="muted">تصدير السجلات لملف JSON.</p>
+            <div class="row-end"><button id="btn-upload-export" class="secondary">تصدير</button></div>
           </div>
           <div class="card">
             <h2>الاستيراد والأرشفة</h2>

@@ -1057,10 +1057,234 @@ async function approveAll() {
 }
 
 // ---------- رفع ----------
+const upload = { running: false, stop: false, log: [], fileName: '' };
+
+function uploadLog(text, kind) {
+  upload.log.push({ text: String(text), kind: kind || '' });
+  if (upload.log.length > 300) upload.log.shift();
+  uploadRenderLog();
+}
+
+function uploadRenderLog() {
+  const box = el('upload-log');
+  if (!box) return;
+  if (!upload.log.length) {
+    box.innerHTML = '<div class="empty small">سجل الرفع هيظهر هنا.</div>';
+    return;
+  }
+  box.innerHTML = upload.log.map((l) =>
+    '<div class="' + (l.kind || '') + '">' + escapeHtml(l.text) + '</div>').join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function uploadLive() {
+  return state.records.filter((rec) => statusOf(rec) !== 'محذوف');
+}
+
+function uploadNum(code) {
+  const digits = String(code).replace(/\D/g, '');
+  return digits ? Number(digits) : 0;
+}
+
+function uploadRenderSelects() {
+  const codes = uploadLive().map((rec) => String(rec.code))
+    .sort((a, b) => uploadNum(a) - uploadNum(b));
+  [['upload-from', '— من الأول —'], ['upload-to', '— للآخر —']].forEach(([id, blank]) => {
+    const sel = el(id);
+    if (!sel) return;
+    const current = sel.value;
+    sel.innerHTML = '<option value="">' + blank + '</option>' +
+      codes.map((code) => '<option value="' + escapeHtml(code) + '">' + escapeHtml(code) + '</option>').join('');
+    if (current && codes.includes(current)) sel.value = current;
+  });
+}
+
 function renderUpload() {
-  const live = state.records.filter((rec) => statusOf(rec) !== 'محذوف');
+  const live = uploadLive();
   el('upload-count').textContent = String(live.length);
   el('upload-pending').textContent = String(live.filter((rec) => statusOf(rec) !== 'مرفوع').length);
+  uploadRenderSelects();
+  uploadRenderLog();
+  if (!el('site-user').value && state.options && state.options.site_user) {
+    el('site-user').value = state.options.site_user;
+  }
+  if (!el('site-pass').value && state.options && state.options.site_pass) {
+    el('site-pass').value = state.options.site_pass;
+  }
+  if (upload.fileName) el('upload-file-name').textContent = upload.fileName;
+}
+
+function uploadTargets() {
+  const stray = el('upload-stray').value.trim();
+  const from = el('upload-from').value;
+  const to = el('upload-to').value;
+  const live = uploadLive();
+  if (stray) {
+    const wanted = stray.split(/[\s,،]+/).filter(Boolean);
+    return live.filter((rec) => wanted.includes(String(rec.code)));
+  }
+  if (from && to) {
+    const a = uploadNum(from);
+    const b = uploadNum(to);
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    return live.filter((rec) => {
+      const n = uploadNum(rec.code);
+      return n >= lo && n <= hi;
+    });
+  }
+  if (from) return live.filter((rec) => String(rec.code) === from);
+  return live;
+}
+
+function siteCreds() {
+  const opts = state.options || {};
+  return {
+    user: (el('site-user').value || opts.site_user || '').trim(),
+    pass: el('site-pass').value || opts.site_pass || '',
+  };
+}
+
+async function siteLogin() {
+  const { user, pass } = siteCreds();
+  if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة السر الأول.', true);
+  state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass });
+  el('site-state').textContent = 'بيدخل…';
+  if (demo) {
+    el('site-state').textContent = 'وضع المعاينة: الدخول بيشتغل في التطبيق.';
+    uploadLog('وضع المعاينة: مفيش اتصال بالموقع.', 'dim');
+    return;
+  }
+  try {
+    await tauri.invoke('save_options', { options: state.options });
+    await tauri.invoke('site_login', { user, pass });
+    el('site-state').textContent = 'متصل بالموقع.';
+    uploadLog('تم الدخول للموقع.', 'ok');
+  } catch (err) {
+    el('site-state').textContent = 'الدخول فشل.';
+    uploadLog('الدخول فشل: ' + err, 'bad');
+    toast('الدخول فشل: ' + err, true);
+  }
+}
+
+async function uploadStart() {
+  if (upload.running) return;
+  const list = uploadTargets();
+  if (!list.length) return toast('مفيش سجلات في المدى المختار.', true);
+  const { user, pass } = siteCreds();
+  if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
+  upload.running = true;
+  upload.stop = false;
+  el('btn-upload-start').disabled = true;
+  el('btn-upload-stop').disabled = false;
+  uploadLog('بدء رفع ' + list.length + ' سجل.', 'dim');
+  let done = 0;
+  let ok = 0;
+  let bad = 0;
+  for (const rec of list) {
+    if (upload.stop) {
+      uploadLog('اتوقف بأمر منك عند ' + done + ' من ' + list.length + '.', 'dim');
+      break;
+    }
+    done += 1;
+    el('upload-progress').textContent = done + ' من ' + list.length;
+    try {
+      if (demo) {
+        await new Promise((r) => setTimeout(r, 220));
+        uploadLog('معاينة: ' + rec.code + ' — اترفع.', 'ok');
+        ok += 1;
+        continue;
+      }
+      const res = await tauri.invoke('site_upload_one', { record: rec, user, pass });
+      if (res && res.ok) {
+        state.records = await tauri.invoke('set_status', { code: rec.code, status: 'مرفوع' });
+        ok += 1;
+        uploadLog('تم رفع ' + rec.code + '.', 'ok');
+      } else {
+        bad += 1;
+        uploadLog('فشل ' + rec.code + ': ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');
+      }
+    } catch (err) {
+      bad += 1;
+      uploadLog('فشل ' + rec.code + ': ' + err, 'bad');
+    }
+  }
+  upload.running = false;
+  el('btn-upload-start').disabled = false;
+  el('btn-upload-stop').disabled = true;
+  el('upload-progress').textContent = 'خلص: ' + ok + ' ناجح، ' + bad + ' فاشل.';
+  renderUpload();
+  toast('الرفع خلص: ' + ok + ' ناجح، ' + bad + ' فاشل.', bad > 0);
+}
+
+function uploadStop() {
+  if (!upload.running) return toast('مفيش رفع شغال.', true);
+  upload.stop = true;
+  uploadLog('طلبت الإيقاف…', 'dim');
+}
+
+async function uploadDelete() {
+  if (demo) return toast('وضع المعاينة: الحذف بيشتغل في التطبيق.', true);
+  if (!confirm('حذف كل السجلات من الموقع؟ الحذف بيستخدم من/إلى اللي على الموقع نفسه.')) return;
+  el('btn-upload-delete').disabled = true;
+  try {
+    const res = await tauri.invoke('site_delete_all');
+    uploadLog('اتحذف ' + res.deleted + ' صف من الموقع.', 'ok');
+    toast('اتحذف ' + res.deleted + ' صف من الموقع.');
+  } catch (err) {
+    uploadLog('الحذف فشل: ' + err, 'bad');
+    toast('الحذف فشل: ' + err, true);
+  } finally {
+    el('btn-upload-delete').disabled = false;
+  }
+}
+
+async function uploadDownloadPdf() {
+  if (demo) {
+    uploadLog('وضع المعاينة: تحميل PDF بيفتح صفحة السجلات في المتصفح.', 'dim');
+    return toast('وضع المعاينة: تحميل PDF بيفتح صفحة الموقع.', true);
+  }
+  try {
+    const url = await tauri.invoke('site_open_preview');
+    uploadLog('فتحت صفحة السجلات في المتصفح: ' + url + ' — اطبع من المتصفح (Ctrl+P) واختار حفظ كـ PDF.', 'ok');
+  } catch (err) {
+    uploadLog('فتح المتصفح فشل: ' + err, 'bad');
+    toast('فتح المتصفح فشل: ' + err, true);
+  }
+}
+
+async function uploadChooseFile() {
+  el('upload-file').click();
+}
+
+async function uploadFilePicked(file) {
+  upload.fileName = file.name;
+  el('upload-file-name').textContent = file.name;
+  const text = await file.text();
+  if (demo) {
+    uploadLog('معاينة: الملف ' + file.name + ' اتقرأ (' + text.length + ' حرف).', 'dim');
+    return;
+  }
+  try {
+    const res = await tauri.invoke('import_records', { text });
+    state.records = res.records;
+    uploadLog('استوردت ' + res.added + ' سجل من ' + file.name + '.', 'ok');
+    renderUpload();
+  } catch (err) {
+    uploadLog('الاستيراد فشل: ' + err, 'bad');
+    toast('الاستيراد فشل: ' + err, true);
+  }
+}
+
+async function uploadToday() {
+  if (demo) {
+    uploadLog('معاينة: سجل اليوم فيه ' + uploadLive().length + ' سجل.', 'dim');
+    renderUpload();
+    return;
+  }
+  state.records = await tauri.invoke('list_records');
+  uploadLog('سجل اليوم: ' + uploadLive().length + ' سجل.', 'dim');
+  renderUpload();
 }
 
 // ---------- استماع ----------
@@ -1405,6 +1629,18 @@ function wireEvents() {
   el('btn-upload-import').addEventListener('click', importRecords);
   el('btn-upload-archive').addEventListener('click', archiveRecords);
   el('btn-upload-pdf').addEventListener('click', printCard);
+  el('btn-site-login').addEventListener('click', siteLogin);
+  el('btn-upload-start').addEventListener('click', uploadStart);
+  el('btn-upload-stop').addEventListener('click', uploadStop);
+  el('btn-upload-delete').addEventListener('click', uploadDelete);
+  el('btn-upload-download').addEventListener('click', uploadDownloadPdf);
+  el('btn-upload-today').addEventListener('click', uploadToday);
+  el('btn-upload-file').addEventListener('click', uploadChooseFile);
+  el('upload-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) uploadFilePicked(file);
+    e.target.value = '';
+  });
   el('btn-approve-all').addEventListener('click', approveAll);
   el('btn-setup-parse').addEventListener('click', setupParse);
   el('btn-setup-save').addEventListener('click', setupSave);
