@@ -45,15 +45,6 @@ Map<String, dynamic> normalizeRecordTitle1(Map<String, dynamic> record) {
 // ---------------------------------------------------------------------
 
 
-/// إعدادات التكويد اللي بتتبعت للمحرك: نفس lists.json (فيه agent_settings).
-Map<String, dynamic> _codesOptions() {
-  try {
-    return _readOptionsData();
-  } catch (_) {
-    return <String, dynamic>{};
-  }
-}
-
 String _normAr(String? text) {
   var t = (text ?? "");
   t = t.replaceAll(
@@ -70,117 +61,61 @@ String _normAr(String? text) {
   return t;
 }
 
-bool isArafaAgent(Map<String, dynamic> record) {
-  final c = _normAr(str_(record["category"]));
-  return c.contains(_normAr("يوم عرفه"));
+// كل التكويد (الشكل، كود الوكيل، الأرقام، العدادات) في كور الراست المشترك
+// (donor_core::codes): نفس الكود اللي سطح المكتب بيستخدمه، ومفيش نسخة تانية
+// في Dart — أي تعديل في النظام بيوصل للمنصتين مرة واحدة.
+
+/// إعدادات التكويد اللي بتتبعت للمحرك: نفس lists.json (فيه agent_settings).
+Map<String, dynamic> _codesOptions() {
+  try {
+    return _readOptionsData();
+  } catch (_) {
+    return <String, dynamic>{};
+  }
 }
+
+/// نقطة النداء الوحيدة للمحرك. لو المكتبة مش محمّلة بنرمي خطأ واضح بدل ما
+/// نطلّع أكواد من نسخة تانية.
+Map<String, dynamic> _codesCall(Map<String, dynamic> request) {
+  final out = CodesBridge.request({...request, "dir": getAppDirectory()});
+  if (out == null) {
+    throw StateError(
+        "التكويد في محرك Rust المشترك (donor_core) والمكتبة مش محمّلة");
+  }
+  return out;
+}
+
+List<Map<String, dynamic>> _recordsFrom(dynamic value) =>
+    (((value as List?) ?? const [])).map((e) => Map<String, dynamic>.from(e as Map)).toList();
 
 /// كود الوكيل (حرفين كابيتال، أو "عرفة"): المحفوظ في إعدادات الوكيل ثم المدمج.
-String agentCodeFor(Map<String, dynamic> record) {
-  final category = str_(record["category"]).trim();
-  final st = str_(readAgentSettings(category)["code_letter"]).trim();
-  if (st.length >= 2) return st.toUpperCase();
-  if (isArafaAgent(record)) return ARAFA_AGENT_CODE;
-  final d = agentDefaultFor(category);
-  if (d != null) return d.code;
-  return (readCodeRules()["unknown_agent"] ?? "XX").toString();
-}
+String agentCodeFor(Map<String, dynamic> record) => str_(_codesCall({
+      "op": "agent_code",
+      "record": record,
+      "options": _codesOptions(),
+    })["agent"]);
 
-String _rule(String key, String name, String defKey) {
-  final r = readCodeRules();
-  final m = r[key];
-  if (m is Map && m[name] != null) return m[name].toString();
-  return (r[defKey] ?? "").toString();
-}
-
-String _animalLower(Map<String, dynamic> r) =>
-    _rule("animal_letter", str_(r["animal"]).trim(), "animal_default");
-String _purposeDigit(Map<String, dynamic> r) =>
-    _rule("purpose_digit", str_(r["purpose"]).trim(), "purpose_default");
-String _animalAr(Map<String, dynamic> r) =>
-    _rule("arafa_animal", str_(r["animal"]).trim(), "arafa_animal_default");
-String _purposeAr(Map<String, dynamic> r) =>
-    _rule("arafa_purpose", str_(r["purpose"]).trim(), "arafa_purpose_default");
-
-String _monthName(DateTime d) {
-  final m = readCodeRules()["months"];
-  if (m is List && m.length == 12) return m[d.month - 1].toString();
-  return (CODE_RULES_DEFAULT["months"] as List)[d.month - 1].toString();
-}
-
-String _ddmm(DateTime d) =>
-    "${d.day.toString().padLeft(2, "0")}${d.month.toString().padLeft(2, "0")}";
-
+/// كود من بادئة ورقم تسلسلي: UW-0412-07.
 String codeWithSerial(String pre, int n) =>
-    "$pre-${n.toString().padLeft(2, "0")}";
-
-/// بادئة الكود بدون الرقم التسلسلي (كود الوكيل-يوم شهر)، ومفتاح العداد.
-(String, String) _codePrefix(Map<String, dynamic> r, {String? ddmm}) {
-  final now = DateTime.now();
-  final pre = "${agentCodeFor(r)}-${ddmm ?? _ddmm(now)}";
-  return (pre, "C|${now.year}|$pre");
-}
-
-// UW-0412-07 / عرفة-0412-07
-final RegExp _CODE_NEW_RE = RegExp(r"^(.+)-(\d{4})-(\d+)$");
-// الصيغ القديمة: Dec-UW/k2-1 و عرفة-خ،ص-1
-final RegExp _CODE_NORMAL_RE = RegExp(r"^([A-Z][a-z]{2})-(.+?)/([kmn])(\d)-(\d+)$");
-final RegExp _CODE_ARAFA_RE = RegExp("^$ARAFA_AGENT_CODE-(.)،(.)-(\\d+)\$");
+    str_(_codesCall({"op": "format", "pre": pre, "n": n})["code"]);
 
 /// commit=false: كود مبدئي وقت التحضير (من غير ما يحرق رقم من العداد)،
 /// والعداد بيتثبت لما السجل يتحفظ (syncRecordCodes).
 String makeCode(Map<String, dynamic> record, Set<String> taken,
     [String? ddmm, bool commit = false]) {
-  final out = CodesBridge.request({
-    'op': 'make',
-    'dir': getAppDirectory(),
-    'record': record,
-    'taken': taken.toList(),
-    if (ddmm != null) 'ddmm': ddmm,
-    'commit': commit,
-    'options': _codesOptions(),
-  });
-  final code = out?['code'];
-  if (code is String && code.isNotEmpty) return code;
-  return _makeCodeDart(record, taken, ddmm, commit);
-}
-
-/// النسخة الاحتياطية (لو محرك الراست مش متاح).
-String _makeCodeDart(Map<String, dynamic> record, Set<String> taken,
-    [String? ddmm, bool commit = false]) {
-  final (pre, key) = _codePrefix(record, ddmm: ddmm);
-  // أول رقم فاضي (بيملا الفجوات بعد حذف سجل غير مرفوع)، وبيتخطى
-  // الأرقام المحجوزة (اللي اترفعت) والمستخدمة.
-  // الرقم التسلسلي شهري لكل وكيل: أول رقم فاضي في شهر الوكيل ده (من أي يوم)،
-  // وبيبدأ من الرقم اللي ظبطه المستخدم لو أكبر.
-  final agent = agentCodeFor(record);
-  final dd = ddmm ?? _ddmm(DateTime.now());
-  final mm = dd.substring(2);
-  final used = usedSerials(agent, mm, {...taken, ...reservedCodesForMonth(mm)});
-  var n = 1;
-  if (mm == _ddmm(DateTime.now()).substring(2)) {
-    final f = serialFloor(agent);
-    if (f + 1 > n) n = f + 1;
-  }
-  while (used.contains(n)) {
-    n++;
-  }
-  if (commit) setCounter(key, n);
-  return codeWithSerial(pre, n);
+  return str_(_codesCall({
+    "op": "make",
+    "record": record,
+    "taken": taken.toList(),
+    if (ddmm != null) "ddmm": ddmm,
+    "commit": commit,
+    "options": _codesOptions(),
+  })["code"]);
 }
 
 /// بيحجز الكود (بعد تأكيد وجوده على الموقع بس).
 void commitCodeSerial(Map<String, dynamic> r, String code) {
-  if (_CODE_NEW_RE.firstMatch(code) == null &&
-      _CODE_NORMAL_RE.firstMatch(code) == null &&
-      _CODE_ARAFA_RE.firstMatch(code) == null) return;
-  final out = CodesBridge.request({
-    'op': 'commit',
-    'dir': getAppDirectory(),
-    'code': code,
-  });
-  if (out != null) return;
-  reserveCode(code);
+  _codesCall({"op": "commit", "code": code});
 }
 
 Set<String> _storedCodes() {
@@ -200,109 +135,73 @@ Set<String> _storedCodes() {
 
 /// بيدّي كود مبدئي لكل سجل لسه ملوش كود (وقت التحضير من رسائل الواتس).
 void assignPreparedCodes(List<Map<String, dynamic>> records) {
-  final out = CodesBridge.request({
-    'op': 'prepared',
-    'dir': getAppDirectory(),
-    'records': records,
-    'stored': _storedCodes().toList(),
-    'options': _codesOptions(),
+  final out = _codesCall({
+    "op": "prepared",
+    "records": records,
+    "stored": _storedCodes().toList(),
+    "options": _codesOptions(),
   });
-  if (out != null && out['records'] is List) {
-    final fresh = (out['records'] as List)
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
-    records
-      ..clear()
-      ..addAll(fresh);
-    return;
-  }
-  _assignPreparedCodesDart(records);
-}
-
-void _assignPreparedCodesDart(List<Map<String, dynamic>> records) {
-  final taken = records
-      .map((r) => str_(r["code"]).trim())
-      .where((c) => c.isNotEmpty)
-      .toSet()
-    ..addAll(_storedCodes());
-  for (final r in records) {
-    if (str_(r["code"]).trim().isNotEmpty) continue;
-    final c = makeCode(r, taken, null, false);
-    _putCodeFirst(r, c);
-    taken.add(c);
-  }
-}
-
-void _putCodeFirst(Map<String, dynamic> record, String code) {
-  final rest = Map<String, dynamic>.from(record)..remove("code");
-  record
+  records
     ..clear()
-    ..["code"] = code
-    ..addAll(rest);
+    ..addAll(_recordsFrom(out["records"]));
 }
 
 bool syncRecordCodes(List<Map<String, dynamic>> records) {
-  final out = CodesBridge.request({
-    'op': 'sync',
-    'dir': getAppDirectory(),
-    'records': records,
-    'options': _codesOptions(),
+  final out = _codesCall({
+    "op": "sync",
+    "records": records,
+    "options": _codesOptions(),
   });
-  if (out != null && out['records'] is List) {
-    final fresh = (out['records'] as List)
-        .map((e) => Map<String, dynamic>.from(e as Map))
+  records
+    ..clear()
+    ..addAll(_recordsFrom(out["records"]));
+  return out["changed"] == true;
+}
+
+List<String> codeLines(Map<String, dynamic> record) =>
+    (((_codesCall({"op": "code_lines", "record": record})["lines"] as List?) ??
+            const []))
+        .map((e) => e.toString())
         .toList();
-    records
-      ..clear()
-      ..addAll(fresh);
-    return out['changed'] == true;
-  }
-  return _syncRecordCodesDart(records);
+
+
+/// قيمة العداد المعروضة لوكيل: أعلى رقم مستخدم الشهر ده أو الرقم اللي ظبطه المستخدم.
+int currentSerial(String agent) {
+  final out = _codesCall({
+    "op": "current_serial",
+    "agent": agent,
+    "codes": _storedCodes().toList(),
+  });
+  final n = out["serial"];
+  return n is num ? n.toInt() : int.tryParse("$n") ?? 0;
 }
 
-bool _syncRecordCodesDart(List<Map<String, dynamic>> records) {
-  final taken = records
-      .map((r) => str_(r["code"]).trim())
-      .where((c) => c.isNotEmpty)
-      .toSet();
+/// أكواد وكيل بكود معين + اسم عرض لكل وكيل (للقائمة في خانة العداد).
+List<(String, String)> counterAgents() {
   final seen = <String>{};
-  var changed = false;
-  for (final r in records) {
-    final old = r["code"];
-    final code = str_(old).trim();
-    var newCode = code;
-    if (code.isEmpty || seen.contains(code)) {
-      newCode = makeCode(r, taken);
-    } else {
-      final mnew = _CODE_NEW_RE.firstMatch(code);
-      final legacy = _CODE_NORMAL_RE.hasMatch(code) ||
-          _CODE_ARAFA_RE.hasMatch(code);
-      final uploaded = r["uploaded"] == true;
-      if (!uploaded) {
-        if (legacy) {
-          // الكود القديم بيتحول للصيغة الجديدة (غير المرفوع بس)
-          newCode = makeCode(r, taken);
-        } else if (mnew != null &&
-            mnew.group(1) != agentCodeFor(r)) {
-          newCode = makeCode(r, taken, mnew.group(2));
-        }
-      }
-    }
-    final firstKey = r.isEmpty ? null : r.keys.first;
-    if (newCode != str_(old) || firstKey != "code") {
-      _putCodeFirst(r, newCode);
-      changed = changed || newCode != str_(old);
-    }
-    taken.add(newCode);
-    seen.add(newCode);
+  final out = <(String, String)>[];
+  for (final name in listAgentNames()) {
+    final code = agentCodeFor({"category": name});
+    if (seen.add(code)) out.add((code, name));
   }
-  return changed;
+  return out;
 }
 
-List<String> codeLines(Map<String, dynamic> record) {
-  final code = str_(record["code"]).trim();
-  return code.isNotEmpty ? ["$CODE_LINE_LABEL $code"] : <String>[];
+/// الاستيراد: الكود اللي في الملف بيتتجاهل، وكل سجل بياخد كود جديد بيكمل من
+/// أول رقم فاضي للوكيل ده في الشهر (الأرقام المحذوفة من غير رفع بترجع فاضية).
+void assignImportCodes(
+    List<Map<String, dynamic>> existing, List<Map<String, dynamic>> fresh) {
+  final out = _codesCall({
+    "op": "import",
+    "existing": existing,
+    "fresh": fresh,
+    "options": _codesOptions(),
+  });
+  fresh
+    ..clear()
+    ..addAll(_recordsFrom(out["records"]));
 }
+
 
 // ---------------------------------------------------------------------
 // الكتابة
@@ -359,93 +258,4 @@ String formatRecord(Map<String, dynamic> rec) {
     lines.add("⚠ للمراجعة: " + flags.join(" | "));
   }
   return lines.join("\n");
-}
-
-final RegExp _SERIAL_RE = RegExp(r"^(.+)-(\d{2})(\d{2})-(\d+)$");
-
-/// الأرقام التسلسلية المستخدمة لوكيل في شهر معين (من أي يوم).
-Set<int> usedSerials(String agent, String mm, Iterable<String> codes) {
-  final out = <int>{};
-  for (final c in codes) {
-    final m = _SERIAL_RE.firstMatch(c.trim());
-    if (m != null && m.group(1) == agent && m.group(3) == mm) {
-      final n = int.tryParse(m.group(4)!);
-      if (n != null) out.add(n);
-    }
-  }
-  return out;
-}
-
-int _maxOf(Set<int> s) => s.isEmpty ? 0 : s.reduce((a, b) => a > b ? a : b);
-
-/// قيمة العداد المعروضة لوكيل: أعلى رقم مستخدم الشهر ده أو الرقم اللي ظبطه المستخدم.
-int currentSerial(String agent) {
-  final out = CodesBridge.request({
-    'op': 'current_serial',
-    'dir': getAppDirectory(),
-    'agent': agent,
-    'codes': _storedCodes().toList(),
-  });
-  final n = out?['serial'];
-  if (n is num) return n.toInt();
-  final mm = _ddmm(DateTime.now()).substring(2);
-  final used = usedSerials(agent, mm, {..._storedCodes(), ...reservedCodesForMonth(mm)});
-  final m = _maxOf(used), f = serialFloor(agent);
-  return m > f ? m : f;
-}
-
-/// أكواد وكيل بكود معين + اسم عرض لكل وكيل (للقائمة في خانة العداد).
-List<(String, String)> counterAgents() {
-  final seen = <String>{};
-  final out = <(String, String)>[];
-  for (final name in listAgentNames()) {
-    final code = agentCodeFor({"category": name});
-    if (seen.add(code)) out.add((code, name));
-  }
-  return out;
-}
-
-/// الاستيراد: الكود اللي في الملف بيتتجاهل، وكل سجل بياخد كود جديد بيكمل من
-/// أول رقم فاضي للوكيل ده في الشهر (الأرقام المحذوفة من غير رفع بترجع فاضية).
-void assignImportCodes(
-    List<Map<String, dynamic>> existing, List<Map<String, dynamic>> fresh) {
-  final out = CodesBridge.request({
-    'op': 'import',
-    'dir': getAppDirectory(),
-    'existing': existing,
-    'fresh': fresh,
-    'options': _codesOptions(),
-  });
-  if (out != null && out['records'] is List) {
-    final coded = (out['records'] as List)
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
-    fresh
-      ..clear()
-      ..addAll(coded);
-    return;
-  }
-  _assignImportCodesDart(existing, fresh);
-}
-
-void _assignImportCodesDart(
-    List<Map<String, dynamic>> existing, List<Map<String, dynamic>> fresh) {
-  final taken = <String>{
-    for (final r in existing)
-      if (str_(r["code"]).trim().isNotEmpty) str_(r["code"]).trim(),
-  };
-  final mm = _ddmm(DateTime.now()).substring(2);
-  for (final r in fresh) {
-    final (pre, key) = _codePrefix(r);
-    final agent = agentCodeFor(r);
-    final used = usedSerials(agent, mm, {...taken, ...reservedCodesForMonth(mm)});
-    var n = serialFloor(agent) + 1;
-    while (used.contains(n)) {
-      n++;
-    }
-    final code = codeWithSerial(pre, n);
-    _putCodeFirst(r, code);
-    taken.add(code);
-    setCounter(key, n);
-  }
 }

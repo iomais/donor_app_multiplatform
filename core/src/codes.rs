@@ -759,6 +759,30 @@ pub fn api(request_json: &str) -> String {
             let record = req.get("record").cloned().unwrap_or_else(|| json!({}));
             json!({ "ok": true, "lines": code_lines(&record) })
         }
+        "format" => {
+            let pre = req.get("pre").and_then(|v| v.as_str()).unwrap_or("");
+            let n = req.get("n").and_then(|v| v.as_i64()).unwrap_or(0);
+            json!({ "ok": true, "code": code_with_serial(pre, n) })
+        }
+        "counter" => {
+            let key = req.get("key").and_then(|v| v.as_str()).unwrap_or("");
+            json!({ "ok": true, "value": codes.peek_counter(key) })
+        }
+        "reserved" => {
+            let mut list: Vec<String> = codes.reserved().into_iter().collect();
+            list.sort();
+            json!({ "ok": true, "codes": list })
+        }
+        "floor" => {
+            let agent = req.get("agent").and_then(|v| v.as_str()).unwrap_or("");
+            json!({ "ok": true, "floor": codes.serial_floor(agent) })
+        }
+        "set_floor" => {
+            let agent = req.get("agent").and_then(|v| v.as_str()).unwrap_or("");
+            let n = req.get("n").and_then(|v| v.as_i64()).unwrap_or(0);
+            codes.set_serial_floor(agent, n);
+            json!({ "ok": true })
+        }
         other => json!({ "ok": false, "error": format!("عملية غير معروفة: {other}") }),
     };
     serde_json::to_string(&out).unwrap_or_else(|_| "{\"ok\":false}".to_string())
@@ -767,6 +791,32 @@ pub fn api(request_json: &str) -> String {
 #[cfg(test)]
 mod api_tests {
     use super::*;
+
+    #[test]
+    fn api_counter_ops_round_trip() {
+        let dir = std::env::temp_dir().join(format!("donor-codes-ops-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+
+        let fmt = api(r#"{"op":"format","pre":"UW-0412","n":7}"#);
+        let v: Value = serde_json::from_str(&fmt).unwrap();
+        assert_eq!(v["code"], "UW-0412-07");
+
+        api(&format!(r#"{{"op":"set_floor","dir":"{d}","agent":"UW","n":12}}"#));
+        let floor = api(&format!(r#"{{"op":"floor","dir":"{d}","agent":"UW"}}"#));
+        let v: Value = serde_json::from_str(&floor).unwrap();
+        assert_eq!(v["floor"], 12);
+
+        api(&format!(r#"{{"op":"commit","dir":"{d}","code":"UW-0412-03"}}"#));
+        let res = api(&format!(r#"{{"op":"reserved","dir":"{d}"}}"#));
+        let v: Value = serde_json::from_str(&res).unwrap();
+        assert!(v["codes"].as_array().unwrap().iter().any(|c| c == "UW-0412-03"));
+
+        let cnt = api(&format!(r#"{{"op":"counter","dir":"{d}","key":"C|2026|UW-0412"}}"#));
+        let v: Value = serde_json::from_str(&cnt).unwrap();
+        assert!(v["value"].is_number());
+    }
 
     #[test]
     fn api_make_and_sync_share_one_counter_file() {

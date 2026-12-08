@@ -118,10 +118,28 @@ class RustCore {
   }
 
   static DynamicLibrary _open() {
-    if (Platform.isAndroid || Platform.isLinux) {
+    if (Platform.isAndroid) {
       return DynamicLibrary.open('libdonor_ffi.so');
     }
-    return DynamicLibrary.process();
+    if (!Platform.isLinux) return DynamicLibrary.process();
+    // سطح المكتب والتطوير: المسار من DONOR_FFI_PATH، وإلا المكتبة اللي
+    // اتبنت في target/debug أو target/release (الاختبارات بتلاقيها كده).
+    final env = Platform.environment['DONOR_FFI_PATH'] ?? '';
+    final candidates = <String>[
+      if (env.isNotEmpty) env,
+      'libdonor_ffi.so',
+      'target/debug/libdonor_ffi.so',
+      'target/release/libdonor_ffi.so',
+    ];
+    Object? lastError;
+    for (final path in candidates) {
+      try {
+        return DynamicLibrary.open(path);
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw StateError('libdonor_ffi.so not found: $lastError');
   }
 
   String get version => _version().toDartString();

@@ -246,50 +246,17 @@ Map<String, dynamic> readCodeRules() {
   return out;
 }
 
-// ---------- عدادات الأكواد (ملف مستقل بيفضل بعد الأرشفة والمسح) ----------
-Map<String, dynamic> _readCounters() {
-  try {
-    final p = getPaths()["counters"]!;
-    if (File(p).existsSync()) {
-      final d = jsonDecode(File(p).readAsStringSync());
-      if (d is Map<String, dynamic>) return d;
-    }
-  } catch (_) {}
-  return <String, dynamic>{};
-}
+// ---------- عدادات الأكواد (كلها في كور الراست: code_counters.json) ----------
 
-int peekCounter(String key) {
-  final v = _readCounters()[key];
-  return v is int ? v : int.tryParse("$v") ?? 0;
-}
+/// قيمة عداد خام (للتشخيص والاختبارات).
+int peekCounter(String key) =>
+    (_codesCall({"op": "counter", "key": key})["value"] as num?)?.toInt() ?? 0;
 
 /// أكواد محجوزة (اترفعت أو موجودة على الموقع): ماينفعش يتعاد استخدامها.
-Set<String> reservedCodes() {
-  final v = _readCounters()["reserved"];
-  return v is List ? v.map((e) => e.toString()).toSet() : <String>{};
-}
-
-void reserveCode(String code) {
-  try {
-    final d = _readCounters();
-    final cur = reservedCodes()..add(code);
-    d["reserved"] = cur.toList();
-    final meta = d["reserved_ym"] is Map
-        ? Map<String, dynamic>.from(d["reserved_ym"] as Map)
-        : <String, dynamic>{};
-    meta[code] = _curYm();
-    d["reserved_ym"] = meta;
-    _atomicWriteJson(getPaths()["counters"]!, d);
-  } catch (_) {}
-}
-
-void setCounter(String key, int value) {
-  try {
-    final d = _readCounters();
-    d[key] = value;
-    _atomicWriteJson(getPaths()["counters"]!, d);
-  } catch (_) {}
-}
+Set<String> reservedCodes() =>
+    (((_codesCall({"op": "reserved"})["codes"] as List?) ?? const []))
+        .map((e) => e.toString())
+        .toSet();
 
 void writeAgentSettings(String category, Map<String, dynamic> settings) {
   final path = getPaths()["options_json"]!;
@@ -1016,46 +983,10 @@ List<String> listAgentNames() {
   return out;
 }
 
-String _curYm() {
-  final n = DateTime.now();
-  return "${n.year}${n.month.toString().padLeft(2, "0")}";
-}
-
 /// رقم البداية اللي ظبطه المستخدم لوكيل في الشهر الحالي (بيتصفّر لوحده الشهر الجاي).
-int serialFloor(String agent) {
-  final v = _readCounters()["serial_floor"];
-  if (v is Map && v["ym"] == _curYm() && v["agents"] is Map) {
-    final n = (v["agents"] as Map)[agent];
-    return n is int ? n : int.tryParse("$n") ?? 0;
-  }
-  return 0;
-}
+int serialFloor(String agent) =>
+    (_codesCall({"op": "floor", "agent": agent})["floor"] as num?)?.toInt() ?? 0;
 
 void setSerialFloor(String agent, int n) {
-  try {
-    final d = _readCounters();
-    final v = d["serial_floor"];
-    final agents = (v is Map && v["ym"] == _curYm() && v["agents"] is Map)
-        ? Map<String, dynamic>.from(v["agents"] as Map)
-        : <String, dynamic>{};
-    agents[agent] = n < 0 ? 0 : n;
-    d["serial_floor"] = {"ym": _curYm(), "agents": agents};
-    _atomicWriteJson(getPaths()["counters"]!, d);
-  } catch (_) {}
-}
-
-/// الأكواد المحجوزة اللي رقمها في شهر معين (قديم من غير تاريخ = بيتحسب لو الشهر بيطابق).
-Set<String> reservedCodesForMonth(String mm) {
-  final d = _readCounters();
-  final meta = d["reserved_ym"] is Map ? d["reserved_ym"] as Map : const {};
-  final cur = _curYm();
-  final curMm = cur.substring(4);
-  final out = <String>{};
-  for (final c in reservedCodes()) {
-    final m = RegExp(r"-(\d{2})(\d{2})-\d+$").firstMatch(c);
-    if (m == null || m.group(2) != mm) continue;
-    final y = meta[c];
-    if (y == null || mm != curMm || y == cur) out.add(c);
-  }
-  return out;
+  _codesCall({"op": "set_floor", "agent": agent, "n": n < 0 ? 0 : n});
 }
