@@ -132,71 +132,50 @@
       </section>
 
       <section id="view-listen" class="view" hidden>
-        <header class="view-head">
-          <h1>استماع</h1>
-          <span id="listen-state" class="status review">غير متصل</span>
-          <div class="spacer"></div>
+        <!-- قبل الربط: سطر الحالة ومربع الكود بس -->
+        <div id="listen-offline" class="listen-offline">
+          <span class="status review">غير متصل</span>
+          <div class="qr-box" id="listen-qr-box">
+            <img id="listen-qr" class="qr-img" alt="كود الربط" hidden />
+          </div>
+          <div id="listen-install" class="install-box" hidden>
+            <p class="muted">مكوّن الاستماع مش منزّل على الجهاز. نزّله مرة واحدة واسحبه هنا، وبعد كده مش هتحتاجه تاني إلا لو اتغير.</p>
+            <div id="listen-drop" class="dropzone">اسحب ملف donor_listener.exe هنا</div>
+          </div>
+        </div>
+
+        <!-- بعد الربط: الحالة، كومبو المجموعات، مفتاحين، وتلات أزرار -->
+        <div id="listen-online" class="listen-online" hidden>
+          <div class="listen-status-row">
+            <span class="status approved">متصل</span>
+            <button id="btn-listen-signout" class="secondary small">تسجيل خروج</button>
+          </div>
+          <label class="field listen-group-field">
+            <span>المجموعة اللي بيتسمع لها</span>
+            <select id="listen-group-select"><option value="">— اختر مجموعة —</option></select>
+          </label>
           <div class="mode-pills" id="listen-modes">
-            <button class="pill active" data-mode="approve">اعتماد</button>
+            <button class="pill" data-mode="approve">اعتماد</button>
             <button class="pill" data-mode="clean">تهيئة</button>
           </div>
-          <button id="btn-listen-start" class="primary">بدء الاستماع</button>
-          <button id="btn-listen-pause" class="secondary" disabled>إيقاف مؤقت</button>
-          <button id="btn-listen-logout" class="secondary" disabled>تسجيل الخروج</button>
-        </header>
-        <div class="listen-grid">
-          <div class="card">
-            <h2>الربط</h2>
-            <div id="listen-install" class="install-box" hidden>
-              <p class="muted">مكوّن الاستماع مش منزّل على الجهاز. نزّله مرة واحدة واسحبه هنا، وبعد كده مش هتحتاجه تاني إلا لو اتغير.</p>
-              <div id="listen-drop" class="dropzone">اسحب ملف donor_listener.exe هنا</div>
-            </div>
-            <div class="qr-box">
-              <img id="listen-qr" class="qr-img" alt="كود الربط" hidden />
-              <p class="muted small" id="listen-qr-note">اضغط «بدء الاستماع» وامسح الكود من واتس اب على الموبايل: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز.</p>
-            </div>
-            <div id="listen-groups-box" hidden>
-              <p class="muted small" id="listen-groups-hint">المجموعات هتظهر هنا بعد ما تربط واتس اب.</p>
-              <label class="field">
-                <span>المجموعة اللي بيتسمع لها</span>
-                <select id="listen-group-select"><option value="">— اختر مجموعة —</option></select>
-              </label>
-              <label class="field">
-                <span>أو اكتب اسم/رقم المجموعة</span>
-                <input id="listen-group" placeholder="اسم المجموعة" />
-              </label>
-            </div>
-            <p class="muted" id="listen-mode-note">الوضع: اعتماد — كل رسالة بتتجمع هنا، وزرار واحد بيبعتها لتهيئة.</p>
-            <div class="kv">
-              <div><span>الرسائل المستلمة</span><strong id="listen-count">0</strong></div>
-              <div><span>الرسائل المستبعدة</span><strong id="listen-excluded-count">0</strong></div>
-            </div>
-          </div>
-          <div class="card">
-            <h2>الرسائل المستبعدة</h2>
-            <p class="muted">الرسائل اللي اتشالت بأمر «حذف» بتتسجل هنا، ويمكن استرجاعها.</p>
-            <div id="listen-excluded" class="excluded-list"><div class="empty small">لا توجد رسائل مستبعدة.</div></div>
-            <div class="row-end"><button id="btn-listen-restore" class="secondary" disabled>استرجاع المستبعد</button></div>
+          <div class="listen-actions">
+            <button id="btn-listen-start" class="primary">بدء الاستماع</button>
+            <button id="btn-listen-pause" class="secondary">إيقاف مؤقت</button>
+            <button id="btn-listen-logout" class="secondary danger">إيقاف نهائي</button>
           </div>
         </div>
-        <div class="card listen-feed-card">
-          <h2>الرسائل الواصلة <span class="count" id="listen-feed-count"></span></h2>
-          <div id="listen-feed" class="listen-feed"><div class="empty small">مفيش رسائل لسه.</div></div>
-          <div class="row-end">
-            <button id="btn-listen-to-setup" class="secondary" disabled>إرسال الرسائل إلى تهيئة</button>
-            <button id="btn-listen-clear" class="secondary" disabled>تفريغ القائمة</button>
-          </div>
-        </div>
-        <p class="note-bar" id="listen-note">الترتيب: اضغط «ربط واتس اب» وامسح الكود من الموبايل مرة واحدة، وبعد ما يتصل هتظهر قائمة المجموعات وتختار منها وتضغط «بدء الاستماع».</p>
       </section>
 
       <section id="view-approve" class="view" hidden>
         <header class="view-head">
-          <h1>اعتماد</h1>
           <span class="count" id="approve-count"></span>
           <div class="spacer"></div>
           <button id="btn-approve-all" class="primary">اعتماد الكل</button>
         </header>
+        <div id="approve-messages" hidden>
+          <h2 class="msg-title">رسائل واتس اب <span class="count" id="msg-count"></span></h2>
+          <div id="msg-grid" class="msg-grid"></div>
+        </div>
         <div id="approve-grid" class="cards-grid"></div>
         <div id="approve-empty" class="empty" hidden>لا توجد بطاقات بانتظار الاعتماد.</div>
       </section>

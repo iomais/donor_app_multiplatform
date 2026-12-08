@@ -15,7 +15,7 @@ const state = {
   editing: null,
   selected: new Set(),
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [] },
+  listen: { mode: 'approve', running: false, status: 'offline', qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -201,7 +201,7 @@ function setView(view) {
   if (view === 'setup') renderSetupPreview();
   if (view === 'approve') renderApprove();
   if (view === 'upload') renderUpload();
-  if (view === 'listen') renderListen();
+  if (view === 'listen') { renderListen(); autoConnectListener(); }
   if (view === 'settings') renderSetup();
 }
 
@@ -502,6 +502,7 @@ async function setupLoadFile(file) {
 
 // ---------- اعتماد ----------
 function renderApprove() {
+  renderApproveMessages();
   const list = pendingRecords();
   const grid = el('approve-grid');
   el('approve-count').textContent = list.length ? list.length + ' بطاقة' : '';
@@ -526,6 +527,233 @@ function renderApprove() {
     card.querySelector('[data-act="drop"]').addEventListener('click', () => dropRecord(rec));
     grid.appendChild(card);
   });
+}
+
+// كل رسالة بتتحلل أول ما توصل، والكارت مابيظهرش غير لما التحليل ينجح
+let listenParseChain = Promise.resolve();
+function queueMessage(p) {
+  listenParseChain = listenParseChain.then(() => parseAndQueue(p)).catch(() => {});
+  return listenParseChain;
+}
+
+// تحليل الرسالة + أسباب الفشل لو فشلت. الأمر الجديد بيرجّع الأسباب،
+// ولو النسخة المتسطبة قديمة (مفيهاش الأمر) بنرجع للتحليل العادي من غير أسباب.
+async function parseReport(text) {
+  try {
+    const out = await tauri.invoke('parse_whatsapp_report', { text: text || '' });
+    if (out && Array.isArray(out.records)) {
+      return { records: out.records, reasons: Array.isArray(out.reasons) ? out.reasons : [] };
+    }
+  } catch (err) {
+    // الأمر مش موجود في النسخة المتسطبة: بنكمل بالتحليل العادي
+  }
+  try {
+    const list = await tauri.invoke('parse_whatsapp_text', { text: text || '' });
+    return { records: list || [], reasons: [] };
+  } catch (err) {
+    return { records: [], reasons: [] };
+  }
+}
+
+async function parseAndQueue(p) {
+  const st = state.listen;
+  if (demo) return;
+  const res = await parseReport(p.text || '');
+  const list = res.records || [];
+  if (!list.length) {
+    // التحليل فشل: كارت أحمر من غير اعتماد، عشان الرسالة ماتضيعش
+    st.feed.push({ id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text, failed: true, reasons: res.reasons || [] });
+    if (st.feed.length > 300) st.feed.shift();
+    if (state.view === 'approve') renderApprove();
+    return;
+  }
+  const rec = list[0];
+  st.feed.push({
+    id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text,
+    coop: rec.coop || '', rec: rec, recs: list,
+  });
+  if (st.feed.length > 300) st.feed.shift();
+  if (state.view === 'approve') renderApprove();
+}
+
+// رسائل واتس اب اللي بتتجمع في وضع «اعتماد» — كارت مختلف عن كارت الـ PDF
+// سطر العنوان: العدد، النوع، الغرض، النية، اللقب — بنفس حقول المحلل
+function titleLine(rec) {
+  const bits = [];
+  const qty = (rec.quantity || '').toString().trim();
+  const animal = (rec.animal || '').trim();
+  const purpose = (rec.purpose || '').trim();
+  const intention = (rec.intention || '').trim();
+  const title1 = (rec.title1 || '').trim();
+  if (qty) bits.push('العدد ' + qty);
+  if (animal) bits.push('النوع ' + animal);
+  if (purpose) bits.push('الغرض ' + purpose);
+  if (intention) bits.push('النية ' + intention);
+  if (title1) bits.push('اللقب ' + title1);
+  return bits.join(' · ');
+}
+
+// سطر المتبرع: الصك (sook)، التمييز (title2)، الاسم (name) — الفاضي بيتشال
+function donorLine(rec) {
+  const donors = Array.isArray(rec.donors) ? rec.donors : [];
+  const bits = [];
+  donors.forEach((d) => {
+    const sak = (d.sook || '').toString().trim();
+    const title2 = (d.title2 || '').trim();
+    const name = (d.name || '').trim();
+    if (sak) bits.push('الصك ' + sak);
+    if (title2) bits.push('التمييز ' + title2);
+    if (name) bits.push('الاسم ' + name);
+  });
+  return bits.join(' · ');
+}
+
+// الملاحظات: سطور نص الرسالة اللي المحلل حطها في body_text
+function notesLines(rec) {
+  const body = rec && rec.body_text ? String(rec.body_text) : '';
+  return body.split('\n').map((x) => x.trim()).filter(Boolean);
+}
+
+function notesBlock(rec) {
+  const lines = notesLines(rec);
+  if (!lines.length) return '';
+  const rows = lines.map((l) => `<p class="msg-notes-line">${escapeHtml(l)}</p>`).join('');
+  return `<div class="msg-notes"><p class="msg-notes-head">الملاحظات</p>${rows}</div>`;
+}
+
+function renderApproveMessages() {
+  const box = el('approve-messages');
+  const grid = el('msg-grid');
+  const msgs = state.listen.mode === 'approve' ? state.listen.feed : [];
+  box.hidden = msgs.length === 0;
+  el('msg-count').textContent = msgs.length ? msgs.length + ' رسالة' : '';
+  grid.innerHTML = '';
+  msgs.forEach((m, i) => {
+    const card = document.createElement('article');
+    card.className = 'msg-card' + (m.failed ? ' msg-card-failed' : '');
+    // أول سطر: رقم التسلسل، بعدين الوكيل اللي التحليل طلعه، بعدين | والمتعاون
+    // مفيش أي اسم من واتس اب (Pushname) على الكارت
+    const rec = m.rec || {};
+    const agent = (rec.category || '').trim();
+    const coop = (rec.coop || '').trim();
+    const agentPart = agent ? '<strong>' + escapeHtml(agent) + '</strong>' : '';
+    const coopPart = coop
+      ? (agent ? '<span class="msg-sep">|</span>' : '') +
+        '<span class="msg-coop">' + escapeHtml(coop) + '</span>'
+      : '';
+    // سبب الفشل زي ما المحلل رجّعه (ممكن يكون أكتر من سبب)
+    const why = (m.reasons || []).filter((x) => (x || '').trim());
+    const whyPart = why.length
+      ? '<span class="msg-why"> — ' + why.map((x) => escapeHtml(x)).join(' · ') + '</span>'
+      : '';
+    if (m.failed) {
+      if (m.editing) {
+        card.innerHTML = `
+          <div class="msg-head">
+            <div class="msg-who"><span class="msg-serial">${i + 1}</span></div>
+            <span class="muted small">${escapeHtml(m.time || '')}</span>
+          </div>
+          <p class="msg-fail">فشل التحليل${whyPart}</p>
+          <textarea class="msg-edit" rows="4"></textarea>
+          <div class="msg-actions"><button class="primary small" data-act="save">حفظ</button></div>`;
+        const ta = card.querySelector('.msg-edit');
+        ta.value = (m.draft !== undefined ? m.draft : m.text) || '';
+        ta.addEventListener('input', () => { m.draft = ta.value; });
+        card.querySelector('[data-act="save"]').addEventListener('click', () => saveEditedMessage(m));
+        grid.appendChild(card);
+        return;
+      }
+      card.innerHTML = `
+        <div class="msg-head">
+          <div class="msg-who"><span class="msg-serial">${i + 1}</span></div>
+          <span class="muted small">${escapeHtml(m.time || '')}</span>
+        </div>
+        <p class="msg-fail">فشل التحليل${whyPart}</p>
+        <p class="msg-text">${escapeHtml(m.text || '')}</p>
+        <div class="msg-actions">
+          <button class="secondary small danger" data-act="edit">تعديل</button>
+          <button class="secondary small danger" data-act="delete">حذف</button>
+        </div>`;
+      card.querySelector('[data-act="edit"]').addEventListener('click', () => {
+        m.editing = true;
+        m.draft = m.text || '';
+        renderApprove();
+      });
+      card.querySelector('[data-act="delete"]').addEventListener('click', () => deleteMessage(m));
+      grid.appendChild(card);
+      return;
+    }
+    card.innerHTML = `
+      <div class="msg-head">
+        <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}${coopPart}</div>
+        <span class="muted small">${escapeHtml(m.time || '')}</span>
+      </div>
+      <p class="msg-title-line">${escapeHtml(titleLine(m.rec || {}))}</p>
+      ${donorLine(m.rec || {}) ? `<p class="msg-donor">${escapeHtml(donorLine(m.rec || {}))}</p>` : ''}
+      ${notesBlock(m.rec || {})}
+      <div class="msg-actions">
+        <button class="primary small" data-act="approve">اعتماد</button>
+        <button class="secondary small danger" data-act="delete">حذف</button>
+      </div>`;
+    card.querySelector('[data-act="approve"]').addEventListener('click', () => approveMessage(m));
+    card.querySelector('[data-act="delete"]').addEventListener('click', () => deleteMessage(m));
+    grid.appendChild(card);
+  });
+}
+
+// حذف رسالة من قائمة الانتظار نهائيًا: مش بتعمل سجل ومش بترجع تاني
+function deleteMessage(msg) {
+  state.listen.feed = state.listen.feed.filter((x) => x !== msg);
+  renderApprove();
+  toast('اتشالت من الانتظار.');
+}
+
+// تعديل نص رسالة فشل تحليلها، وبعد الحفظ بنحاول نحللها تاني
+async function saveEditedMessage(msg) {
+  const text = (msg.draft !== undefined ? msg.draft : msg.text) || '';
+  msg.text = text;
+  msg.editing = false;
+  msg.draft = text;
+  let list = [];
+  let reasons = [];
+  if (!demo) {
+    const res = await parseReport(text);
+    list = res.records || [];
+    reasons = res.reasons || [];
+  }
+  if (list && list.length) {
+    const rec = list[0];
+    msg.failed = false;
+    msg.coop = rec.coop || '';
+    msg.rec = rec;
+    msg.recs = list;
+    toast('اتحللت. تقدر تعتمدها دلوقتي.');
+  } else {
+    msg.failed = true;
+    msg.reasons = reasons;
+    toast('لسه مش متحللة. عدّل النص وحاول تاني.', true);
+  }
+  renderApprove();
+}
+
+async function approveMessage(msg) {
+  if (demo) return toast('وضع المعاينة: الاعتماد بيشتغل داخل التطبيق على ويندوز.', true);
+  const list = (msg.recs && msg.recs.length) ? msg.recs : [];
+  if (!list.length) return toast('الرسالة دي مش متحللة لسجل.', true);
+  let saved = 0;
+  try {
+    for (const rec of list) {
+      const copy = Object.assign({}, rec);
+      delete copy.code;
+      state.records = await tauri.invoke('save_record', { record: copy });
+      saved += 1;
+    }
+  } catch (err) {
+    return toast('تعذر الحفظ: ' + err, true);
+  }
+  state.listen.feed = state.listen.feed.filter((x) => x !== msg);
+  renderApprove();
+  toast('اتعمد ' + saved + ' سجل، ونزل في السجل.');
 }
 
 async function approveRecord(rec) {
@@ -584,22 +812,14 @@ function renderListenGroups() {
   sel.innerHTML = '<option value="">— اختر مجموعة —</option>' + groups.map((g) =>
     '<option value="' + escapeHtml(g.id) + '">' + escapeHtml(g.name) + '</option>').join('');
   if (current) sel.value = current;
-}
-
-function renderListenFeed() {
-  const box = el('listen-feed');
-  const items = state.listen.feed;
-  el('listen-feed-count').textContent = items.length ? items.length + ' رسالة' : '';
-  el('btn-listen-to-setup').disabled = items.length === 0;
-  el('btn-listen-clear').disabled = items.length === 0;
-  if (!items.length) {
-    box.innerHTML = '<div class="empty small">مفيش رسائل لسه.</div>';
-    return;
+  if (!sel.value) {
+    const saved = savedGroup();
+    if (saved) {
+      const pick = groups.find((g) => g.id === saved.id) || groups.find((g) => g.name && g.name === saved.name);
+      if (pick) sel.value = pick.id;
+    }
   }
-  box.innerHTML = items.map((m) =>
-    '<div class="feed-item"><div class="feed-head"><strong>' + escapeHtml(m.name || m.number || '') +
-    '</strong><span class="muted small">' + escapeHtml(m.time || '') + '</span></div>' +
-    '<div class="feed-text">' + escapeHtml(m.text || '') + '</div></div>').join('');
+  renderListen();
 }
 
 function listenAppendToSetup(m) {
@@ -621,6 +841,7 @@ async function refreshListenerState() {
     console.error(err);
   }
   renderListen();
+  if (state.view === 'listen') autoConnectListener();
 }
 
 async function installListener(path) {
@@ -636,42 +857,82 @@ async function installListener(path) {
   }
 }
 
+// المجموعة المختارة بتتحفظ في options.json (مفتاح listen_group) وبتبقى هي الافتراضية
+function savedGroup() {
+  const g = state.options && state.options.listen_group;
+  if (!g || typeof g !== 'object') return null;
+  const id = String(g.id || '');
+  return id ? { id, name: String(g.name || '') } : null;
+}
+
+async function rememberGroup(id, name) {
+  const st = state.listen;
+  st.groupId = id || '';
+  st.groupName = name || '';
+  if (demo) return;
+  const options = Object.assign({}, state.options || {}, {
+    listen_group: id ? { id: id, name: name || '' } : null,
+  });
+  state.options = options;
+  try {
+    await tauri.invoke('save_options', { options });
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// بعد الاتصال: نختار المحفوظ تلقائيًا ونبعته للمستمع يبدأ عليه
+function resumeSavedGroup() {
+  const st = state.listen;
+  const saved = savedGroup();
+  if (!saved || st.groupSent) return;
+  if (st.status === 'listening' || st.status === 'paused') return;
+  st.groupSent = true;
+  tauri.invoke('listen_set_group', { group: saved.id }).catch((err) => {
+    st.groupSent = false;
+    console.error(err);
+  });
+}
+
+// أول ما تفتح تبويب استماع وهو مش متصل: بنجيب الكود لوحده، من غير ما يدوس أي زرار
+let listenAutoTried = false;
+function autoConnectListener() {
+  const st = state.listen;
+  if (demo || listenAutoTried || !st.installed) return;
+  if (st.status === 'connected' || st.status === 'listening' || st.status === 'connecting') return;
+  listenAutoTried = true;
+  st.running = true;
+  st.status = 'connecting';
+  renderListen();
+  tauri.invoke('listen_connect').catch((err) => {
+    listenAutoTried = false;
+    st.running = false;
+    st.status = 'offline';
+    renderListen();
+    toast('تعذر تشغيل المستمع: ' + err, true);
+  });
+}
+
 function renderListen() {
   const st = state.listen;
   const online = st.status === 'connected' || st.status === 'listening';
   const listening = st.status === 'listening';
-  el('listen-install').hidden = demo || st.installed;
-  el('btn-listen-start').disabled = !demo && !st.installed;
-  el('listen-state').textContent = listenStatusText(st);
-  el('listen-state').className = 'status ' + (online ? 'approved' : 'review');
-  el('listen-count').textContent = String(st.count);
-  el('listen-excluded-count').textContent = String(st.excluded.length);
-  // الترتيب: الربط الأول، وبعد ما يتصل تظهر المجموعات ويتفعّل زر الاستماع
-  el('btn-listen-start').textContent = !online
-    ? 'ربط واتس اب'
-    : (listening ? 'استئناف الاستماع' : 'بدء الاستماع');
-  el('listen-groups-box').hidden = !online;
-  el('listen-group-select').disabled = !online || !(st.groups || []).length;
-  el('listen-group').disabled = !online;
-  el('btn-listen-pause').disabled = !listening;
-  el('btn-listen-logout').disabled = !st.running;
-  el('btn-listen-restore').disabled = st.excluded.length === 0;
+  // قبل الربط: سطر الحالة ومربع الكود بس. بعد الربط: الحالة والكومبو والمفتاحين والتلات أزرار.
+  el('listen-offline').hidden = online;
+  el('listen-online').hidden = !online;
+  el('listen-install').hidden = st.installed;
+  el('listen-qr-box').hidden = !st.installed;
   const qr = el('listen-qr');
   if (st.qr) { qr.src = st.qr; qr.hidden = false; } else { qr.hidden = true; }
-  el('listen-qr-note').textContent = st.qr
-    ? 'امسح الكود من واتس اب على الموبايل: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز.'
-    : (online ? 'متصل — مش محتاج كود تاني.' : 'اضغط «ربط واتس اب» وامسح الكود اللي هيظهر.');
+  el('listen-qr-box').classList.toggle('waiting', !st.qr);
+  const sel = el('listen-group-select');
+  sel.disabled = !(st.groups || []).length;
+  el('btn-listen-start').disabled = !sel.value;
+  el('btn-listen-pause').disabled = !listening;
+  el('btn-listen-logout').disabled = !st.running && !online;
   document.querySelectorAll('#listen-modes .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === st.mode);
   });
-  el('listen-mode-note').textContent = st.mode === 'approve'
-    ? 'الوضع: اعتماد — الرسائل بتتجمع هنا، وزرار «إرسال الرسائل إلى تهيئة» بيبعتها للتحليل.'
-    : 'الوضع: تهيئة — كل رسالة بتتضاف تلقائيًا كنص خام في تبويب تهيئة.';
-  const box = el('listen-excluded');
-  box.innerHTML = st.excluded.length
-    ? st.excluded.map((t) => '<div class="excluded-item">' + escapeHtml(t) + '</div>').join('')
-    : '<div class="empty small">لا توجد رسائل مستبعدة.</div>';
-  renderListenFeed();
 }
 
 function listenPayload(p) {
@@ -684,6 +945,7 @@ function listenPayload(p) {
     if (p.state === 'connected') {
       st.status = 'connected';
       st.qr = '';
+      st.groupSent = false;
       if (!demo) tauri.invoke('listen_groups').catch(() => {});
     } else if (p.state === 'listening') {
       st.status = 'listening';
@@ -696,6 +958,7 @@ function listenPayload(p) {
       st.qr = '';
       st.running = false;
       st.groups = [];
+      st.groupSent = false;
       renderListenGroups();
     } else if (p.state !== 'pong') {
       st.status = 'connecting';
@@ -703,11 +966,14 @@ function listenPayload(p) {
   } else if (p.ev === 'groups') {
     st.groups = p.items || [];
     renderListenGroups();
+    resumeSavedGroup();
   } else if (p.ev === 'msg') {
     st.count += 1;
-    st.feed.unshift({ time: p.time, name: p.name, number: p.number, text: p.text });
-    if (st.feed.length > 300) st.feed.length = 300;
-    if (st.mode === 'clean') listenAppendToSetup(p);
+    if (st.mode === 'clean') {
+      listenAppendToSetup(p);
+    } else {
+      queueMessage(p);
+    }
   } else if (p.ev === 'delete') {
     st.excluded.push('طلب حذف للرسالة: ' + (p.id || ''));
   } else if (p.ev === 'error') {
@@ -716,6 +982,8 @@ function listenPayload(p) {
     st.running = false;
     st.status = 'offline';
     st.qr = '';
+    st.groupSent = false;
+    listenAutoTried = false;
   } else if (p.message) {
     console.log('[listener]', p.message);
   }
@@ -749,6 +1017,10 @@ async function saveOptions() {
     parsed = JSON.parse(el('options-json').value);
   } catch (e) {
     return toast('الخيارات ليست JSON صالحًا.', true);
+  }
+  if (parsed.listen_group === undefined) {
+    const saved = savedGroup();
+    if (saved) parsed.listen_group = saved;
   }
   state.options = parsed;
   if (!demo) await tauri.invoke('save_options', { options: parsed });
@@ -882,6 +1154,22 @@ function wireEvents() {
       renderListen();
     });
   });
+  el('listen-group-select').addEventListener('change', async () => {
+    const sel = el('listen-group-select');
+    const id = sel.value;
+    if (!id) return;
+    const g = (state.listen.groups || []).find((x) => x.id === id);
+    await rememberGroup(id, g ? g.name : '');
+    renderListen();
+    if (state.listen.status === 'listening' && !demo) {
+      try {
+        await tauri.invoke('listen_set_group', { group: id });
+        toast('اتغيرت المجموعة، وبقت هي الافتراضية.');
+      } catch (err) {
+        toast('تعذر تغيير المجموعة: ' + err, true);
+      }
+    }
+  });
   el('btn-listen-start').addEventListener('click', async () => {
     const st = state.listen;
     const online = st.status === 'connected' || st.status === 'listening';
@@ -903,11 +1191,14 @@ function wireEvents() {
       return;
     }
     // الخطوة التانية: اختيار المجموعة بعد ما بقى في اتصال
-    const group = (el('listen-group-select').value || el('listen-group').value || '').trim();
+    const group = (el('listen-group-select').value || '').trim();
     if (!group) return toast('اختار المجموعة الأول.', true);
     try {
       await tauri.invoke('listen_set_group', { group });
       st.status = 'listening';
+      st.groupSent = true;
+      const picked = (st.groups || []).find((x) => x.id === group);
+      await rememberGroup(group, picked ? picked.name : '');
       renderListen();
       toast('المستمع شغال على المجموعة.');
     } catch (err) {
@@ -922,33 +1213,39 @@ function wireEvents() {
     renderListen();
     toast('الاستماع متوقف مؤقتًا.');
   });
+  // إيقاف نهائي: بيقفل المستمع بس، والجلسة بتفضل متصلة
   el('btn-listen-logout').addEventListener('click', async () => {
-    if (!demo) {
-      try { await tauri.invoke('listen_logout'); } catch (err) { console.error(err); }
+    if (demo) return toast('وضع المعاينة: الإيقاف بيشتغل داخل التطبيق على ويندوز.', true);
+    try {
+      await tauri.invoke('listen_quit');
+    } catch (err) {
+      toast('تعذر إيقاف المستمع: ' + err, true);
+      return;
+    }
+    state.listen.running = false;
+    state.listen.status = 'offline';
+    state.listen.qr = '';
+    state.listen.groupSent = false;
+    listenAutoTried = false;
+    renderListen();
+    toast('اتوقف الاستماع، والجلسة لسه متصلة.');
+  });
+  // تسجيل خروج: بيخرج من واتس اب ويمسح الجلسة
+  el('btn-listen-signout').addEventListener('click', async () => {
+    if (demo) return toast('وضع المعاينة: تسجيل الخروج بيشتغل داخل التطبيق على ويندوز.', true);
+    try {
+      await tauri.invoke('listen_logout');
+    } catch (err) {
+      toast('تعذر تسجيل الخروج: ' + err, true);
+      return;
     }
     state.listen.running = false;
     state.listen.status = 'logged_out';
     state.listen.qr = '';
+    state.listen.groupSent = false;
+    listenAutoTried = false;
     renderListen();
     toast('تم تسجيل الخروج. المرة الجاية هيظهر كود جديد.');
-  });
-  el('btn-listen-restore').addEventListener('click', () => {
-    state.listen.excluded = [];
-    renderListen();
-    toast('تم استرجاع الرسائل المستبعدة.');
-  });
-  el('btn-listen-to-setup').addEventListener('click', () => {
-    const lines = state.listen.feed.slice().reverse().map((m) =>
-      '[' + (m.time || '') + '] ' + (m.name || m.number || '') + ': ' + (m.text || ''));
-    if (!lines.length) return;
-    const box = el('setup-text');
-    box.value = (box.value ? box.value + '\n' : '') + lines.join('\n');
-    setView('setup');
-    toast('اتحطت في تهيئة. اضغط «تحليل النص».');
-  });
-  el('btn-listen-clear').addEventListener('click', () => {
-    state.listen.feed = [];
-    renderListen();
   });
 
   el('import-file').addEventListener('change', (e) => {

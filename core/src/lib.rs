@@ -584,27 +584,52 @@ pub fn parse_whatsapp_with_options(text: &str, options: &Value) -> Vec<Value> {
 fn parse_whatsapp_with(text: &str, settings: &parse::settings::ParseSettings) -> Vec<Value> {
     let mem = parse::record::Memory::default();
     let out = parse::all::parse_all(text, 1, settings, &mem);
-    out.records
-        .iter()
-        .map(|r| {
-            json!({
-                "no": r.no,
-                "category": r.category,
-                "coop": r.coop,
-                "quantity": r.quantity,
-                "animal": r.animal,
-                "purpose": r.purpose,
-                "intention": r.intention,
-                "title1": "",
-                "notes": r.notes,
-                "flags": r.flags,
-                "slaughter": r.slaughter,
-                "donors": r.donors.iter().map(|d| json!({
-                    "title1": d.title1, "title2": d.title2, "name": d.name,
-                    "gender": d.gender, "hint": d.hint, "sook": d.sook,
-                    "intention": d.intention,
-                })).collect::<Vec<_>>(),
-            })
-        })
-        .collect()
+    out.records.iter().map(record_value).collect()
+}
+
+/// سجل من المحلل -> JSON بنفس شكل اللي التطبيق بيستقبله.
+fn record_value(r: &parse::all::Record) -> Value {
+    json!({
+        "no": r.no,
+        "category": r.category,
+        "coop": r.coop,
+        "quantity": r.quantity,
+        "animal": r.animal,
+        "purpose": r.purpose,
+        "intention": r.intention,
+        "title1": "",
+        "notes": r.notes,
+        "flags": r.flags,
+        "slaughter": r.slaughter,
+        "donors": r.donors.iter().map(|d| json!({
+            "title1": d.title1, "title2": d.title2, "name": d.name,
+            "gender": d.gender, "hint": d.hint, "sook": d.sook,
+            "intention": d.intention,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// تحليل + أسباب الرفض اللي المحلل رجّعها بنصه العربي، عشان شاشة الاعتماد
+/// تقدر تعرض سبب فشل الرسالة الحقيقي بدل نص عام.
+pub fn parse_whatsapp_report(text: &str, options: &Value) -> Value {
+    let settings = parse::settings::ParseSettings::from_options(options);
+    let mem = parse::record::Memory::default();
+    let out = parse::all::parse_all(text, 1, &settings, &mem);
+    let records: Vec<Value> = out.records.iter().map(record_value).collect();
+    let mut reasons: Vec<String> = Vec::new();
+    for r in out.excluded.iter() {
+        for f in r.flags.iter() {
+            if !reasons.contains(f) {
+                reasons.push(f.clone());
+            }
+        }
+    }
+    if records.is_empty() && reasons.is_empty() && out.ignored > 0 {
+        reasons.push("مفيش سطر بداية (عدد ونوع) في الرسالة".to_string());
+    }
+    json!({
+        "records": records,
+        "reasons": reasons,
+        "ignored": out.ignored,
+    })
 }

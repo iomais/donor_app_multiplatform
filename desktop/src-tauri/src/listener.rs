@@ -238,6 +238,15 @@ pub fn listen_pause(listener: tauri::State<'_, Listener>) -> Result<Value, Strin
     Ok(json!({"ok": true}))
 }
 
+/// إيقاف المستمع بس (من غير تسجيل خروج): الجلسة بتفضل متصلة، وأول ما يتشغل تاني بيكمل عليها.
+#[tauri::command]
+pub fn listen_quit(listener: tauri::State<'_, Listener>) -> Result<Value, String> {
+    let _ = send(&listener, json!({"cmd": "quit"}));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    listener.kill();
+    Ok(json!({"ok": true}))
+}
+
 #[tauri::command]
 pub fn listen_groups(listener: tauri::State<'_, Listener>) -> Result<Value, String> {
     send(&listener, json!({"cmd": "groups"}))?;

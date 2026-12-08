@@ -174,6 +174,19 @@ fn parse_whatsapp_text(
     Ok(donor_core::parse_whatsapp_with_options(&text, &options))
 }
 
+/// نفس التحليل، بس بيرجّع كمان أسباب الرفض اللي المحلل طلعها (عشان الكارت الأحمر).
+#[tauri::command]
+fn parse_whatsapp_report(
+    state: tauri::State<'_, AppState>,
+    text: String,
+) -> Result<Value, String> {
+    let options = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        store.load_options().unwrap_or_else(|_| serde_json::json!({}))
+    };
+    Ok(donor_core::parse_whatsapp_report(&text, &options))
+}
+
 /// تغيير حالة سجل (اعتماد / إرجاع للمراجعة).
 #[tauri::command]
 fn set_status(state: tauri::State<'_, AppState>, code: String, status: String) -> Result<Vec<Value>, String> {
@@ -306,12 +319,13 @@ fn main() {
             archive_records,
             load_options,
             save_options,
-            parse_txt_text, parse_whatsapp_text,
+            parse_txt_text, parse_whatsapp_text, parse_whatsapp_report,
             set_status,
             record_card,
             listener::listen_connect,
             listener::listen_set_group,
             listener::listen_pause,
+            listener::listen_quit,
             listener::listen_groups,
             listener::listen_logout,
             listener::listen_status,
