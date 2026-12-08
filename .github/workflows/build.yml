@@ -100,7 +100,17 @@ jobs:
         with:
           python-version: '3.11'
 
+      # كاش ملف المستمع: لو desktop/sidecar/listener.py ما اتغيرش، منعيدش بناءه
+      # (الخطوة دي أطول خطوة في الجوب، وكانت بتشتغل في كل push حتى لتغييرات الأندرويد)
+      - name: كاش المستمع
+        id: cache-listener
+        uses: actions/cache@v4
+        with:
+          path: dist/donor_listener.exe
+          key: listener-exe-${{ hashFiles('desktop/sidecar/listener.py') }}
+
       - name: بناء المستمع (sidecar)
+        if: steps.cache-listener.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
