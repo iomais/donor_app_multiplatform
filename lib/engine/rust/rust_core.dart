@@ -117,6 +117,9 @@ class RustCore {
     }
   }
 
+  /// نفس المكتبة اللي بيحمّلها المحرك (بيستخدمها عميل الموقع).
+  static DynamicLibrary openLibrary() => _open();
+
   static DynamicLibrary _open() {
     if (Platform.isAndroid) {
       return DynamicLibrary.open('libdonor_ffi.so');
@@ -213,5 +216,136 @@ class RustCore {
     } finally {
       malloc.free(input);
     }
+  }
+}
+
+// ============================================================
+// عميل الموقع (دخول/رفع/حذف/تحميل) — نفس كود Rust اللي سطح المكتب بيستخدمه.
+// كل الطلبات بتحصل في isolate منفصل عشان الواجهة ما تتجمدش.
+// ============================================================
+typedef _SiteOpenC = Pointer<Utf8> Function(
+    Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
+typedef _SiteOpenDart = Pointer<Utf8> Function(
+    Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
+typedef _Site1C = Pointer<Utf8> Function(Int64);
+typedef _Site1Dart = Pointer<Utf8> Function(int);
+typedef _Site2C = Pointer<Utf8> Function(Int64, Pointer<Utf8>);
+typedef _Site2Dart = Pointer<Utf8> Function(int, Pointer<Utf8>);
+
+/// واجهة الموقع من مكتبة Rust المشتركة.
+class RustSite {
+  RustSite._(DynamicLibrary lib)
+      : _open = lib.lookupFunction<_SiteOpenC, _SiteOpenDart>('donor_site_open'),
+        _login = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_login'),
+        _upload = lib.lookupFunction<_Site2C, _Site2Dart>('donor_site_upload'),
+        _search = lib.lookupFunction<_Site2C, _Site2Dart>('donor_site_search'),
+        _delete = lib.lookupFunction<_Site2C, _Site2Dart>('donor_site_delete'),
+        _cookies = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_cookies'),
+        _cancel = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_cancel'),
+        _close = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_close'),
+        _free = lib.lookupFunction<_FreeC, _FreeDart>('donor_free');
+
+  final _SiteOpenDart _open;
+  final _Site1Dart _login;
+  final _Site2Dart _upload;
+  final _Site2Dart _search;
+  final _Site2Dart _delete;
+  final _Site1Dart _cookies;
+  final _Site1Dart _cancel;
+  final _Site1Dart _close;
+  final _FreeDart _free;
+
+  static RustSite? _inst;
+
+  static RustSite _load() =>
+      _inst ??= RustSite._(RustCore.openLibrary());
+
+  Map<String, dynamic> _read(Pointer<Utf8> out) {
+    if (out == nullptr) return const <String, dynamic>{'ok': false, 'error': 'null result'};
+    try {
+      final data = jsonDecode(out.toDartString());
+      if (data is Map<String, dynamic>) return data;
+      return <String, dynamic>{'ok': false, 'error': 'bad json'};
+    } catch (e) {
+      return <String, dynamic>{'ok': false, 'error': '$e'};
+    } finally {
+      _free(out);
+    }
+  }
+
+  /// نداء متزامن (بيتنفّذ في الـisolate اللي بينادي).
+  static Map<String, dynamic> call(int handle, String op, [String arg = '']) {
+    final api = _load();
+    switch (op) {
+      case 'login':
+        return api._read(api._login(handle));
+      case 'cookies':
+        return api._read(api._cookies(handle));
+      case 'cancel':
+        return api._read(api._cancel(handle));
+      case 'close':
+        return api._read(api._close(handle));
+      case 'upload':
+      case 'search':
+      case 'delete':
+        final fn = op == 'upload'
+            ? api._upload
+            : op == 'search'
+                ? api._search
+                : api._delete;
+        final a = arg.toNativeUtf8();
+        try {
+          return api._read(fn(handle, a));
+        } finally {
+          malloc.free(a);
+        }
+      default:
+        return <String, dynamic>{'ok': false, 'error': 'bad op $op'};
+    }
+  }
+
+  /// نفس النداء بس في isolate منفصل.
+  static Future<Map<String, dynamic>> run(int handle, String op,
+          [String arg = '']) =>
+      Isolate.run(() => call(handle, op, arg));
+
+  /// فتح جلسة جديدة ويرجّع رقمها.
+  /// [dir] مجلد البيانات (عدادات الأكواد) و[options] محتوى lists.json —
+  /// بيتستخدموا لو السجل جاي من غير كود.
+  static Future<int> open(String user, String pass,
+      [String dir = '', String options = '{}']) async {
+    final res = await Isolate.run(() {
+      final api = _load();
+      final u = user.toNativeUtf8();
+      final p = pass.toNativeUtf8();
+      final d = dir.toNativeUtf8();
+      final o = options.toNativeUtf8();
+      try {
+        return api._read(api._open(u, p, d, o));
+      } finally {
+        malloc.free(u);
+        malloc.free(p);
+        malloc.free(d);
+        malloc.free(o);
+      }
+    });
+    final handle = (res['handle'] as num?)?.toInt() ?? -1;
+    if (res['ok'] != true || handle < 0) {
+      throw StateError('${res['error'] ?? 'site open failed'}');
+    }
+    return handle;
+  }
+
+  /// إيقاف فوري من غير ما نستنى isolate (بيتنادى من الـisolate الرئيسي).
+  static void cancelNow(int handle) {
+    try {
+      call(handle, 'cancel');
+    } catch (_) {}
+  }
+
+  static void closeNow(int handle) {
+    try {
+      call(handle, 'close');
+    } catch (_) {}
   }
 }

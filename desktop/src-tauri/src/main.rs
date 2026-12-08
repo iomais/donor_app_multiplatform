@@ -697,11 +697,11 @@ fn main() {
                 .app_data_dir()
                 .unwrap_or_else(|_| std::path::PathBuf::from("."));
             app.manage(AppState {
-                store: Mutex::new(Store::new(dir)),
+                store: Mutex::new(Store::new(dir.clone())),
                 gender_memory: Mutex::new(load_gender_memory()),
             });
             app.manage(listener::Listener::new());
-            app.manage(site::SiteState::new());
+            app.manage(site::SiteState::new(dir));
             app.manage(std::sync::Arc::new(browser::BrowserState::new()));
             Ok(())
         })

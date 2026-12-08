@@ -293,3 +293,263 @@ pub extern "C" fn donor_pdf_warnings() -> *mut c_char {
         .unwrap_or_default();
     into_c(serde_json::json!(list).to_string())
 }
+
+// ============================================================
+// عميل الموقع (رفع / حذف / تحميل) — نفس المحرك لسطح المكتب وأندرويد
+// ============================================================
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use donor_core::site::{SiteClient, SiteRow};
+
+struct SiteEntry {
+    client: Arc<Mutex<SiteClient>>,
+    cancel: Arc<AtomicBool>,
+}
+
+static SITE_HANDLES: Mutex<Vec<Option<SiteEntry>>> = Mutex::new(Vec::new());
+
+fn json_str(v: Option<&serde_json::Value>) -> String {
+    match v {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+        None => String::new(),
+    }
+}
+
+fn read_c(ptr: *const c_char) -> String {
+    if ptr.is_null() {
+        return String::new();
+    }
+    unsafe { CStr::from_ptr(ptr) }.to_string_lossy().to_string()
+}
+
+fn err_json(msg: &str) -> *mut c_char {
+    into_c(serde_json::json!({"ok": false, "error": msg}).to_string())
+}
+
+fn with_client<F>(handle: i64, f: F) -> *mut c_char
+where
+    F: FnOnce(&Arc<Mutex<SiteClient>>, &Arc<AtomicBool>) -> *mut c_char,
+{
+    let guard = match SITE_HANDLES.lock() {
+        Ok(g) => g,
+        Err(_) => return err_json("registry poisoned"),
+    };
+    let entry = match guard.get(handle as usize).and_then(|e| e.as_ref()) {
+        Some(e) => e,
+        None => return err_json("bad handle"),
+    };
+    let client = entry.client.clone();
+    let cancel = entry.cancel.clone();
+    drop(guard);
+    f(&client, &cancel)
+}
+
+/// فتح عميل: بيرجّع {"handle": N}
+#[no_mangle]
+pub extern "C" fn donor_site_open(
+    user_ptr: *const c_char,
+    pass_ptr: *const c_char,
+    dir_ptr: *const c_char,
+    options_ptr: *const c_char,
+) -> *mut c_char {
+    let user = read_c(user_ptr);
+    let pass = read_c(pass_ptr);
+    let dir = read_c(dir_ptr);
+    let options_raw = read_c(options_ptr);
+    let mut client = SiteClient::new(&user, &pass);
+    let cancel = Arc::new(AtomicBool::new(false));
+    client.set_cancel_flag(cancel.clone());
+    if !dir.trim().is_empty() {
+        let codes = donor_core::codes::Codes::new(dir.trim());
+        let options: serde_json::Value = serde_json::from_str(&options_raw)
+            .unwrap_or_else(|_| serde_json::json!({}));
+        client.set_code_generator(Arc::new(move |record: &serde_json::Value| {
+            let taken = std::collections::HashSet::new();
+            donor_core::codes::make_code(&codes, record, &taken, None, true, &options)
+        }));
+    }
+    let entry = SiteEntry {
+        client: Arc::new(Mutex::new(client)),
+        cancel,
+    };
+    let mut guard = match SITE_HANDLES.lock() {
+        Ok(g) => g,
+        Err(_) => return err_json("registry poisoned"),
+    };
+    let handle = guard.len();
+    guard.push(Some(entry));
+    into_c(serde_json::json!({"ok": true, "handle": handle}).to_string())
+}
+
+/// تسجيل الدخول + قراءة خرايط الأرقام -> {"ok":bool,"error":..,"maps":{..}}
+#[no_mangle]
+pub extern "C" fn donor_site_login(handle: i64) -> *mut c_char {
+    with_client(handle, |client, _cancel| {
+        let mut guard = match client.lock() {
+            Ok(g) => g,
+            Err(_) => return err_json("client poisoned"),
+        };
+        guard.reset_cancel();
+        match guard.login() {
+            Ok(()) => into_c(
+                serde_json::json!({
+                    "ok": true,
+                    "logged_in": guard.logged_in,
+                    "default_code": guard.default_code,
+                    "maps": guard.maps(),
+                })
+                .to_string(),
+            ),
+            Err(e) => into_c(serde_json::json!({"ok": false, "error": e}).to_string()),
+        }
+    })
+}
+
+/// رفع سجل واحد (JSON السجل من التطبيق).
+#[no_mangle]
+pub extern "C" fn donor_site_upload(handle: i64, record_ptr: *const c_char) -> *mut c_char {
+    let raw = read_c(record_ptr);
+    let record: serde_json::Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => return err_json(&format!("سجل غير صالح: {e}")),
+    };
+    with_client(handle, |client, _cancel| {
+        let mut guard = match client.lock() {
+            Ok(g) => g,
+            Err(_) => return err_json("client poisoned"),
+        };
+        let out = guard.upload(&record);
+        into_c(
+            serde_json::json!({
+                "ok": out.ok,
+                "code": out.code,
+                "site_code": out.site_code,
+                "reason": out.reason,
+            })
+            .to_string(),
+        )
+    })
+}
+
+fn rows_json(rows: &[SiteRow]) -> serde_json::Value {
+    serde_json::json!(rows
+        .iter()
+        .map(|r| serde_json::json!({"id": r.id, "code": r.code, "names": r.names}))
+        .collect::<Vec<_>>())
+}
+
+/// بحث بأكواد (JSON array) -> {"ok":bool,"rows":[{id,code,names}]}
+#[no_mangle]
+pub extern "C" fn donor_site_search(handle: i64, codes_ptr: *const c_char) -> *mut c_char {
+    let raw = read_c(codes_ptr);
+    let codes: Vec<String> = match serde_json::from_str::<Vec<serde_json::Value>>(&raw) {
+        Ok(list) => list.iter().map(|v| json_str(Some(v))).collect(),
+        Err(_) => raw
+            .split('\n')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+    };
+    with_client(handle, |client, _cancel| {
+        let mut guard = match client.lock() {
+            Ok(g) => g,
+            Err(_) => return err_json("client poisoned"),
+        };
+        match guard.search_rows(&codes) {
+            Ok(rows) => into_c(
+                serde_json::json!({"ok": true, "rows": rows_json(&rows)}).to_string(),
+            ),
+            Err(e) => into_c(serde_json::json!({"ok": false, "error": e}).to_string()),
+        }
+    })
+}
+
+/// حذف بأكواد (فاضي = كل اللي على الموقع) -> {"ok","deleted","failed","stopped"}
+#[no_mangle]
+pub extern "C" fn donor_site_delete(handle: i64, codes_ptr: *const c_char) -> *mut c_char {
+    let raw = read_c(codes_ptr);
+    let codes: Vec<String> = match serde_json::from_str::<Vec<serde_json::Value>>(&raw) {
+        Ok(list) => list.iter().map(|v| json_str(Some(v))).collect(),
+        Err(_) => raw
+            .split('\n')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+    };
+    with_client(handle, |client, _cancel| {
+        let mut guard = match client.lock() {
+            Ok(g) => g,
+            Err(_) => return err_json("client poisoned"),
+        };
+        guard.reset_cancel();
+        match guard.delete_by_codes(&codes) {
+            Ok(out) => into_c(
+                serde_json::json!({
+                    "ok": true,
+                    "deleted": out.deleted,
+                    "failed": out.failed,
+                    "stopped": out.stopped,
+                    "missing": out.missing,
+                    "codes": out.deleted_codes,
+                })
+                .to_string(),
+            ),
+            Err(e) => into_c(serde_json::json!({"ok": false, "error": e}).to_string()),
+        }
+    })
+}
+
+/// الكوكيز الحالية (نفس اللي البايثون بيبعتها) -> {"ok","cookies":[[name,value]]}
+#[no_mangle]
+pub extern "C" fn donor_site_cookies(handle: i64) -> *mut c_char {
+    with_client(handle, |client, _cancel| {
+        let guard = match client.lock() {
+            Ok(g) => g,
+            Err(_) => return err_json("client poisoned"),
+        };
+        let list: Vec<serde_json::Value> = guard
+            .cookies()
+            .into_iter()
+            .map(|(k, v)| serde_json::json!([k, v]))
+            .collect();
+        into_c(
+            serde_json::json!({"ok": true, "logged_in": guard.logged_in, "cookies": list})
+                .to_string(),
+        )
+    })
+}
+
+/// إيقاف العملية الجارية (بيتنادى من ثريد تاني).
+#[no_mangle]
+pub extern "C" fn donor_site_cancel(handle: i64) -> *mut c_char {
+    let guard = match SITE_HANDLES.lock() {
+        Ok(g) => g,
+        Err(_) => return err_json("registry poisoned"),
+    };
+    match guard.get(handle as usize).and_then(|e| e.as_ref()) {
+        Some(entry) => {
+            entry.cancel.store(true, Ordering::SeqCst);
+            into_c(serde_json::json!({"ok": true}).to_string())
+        }
+        None => err_json("bad handle"),
+    }
+}
+
+/// قفل العميل وتحريره.
+#[no_mangle]
+pub extern "C" fn donor_site_close(handle: i64) -> *mut c_char {
+    let mut guard = match SITE_HANDLES.lock() {
+        Ok(g) => g,
+        Err(_) => return err_json("registry poisoned"),
+    };
+    let idx = handle as usize;
+    if idx < guard.len() {
+        guard[idx] = None;
+        into_c(serde_json::json!({"ok": true}).to_string())
+    } else {
+        err_json("bad handle")
+    }
+}

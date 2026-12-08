@@ -1,0 +1,1328 @@
+//! عميل الموقع (API) — نسخة واحدة بيستخدمها سطح المكتب وأندرويد.
+//!
+//! كل الحقول والقيم هنا منقولة حرفيًا من عميل البايثون اللي بيرفع فعلاً
+//! (نفس أسماء حقول الفورم، نفس `quota`، نفس `_method=DELETE`)، من غير أي
+//! بيانات دخول: الحساب بيجي من إعدادات التطبيق.
+
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+pub const SITE: &str = "https://app.ommah-waheda.org";
+const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+/// خريطة الفئة اللي في البايثون.
+const CATEGORY_MAP: &[(&str, &str)] = &[("مؤسسة أمة_واحدة", "ذبائح امه واحده")];
+
+/// أرقام الأنواع زي البايثون بالحرف.
+fn animal_map() -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    for (k, v) in [("خروف", "1"), ("جدي", "2"), ("ماعز", "2"), ("بقرة", "3"), ("جمل", "4")] {
+        m.insert(k.to_string(), v.to_string());
+    }
+    m
+}
+
+/// أرقام الأغراض زي البايثون بالحرف.
+fn purpose_map() -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    for (k, v) in [
+        ("أضحية", "1"), ("udhiyah", "1"), ("1", "1"),
+        ("صدقة", "2"), ("sadaqah", "2"), ("2", "2"),
+        ("عقيقة", "3"), ("aqiqah", "3"), ("3", "3"),
+        ("نذر", "4"), ("nazr", "4"), ("4", "4"),
+    ] {
+        m.insert(k.to_string(), v.to_string());
+    }
+    m
+}
+
+/// رد الموقع بعد متابعة التحويلات.
+#[derive(Clone, Debug, Default)]
+pub struct Resp {
+    pub status: u16,
+    pub final_url: String,
+    pub body: Vec<u8>,
+    pub content_type: String,
+    pub disposition: String,
+}
+
+impl Resp {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).to_string()
+    }
+    pub fn is_login(&self) -> bool {
+        self.final_url.contains("/login")
+    }
+    pub fn is_create(&self) -> bool {
+        self.final_url.contains("/sacrifices/create")
+    }
+}
+
+/// صف من صفحة السجلات على الموقع.
+#[derive(Clone, Debug)]
+pub struct SiteRow {
+    pub id: i64,
+    pub code: String,
+    pub names: String,
+}
+
+/// نتيجة الحذف.
+#[derive(Clone, Debug, Default)]
+pub struct DeleteOutcome {
+    pub deleted: usize,
+    pub failed: usize,
+    pub stopped: bool,
+    /// أكواد مطلوب حذفها ومالقيناهاش على الموقع.
+    pub missing: usize,
+    /// أكواد الصفوف اللي اتحذفت فعلاً.
+    pub deleted_codes: Vec<String>,
+}
+
+/// نتيجة رفع سجل واحد.
+#[derive(Clone, Debug)]
+pub struct UploadOutcome {
+    pub ok: bool,
+    pub code: String,
+    pub site_code: Option<String>,
+    pub reason: String,
+}
+
+/// عميل الموقع: كوكيز + توكن + خرايط الأرقام + الإيقاف.
+pub struct SiteClient {
+    user: String,
+    pass: String,
+    cookies: BTreeMap<String, String>,
+    xsrf: String,
+    csrf: String,
+    create_url: String,
+    category_ids: BTreeMap<String, String>,
+    animal_ids: BTreeMap<String, String>,
+    purpose_ids: BTreeMap<String, String>,
+    pub default_code: String,
+    pub logged_in: bool,
+    /// مولّد الكود لو السجل جاي من غير كود (نفس make_code بتاع البايثون).
+    code_gen: Option<Arc<dyn Fn(&Value) -> String + Send + Sync>>,
+    cancel: Arc<AtomicBool>,
+    agent: ureq::Agent,
+}
+
+impl SiteClient {
+    pub fn new(user: &str, pass: &str) -> SiteClient {
+        SiteClient {
+            user: user.to_string(),
+            pass: pass.to_string(),
+            cookies: BTreeMap::new(),
+            xsrf: String::new(),
+            csrf: String::new(),
+            create_url: format!("{SITE}/sacrifices"),
+            category_ids: BTreeMap::new(),
+            animal_ids: animal_map(),
+            purpose_ids: purpose_map(),
+            default_code: String::new(),
+            logged_in: false,
+            code_gen: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+            agent: ureq::AgentBuilder::new().redirects(0).build(),
+        }
+    }
+
+    // ------------------------------------------------ إيقاف
+    /// ربط مولّد الكود (بيستخدم عدادات التطبيق زي البايثون).
+    pub fn set_code_generator(&mut self, f: Arc<dyn Fn(&Value) -> String + Send + Sync>) {
+        self.code_gen = Some(f);
+    }
+
+    /// ربط علم الإيقاف بعلم خارجي (الواجهة تقدر توقّف من غير ما تستنى العميل).
+    pub fn set_cancel_flag(&mut self, flag: Arc<AtomicBool>) {
+        self.cancel = flag;
+    }
+
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+    pub fn reset_cancel(&self) {
+        self.cancel.store(false, Ordering::SeqCst);
+    }
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn cookies(&self) -> Vec<(String, String)> {
+        self.cookies.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    fn cookie_header(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for (k, v) in self.cookies.iter() {
+            parts.push(format!("{k}={v}"));
+        }
+        parts.join("; ")
+    }
+
+    fn store_set_cookie(&mut self, raw: &str) {
+        let first = raw.split(';').next().unwrap_or("").trim();
+        if let Some(eq) = first.find('=') {
+            let name = first[..eq].trim().to_string();
+            let value = first[eq + 1..].trim().to_string();
+            if name.is_empty() {
+                return;
+            }
+            if value.is_empty() {
+                self.cookies.remove(&name);
+            } else {
+                self.cookies.insert(name, value);
+            }
+        }
+        // زي _sync_xsrf_header في البايثون
+        if let Some(v) = self.cookies.get("XSRF-TOKEN").cloned() {
+            let tok = url_decode(&v).trim().to_string();
+            if !tok.is_empty() {
+                self.xsrf = tok;
+            }
+        }
+    }
+
+    // ------------------------------------------------ HTTP
+    fn call(
+        &mut self,
+        method: &str,
+        url: &str,
+        body: Option<(String, String)>,
+        referer: Option<&str>,
+        ajax: bool,
+        timeout_secs: u64,
+    ) -> Result<Resp, String> {
+        let mut current = url.to_string();
+        let mut verb = method.to_string();
+        let mut payload = body;
+        for _hop in 0..10 {
+            let mut req = self
+                .agent
+                .request(&verb, &current)
+                .timeout(Duration::from_secs(timeout_secs))
+                .set("User-Agent", UA)
+                .set("Accept", "application/json, text/html, application/pdf, */*")
+                .set("Accept-Language", "ar,en;q=0.9")
+                .set("Origin", SITE);
+            let cookie = self.cookie_header();
+            if !cookie.is_empty() {
+                req = req.set("Cookie", &cookie);
+            }
+            if let Some(r) = referer {
+                req = req.set("Referer", r);
+            }
+            if ajax {
+                req = req.set("X-Requested-With", "XMLHttpRequest");
+            }
+            if !self.xsrf.is_empty() {
+                req = req.set("X-XSRF-TOKEN", &self.xsrf);
+            }
+            if !self.csrf.is_empty() {
+                req = req.set("X-CSRF-TOKEN", &self.csrf);
+            }
+            let result = match payload.take() {
+                Some((ctype, text)) => req.set("Content-Type", &ctype).send_string(&text),
+                None => req.call(),
+            };
+            let (status, location, ctype, disposition, cookies, body_bytes) = match result {
+                Ok(r) => {
+                    let status = r.status();
+                    let location = r.header("location").map(|s| s.to_string());
+                    let ctype = r.header("content-type").unwrap_or("").to_string();
+                    let disposition = r.header("content-disposition").unwrap_or("").to_string();
+                    let cookies: Vec<String> =
+                        r.all("set-cookie").iter().map(|s| s.to_string()).collect();
+                    let mut buf: Vec<u8> = Vec::new();
+                    r.into_reader()
+                        .read_to_end(&mut buf)
+                        .map_err(|e| format!("تعذر قراءة رد الموقع: {e}"))?;
+                    (status, location, ctype, disposition, cookies, buf)
+                }
+                Err(ureq::Error::Status(status, r)) => {
+                    let location = r.header("location").map(|s| s.to_string());
+                    let ctype = r.header("content-type").unwrap_or("").to_string();
+                    let disposition = r.header("content-disposition").unwrap_or("").to_string();
+                    let cookies: Vec<String> =
+                        r.all("set-cookie").iter().map(|s| s.to_string()).collect();
+                    let mut buf: Vec<u8> = Vec::new();
+                    let _ = r.into_reader().read_to_end(&mut buf);
+                    (status, location, ctype, disposition, cookies, buf)
+                }
+                Err(e) => return Err(format!("تعذر الاتصال بالموقع: {e}")),
+            };
+            for c in cookies.iter() {
+                self.store_set_cookie(c);
+            }
+            if matches!(status, 301 | 302 | 303 | 307 | 308) {
+                if let Some(loc) = location {
+                    current = absolute_url(&current, &loc);
+                    if status != 307 && status != 308 {
+                        verb = "GET".to_string();
+                        payload = None;
+                    }
+                    continue;
+                }
+            }
+            return Ok(Resp {
+                status,
+                final_url: current,
+                body: body_bytes,
+                content_type: ctype,
+                disposition,
+            });
+        }
+        Err("الموقع لفّ على تحويلات كتير.".to_string())
+    }
+
+    fn get(&mut self, url: &str) -> Result<Resp, String> {
+        self.call("GET", url, None, None, false, 15)
+    }
+
+    fn get_slow(&mut self, url: &str) -> Result<Resp, String> {
+        self.call("GET", url, None, None, false, 25)
+    }
+
+    /// POST بترميز الفورم مع نفس هيدرات البايثون (`_post_headers`).
+    fn post_form(
+        &mut self,
+        url: &str,
+        fields: &[(String, String)],
+        referer: &str,
+        token: &str,
+        timeout_secs: u64,
+    ) -> Result<Resp, String> {
+        let mut body = String::new();
+        for (k, v) in fields.iter() {
+            if !body.is_empty() {
+                body.push('&');
+            }
+            body.push_str(&pct(k));
+            body.push('=');
+            body.push_str(&pct(v));
+        }
+        if !token.is_empty() {
+            self.csrf = token.to_string();
+        }
+        self.call(
+            "POST",
+            url,
+            Some(("application/x-www-form-urlencoded".to_string(), body)),
+            Some(referer),
+            true,
+            timeout_secs,
+        )
+    }
+
+    // ------------------------------------------------ صفحة الإنشاء
+    /// قراءة توكن الفورم + خرايط الاسم→الرقم زي `_load_form_metadata`.
+    pub fn load_create_page(&mut self) -> Result<Value, String> {
+        let mut res = self.get(&format!("{SITE}/sacrifices/create"))?;
+        if res.is_login() || res.status == 419 {
+            // زي _load_form_metadata: يعيد الدخول ويجرب مرة تانية
+            self.logged_in = false;
+            self.login()?;
+            res = self.get(&format!("{SITE}/sacrifices/create"))?;
+            if res.is_login() {
+                self.logged_in = false;
+                return Err("الجلسة انتهت، ادخل الموقع تاني.".to_string());
+            }
+        }
+        if res.status >= 400 {
+            return Err(format!("صفحة الإنشاء رجّعت {}.", res.status));
+        }
+        let html = res.text();
+        let token = token_from_html(&html);
+        if !token.is_empty() {
+            self.csrf = token;
+        }
+        if let Some(action) = create_action(&html) {
+            self.create_url = if action.starts_with("http") {
+                action
+            } else {
+                format!("{SITE}{action}")
+            };
+        } else {
+            self.create_url = format!("{SITE}/sacrifices");
+        }
+        let props = inertia_props(&html).unwrap_or_else(|| json!({}));
+        self.map_options(&props);
+        Ok(json!({
+            "categories": self.category_ids,
+            "purposes": self.purpose_ids,
+            "animals": self.animal_ids,
+        }))
+    }
+
+    /// نفس `_map_options_from_props` في البايثون.
+    fn map_options(&mut self, page: &Value) {
+        let props = match page.get("props") {
+            Some(p) if p.is_object() => p,
+            _ => page,
+        };
+        if let Some(cats) = props.get("categories") {
+            match cats {
+                Value::Array(items) => {
+                    for item in items {
+                        let name = str_of(item, "name");
+                        let id = num_of(item, "id");
+                        if !name.is_empty() && !id.is_empty() {
+                            self.category_ids.insert(name, id);
+                        }
+                    }
+                }
+                Value::Object(map) => {
+                    for (k, v) in map.iter() {
+                        let name = str_of(v, "name");
+                        if !name.is_empty() {
+                            let id = num_of(v, "id");
+                            let id = if id.is_empty() { k.clone() } else { id };
+                            self.category_ids.insert(name, id);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        // {"1": "udhiyah", "2": "sadaqah", ...}
+        if let Some(Value::Object(opts)) = props.get("purposeOptions") {
+            for (k, v) in opts.iter() {
+                let kid = k.trim().to_string();
+                let vstr = v.as_str().unwrap_or("").trim().to_string();
+                if !kid.is_empty() {
+                    self.purpose_ids.insert(kid.clone(), kid.clone());
+                    if !vstr.is_empty() {
+                        self.purpose_ids.insert(vstr, kid);
+                    }
+                }
+            }
+        }
+        if let Some(sac) = props.get("sacrifice") {
+            let code = str_of(sac, "code");
+            if !code.is_empty() {
+                self.default_code = code;
+            }
+        }
+        if let Some(map) = props.as_object() {
+            for (k, val) in map.iter() {
+                let kl = k.to_lowercase();
+                if !["type", "animal", "نوع", "حيوان"].iter().any(|w| kl.contains(w)) {
+                    continue;
+                }
+                let items: Vec<&Value> = match val {
+                    Value::Array(a) => a.iter().collect(),
+                    Value::Object(o) => o.values().collect(),
+                    _ => continue,
+                };
+                for item in items {
+                    let name = str_of(item, "name");
+                    let id = num_of(item, "id");
+                    if !name.is_empty() && !id.is_empty() {
+                        self.animal_ids.insert(name, id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// نفس `_resolve_category_id`.
+    pub fn resolve_category_id(&self, cat_name: &str) -> String {
+        let mapped = CATEGORY_MAP
+            .iter()
+            .find(|(k, _)| *k == cat_name)
+            .map(|(_, v)| v.to_string())
+            .unwrap_or_else(|| cat_name.to_string());
+        if let Some(v) = self.category_ids.get(&mapped) {
+            return v.clone();
+        }
+        for (k, v) in self.category_ids.iter() {
+            if !mapped.is_empty() && (k.contains(&mapped) || mapped.contains(k.as_str())) {
+                return v.clone();
+            }
+        }
+        "11".to_string()
+    }
+
+    pub fn resolve_type_id(&self, animal: &str) -> String {
+        let a = animal.trim();
+        if let Some(v) = self.animal_ids.get(a) {
+            return v.clone();
+        }
+        "1".to_string()
+    }
+
+    pub fn resolve_purpose_id(&self, purpose: &str) -> String {
+        let p = purpose.trim();
+        if let Some(v) = self.purpose_ids.get(p) {
+            return v.clone();
+        }
+        "1".to_string()
+    }
+
+    // ------------------------------------------------ دخول
+    /// نفس `login`: بيجرب email/username/login، ونجاح = 200/204.
+    pub fn login(&mut self) -> Result<(), String> {
+        let page = self.get(&format!("{SITE}/login"))?;
+        if page.status >= 400 {
+            return Err(format!("صفحة الدخول رجّعت {}.", page.status));
+        }
+        let token = token_from_html(&page.text());
+        if !token.is_empty() {
+            self.csrf = token;
+        }
+        let mut saw_password_error = false;
+        for field in ["email", "username", "login"] {
+            if self.cancelled() {
+                return Err("اتوقف.".to_string());
+            }
+            let mut obj = serde_json::Map::new();
+            obj.insert(field.to_string(), Value::String(self.user.clone()));
+            obj.insert("password".to_string(), Value::String(self.pass.clone()));
+            let body = Value::Object(obj).to_string();
+            let res = self.call(
+                "POST",
+                &format!("{SITE}/login"),
+                Some(("application/json".to_string(), body)),
+                Some(&format!("{SITE}/login")),
+                false,
+                15,
+            )?;
+            let tok = token_from_html(&res.text());
+            if !tok.is_empty() {
+                self.csrf = tok;
+            }
+            if res.status == 419 {
+                let _ = self.get(&format!("{SITE}/login"));
+                continue;
+            }
+            if res.status == 200 || res.status == 204 {
+                let low = res.text().to_lowercase();
+                if low.contains("errors") && low.contains("password") && field != "login" {
+                    saw_password_error = true;
+                    continue;
+                }
+                self.logged_in = true;
+                // زي البايثون: الدخول بينجح من غير قراءة صفحة الإنشاء.
+                // قراءة الخرايط هنا للراحة بس، وفشلها مش فشل دخول.
+                let _ = self.load_create_page();
+                return Ok(());
+            }
+        }
+        if saw_password_error {
+            Err("كلمة المرور مش مقبولة، راجع بيانات الدخول في الإعدادات.".to_string())
+        } else {
+            Err("تعذر تسجيل الدخول: تحقق من اسم المستخدم وكلمة المرور.".to_string())
+        }
+    }
+
+    fn ensure_login(&mut self) -> Result<(), String> {
+        if self.logged_in {
+            return Ok(());
+        }
+        self.login()
+    }
+
+    /// الخرايط اللي اتقرت من صفحة الإنشاء (للعرض في الواجهة).
+    pub fn maps(&self) -> Value {
+        json!({
+            "categories": self.category_ids,
+            "purposes": self.purpose_ids,
+            "animals": self.animal_ids,
+            "default_code": self.default_code,
+        })
+    }
+
+    // ------------------------------------------------ رفع
+    /// رفع سجل واحد بنفس تسلسل البايثون (`upload_record`).
+    pub fn upload(&mut self, record: &Value) -> UploadOutcome {
+        // زي البايثون: لو السجل من غير كود، بنولّد كود من عدادات التطبيق.
+        let mut rec = record.clone();
+        let mut code = str_of(&rec, "code");
+        if code.trim().is_empty() {
+            if let Some(gen) = self.code_gen.clone() {
+                let made = gen(&rec).trim().to_string();
+                if !made.is_empty() {
+                    rec["code"] = Value::String(made.clone());
+                    code = made;
+                }
+            }
+        }
+        let fail = |reason: String| UploadOutcome {
+            ok: false,
+            code: code.clone(),
+            site_code: None,
+            reason,
+        };
+        if code.is_empty() {
+            return fail("السجل مالوش كود وتعذر توليد كود.".to_string());
+        }
+        let record = &rec;
+        if let Err(e) = self.ensure_login() {
+            return fail(e);
+        }
+        let mut last = String::new();
+        for attempt in 1..=2 {
+            if self.cancelled() {
+                return fail("اتوقف.".to_string());
+            }
+            if let Err(e) = self.load_create_page() {
+                return fail(e);
+            }
+            let token = self.csrf.clone();
+            let payload = build_payload(record, &token, self);
+            let referer = format!("{SITE}/sacrifices/create");
+            let url = self.create_url.clone();
+            let res = match self.post_form(&url, &payload, &referer, &token, 20) {
+                Ok(r) => r,
+                Err(e) => return fail(e),
+            };
+            if res.status == 419 {
+                self.logged_in = false;
+                last = "الموقع مش راضي يقبل الجلسة (419).".to_string();
+                let _ = self.login();
+                continue;
+            }
+            if res.status == 422 {
+                let msg = create_errors(&res.text());
+                return fail(if msg.is_empty() {
+                    "الموقع رفض السجل (422).".to_string()
+                } else {
+                    msg
+                });
+            }
+            if res.is_login() {
+                self.logged_in = false;
+                last = "الجلسة انتهت أثناء الرفع.".to_string();
+                let _ = self.login();
+                continue;
+            }
+            let body = res.text();
+            let errors = create_errors(&body);
+            if !errors.is_empty() {
+                return fail(errors);
+            }
+            if matches!(res.status, 200 | 201) {
+                // زي البايثون: الكود اللي اتبعت هو اللي بيتخزن.
+                return UploadOutcome {
+                    ok: true,
+                    code: code.clone(),
+                    site_code: None,
+                    reason: String::new(),
+                };
+            }
+            return fail(format!("السيرفر أعاد حالة ({}).", res.status));
+        }
+        if last.is_empty() {
+            fail("الموقع مش راضي يقبل الجلسة (419).".to_string())
+        } else {
+            fail(last)
+        }
+    }
+
+    // ------------------------------------------------ البحث والحذف
+    /// أكواد الصفحة (id) زي `_extract_sacrifice_ids` + الصفوف نفسها.
+    pub fn page_rows(&mut self) -> Result<(Vec<SiteRow>, String), String> {
+        self.ensure_login()?;
+        let res = self.get(&format!("{SITE}/sacrifices"))?;
+        if res.is_login() {
+            self.logged_in = false;
+            return Err("الجلسة انتهت، ادخل الموقع تاني.".to_string());
+        }
+        let html = res.text();
+        let token = token_from_html(&html);
+        if !token.is_empty() {
+            self.csrf = token.clone();
+        }
+        Ok((sacrifice_rows(&html), token))
+    }
+
+    /// بحث بالكود على الموقع (زي شاشة البحث في السجلات).
+    pub fn search_rows(&mut self, codes: &[String]) -> Result<Vec<SiteRow>, String> {
+        self.ensure_login()?;
+        let mut out: Vec<SiteRow> = Vec::new();
+        for code in codes.iter() {
+            let c = code.trim();
+            if c.is_empty() {
+                continue;
+            }
+            let url = format!(
+                "{SITE}/sacrifices?date_from=2000-01-01&date_to=2099-12-31&search={}",
+                pct(c)
+            );
+            let res = self.get(&url)?;
+            if res.is_login() {
+                self.logged_in = false;
+                return Err("الجلسة انتهت، ادخل الموقع تاني.".to_string());
+            }
+            let wanted = norm_code(c);
+            for row in sacrifice_rows(&res.text()) {
+                if norm_code(&row.code) == wanted && !out.iter().any(|r: &SiteRow| r.id == row.id) {
+                    out.push(row);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// حذف صفوف بالـ id — نفس طلب البايثون بالحرف.
+    /// بيرجّع (أكواد اللي اتحذف، عدد اللي فشل).
+    pub fn delete_rows(&mut self, rows: &[SiteRow], token: &str) -> (Vec<String>, usize) {
+        let mut deleted: Vec<String> = Vec::new();
+        let mut failed = 0usize;
+        for row in rows.iter() {
+            if self.cancelled() {
+                break;
+            }
+            let fields = vec![
+                ("_token".to_string(), token.to_string()),
+                ("_method".to_string(), "DELETE".to_string()),
+            ];
+            let res = self.post_form(
+                &format!("{SITE}/sacrifices/{}", row.id),
+                &fields,
+                &format!("{SITE}/sacrifices"),
+                token,
+                15,
+            );
+            match res {
+                Ok(r) if matches!(r.status, 200 | 204 | 302) => deleted.push(row.code.clone()),
+                _ => failed += 1,
+            }
+        }
+        (deleted, failed)
+    }
+
+    /// حذف بالأكواد (فاضي = كل اللي في الصفحة) زي `delete_all_sacrifices`.
+    pub fn delete_by_codes(&mut self, codes: &[String]) -> Result<DeleteOutcome, String> {
+        let wanted: Vec<String> = codes
+            .iter()
+            .map(|c| norm_code(c))
+            .filter(|c| !c.is_empty())
+            .collect();
+        let all = wanted.is_empty();
+        let mut out = DeleteOutcome::default();
+        let mut matched: Vec<String> = Vec::new();
+        let mut finish = |out: DeleteOutcome, matched: &[String]| -> DeleteOutcome {
+            let mut out = out;
+            out.missing = if all {
+                0
+            } else {
+                wanted.len().saturating_sub(matched.len())
+            };
+            out
+        };
+        for _round in 0..200 {
+            if self.cancelled() {
+                out.stopped = true;
+                return Ok(finish(out, &matched));
+            }
+            let (rows, token) = self.page_rows()?;
+            let targets: Vec<SiteRow> = rows
+                .into_iter()
+                .filter(|r| all || wanted.contains(&norm_code(&r.code)))
+                .collect();
+            for t in targets.iter() {
+                let c = norm_code(&t.code);
+                if !c.is_empty() && !matched.contains(&c) {
+                    matched.push(c);
+                }
+            }
+            if targets.is_empty() {
+                if all {
+                    return Ok(finish(out, &matched));
+                }
+                // مفيش مطابق في الصفحة الأولى: ندور بالكود
+                let found = self.search_rows(codes)?;
+                if found.is_empty() {
+                    return Ok(finish(out, &matched));
+                }
+                let before = out.deleted;
+                for t in found.iter() {
+                    let c = norm_code(&t.code);
+                    if !c.is_empty() && !matched.contains(&c) {
+                        matched.push(c);
+                    }
+                }
+                let (d, f) = self.delete_rows(&found, &token);
+                out.deleted += d.len();
+                for c in d {
+                    if !c.trim().is_empty() {
+                        out.deleted_codes.push(c);
+                    }
+                }
+                out.failed += f;
+                if out.deleted == before {
+                    return Ok(finish(out, &matched));
+                }
+                continue;
+            }
+            let before = out.deleted;
+            let (d, f) = self.delete_rows(&targets, &token);
+            out.deleted += d.len();
+            for c in d {
+                if !c.trim().is_empty() {
+                    out.deleted_codes.push(c);
+                }
+            }
+            out.failed += f;
+            if out.deleted == before && !self.cancelled() {
+                // زي البايثون: لو جولة كاملة محذفتش حاجة، نقف
+                return Ok(finish(out, &matched));
+            }
+        }
+        Ok(finish(out, &matched))
+    }
+
+    // ------------------------------------------------ ملف الطباعة
+    /// تحميل المعاينة بنفس لينك البايثون: `ids[]` بس.
+    pub fn print_download(&mut self) -> Result<(Vec<u8>, bool, usize), String> {
+        let (rows, _token) = self.page_rows()?;
+        if rows.is_empty() {
+            return Err("مفيش ذبائح في الصفحة عشان تتحمّل.".to_string());
+        }
+        let query: Vec<String> = rows.iter().map(|r| format!("ids[]={}", r.id)).collect();
+        let url = format!("{SITE}/sacrifices/preview?{}", query.join("&"));
+        let res = self.get_slow(&url)?;
+        if res.status != 200 || res.body.len() <= 200 || res.is_login() {
+            return Err(format!("تعذر تحميل المعاينة (الحالة {}).", res.status));
+        }
+        let is_pdf = res.body.starts_with(b"%PDF")
+            || res.content_type.to_lowercase().contains("pdf")
+            || res.disposition.to_lowercase().contains(".pdf");
+        Ok((res.body, is_pdf, rows.len()))
+    }
+}
+
+// ------------------------------------------------------------- مساعدات
+
+fn str_of(v: &Value, key: &str) -> String {
+    match v.get(key) {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn num_of(v: &Value, key: &str) -> String {
+    match v.get(key) {
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::String(s)) => s.trim().to_string(),
+        _ => String::new(),
+    }
+}
+
+fn raw_str(v: &Value, key: &str) -> String {
+    v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string()
+}
+
+fn absolute_url(base: &str, location: &str) -> String {
+    if location.starts_with("http") {
+        return location.to_string();
+    }
+    if location.starts_with('/') {
+        return format!("{SITE}{location}");
+    }
+    let cut = base.rfind('/').map(|i| i + 1).unwrap_or(0);
+    format!("{}{}", &base[..cut], location)
+}
+
+/// ترميز قيمة للفورم (UTF-8).
+pub fn pct(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.as_bytes() {
+        let c = *b as char;
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~') {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+pub fn url_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(v) = u8::from_str_radix(hex, 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn html_unescape(s: &str) -> String {
+    s.replace("&quot;", "\"")
+        .replace("&#039;", "'")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+fn attr_value(text: &str, needle: &str) -> Option<String> {
+    let start = text.find(needle)? + needle.len();
+    let rest = &text[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+/// JSON بتاع صفحة Inertia (`data-page` على العنصر #app).
+pub fn inertia_props(html: &str) -> Option<Value> {
+    let mut raw = attr_value(html, "data-page=\"")?;
+    if raw.is_empty() {
+        raw = attr_value(html, "data-page='")?;
+    }
+    let decoded = html_unescape(&raw);
+    serde_json::from_str::<Value>(&decoded).ok()
+}
+
+/// التوكن: props.csrf_token ثم input _token ثم meta csrf-token.
+pub fn token_from_html(html: &str) -> String {
+    if let Some(page) = inertia_props(html) {
+        if let Some(Value::String(s)) = page.get("props").and_then(|p| p.get("csrf_token")) {
+            if !s.trim().is_empty() {
+                return s.trim().to_string();
+            }
+        }
+    }
+    if let Some(v) = attr_value(html, "name=\"_token\" value=\"") {
+        if !v.trim().is_empty() {
+            return v.trim().to_string();
+        }
+    }
+    if let Some(v) = attr_value(html, "name=\"csrf-token\" content=\"") {
+        if !v.trim().is_empty() {
+            return v.trim().to_string();
+        }
+    }
+    String::new()
+}
+
+/// رابط POST فورم الإنشاء (زي البايثون: فورم الـid بتاعه فيه sacrifice/create، وإلا أول فورم).
+pub fn create_action(html: &str) -> Option<String> {
+    let mut rest = html;
+    let mut first: Option<String> = None;
+    loop {
+        let at = match rest.find("<form") {
+            Some(i) => i,
+            None => break,
+        };
+        let tail = &rest[at..];
+        let close = tail.find('>').unwrap_or(tail.len());
+        let tag = &tail[..close];
+        let id = attr_value(tag, "id=\"").unwrap_or_default().to_lowercase();
+        let action = attr_value(tag, "action=\"");
+        if let Some(a) = action.clone() {
+            if id.contains("sacrifice") || id.contains("create") {
+                return Some(a);
+            }
+            if first.is_none() {
+                first = Some(a);
+            }
+        }
+        rest = &tail[close..];
+        if rest.is_empty() {
+            break;
+        }
+    }
+    first
+}
+
+/// رسائل التحقق من props.errors.
+pub fn create_errors(body: &str) -> String {
+    let page = match inertia_props(body) {
+        Some(p) => p,
+        None => return String::new(),
+    };
+    let errors = match page.get("props").and_then(|p| p.get("errors")) {
+        Some(Value::Object(m)) => m.clone(),
+        _ => return String::new(),
+    };
+    let mut out: Vec<String> = Vec::new();
+    for (_k, v) in errors.iter() {
+        match v {
+            Value::String(s) if !s.trim().is_empty() => out.push(s.trim().to_string()),
+            Value::Array(items) => {
+                for it in items {
+                    if let Some(s) = it.as_str() {
+                        if !s.trim().is_empty() {
+                            out.push(s.trim().to_string());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out.join(" · ")
+}
+
+/// نص الكود زي `site_code_text`: عزل LTR و LRM حوالين الشرطات.
+pub fn site_code_text(code: &str) -> String {
+    let code = code.trim();
+    if code.is_empty() {
+        return String::new();
+    }
+    let parts: Vec<&str> = code.split('-').collect();
+    let joined = parts.join("\u{200E}-\u{200E}");
+    format!("\u{2066}{joined}\u{2069}")
+}
+
+/// كود للمقارنة: من غير مسافات ولا محارف اتجاه، والأرقام العربية إنجليزية.
+pub fn norm_code(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.chars() {
+        match ch {
+            '\u{0660}'..='\u{0669}' => out.push(char::from(b'0' + (ch as u32 - 0x0660) as u8)),
+            '\u{06F0}'..='\u{06F9}' => out.push(char::from(b'0' + (ch as u32 - 0x06F0) as u8)),
+            '\u{200B}'..='\u{200F}' | '\u{2066}'..='\u{2069}' | '\u{061C}' => {}
+            c if c.is_whitespace() => {}
+            c => out.push(c),
+        }
+    }
+    out.to_lowercase()
+}
+
+/// اللقب الأول المشترك زي `_record_title1`.
+pub fn record_title1(record: &Value) -> String {
+    let shared = raw_str(record, "title1").trim().to_string();
+    if !shared.is_empty() {
+        return shared;
+    }
+    let mut values: Vec<String> = Vec::new();
+    if let Some(donors) = record.get("donors").and_then(|v| v.as_array()) {
+        for d in donors {
+            let t = raw_str(d, "title1").trim().to_string();
+            if !t.is_empty() && !values.contains(&t) {
+                values.push(t);
+            }
+        }
+    }
+    if values.len() == 1 {
+        values.remove(0)
+    } else {
+        String::new()
+    }
+}
+
+/// نص «عن كلا من» زي البايثون بالحرف.
+pub fn on_behalf_text(record: &Value) -> String {
+    let purpose = raw_str(record, "purpose").trim().to_string();
+    let intention = raw_str(record, "intention").trim().to_string();
+    let body_text = raw_str(record, "body_text").trim().to_string();
+    let _ = body_text;
+    let donors = record
+        .get("donors")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let base = if purpose == "أضحية" {
+        "أضحية".to_string()
+    } else if ["عقيقة", "نذر", "صدقة"].contains(&purpose.as_str()) {
+        format!("{purpose} بالاطعام")
+    } else if purpose.is_empty() {
+        "أضحية".to_string()
+    } else {
+        purpose.clone()
+    };
+    let mut parts: Vec<String> = vec![base];
+    if !intention.is_empty() {
+        parts.push(format!("بنية {intention}"));
+    }
+    parts.push(if donors.len() > 1 { "عن كلا من".to_string() } else { "عن".to_string() });
+    if !donors.is_empty() {
+        let mut t1 = record_title1(record);
+        if t1.contains("المغفور") {
+            t1 = format!("{t1} بإذن الله");
+        }
+        if !t1.is_empty() {
+            parts.push(t1);
+        }
+    }
+    parts.join(" ")
+}
+
+/// نفس `d.get("gender","ذكر") == "ذكر"`.
+fn gender_code(donor: &Value) -> String {
+    match donor.get("gender") {
+        None | Some(Value::Null) => "1".to_string(),
+        Some(v) => {
+            let g = v.as_str().unwrap_or("");
+            if g == "ذكر" {
+                "1".to_string()
+            } else {
+                "2".to_string()
+            }
+        }
+    }
+}
+
+/// حقول الفورم بالحرف زي `payload` في البايثون.
+pub fn build_payload(record: &Value, token: &str, client: &SiteClient) -> Vec<(String, String)> {
+    let cat_name = raw_str(record, "category");
+    let cat_id = client.resolve_category_id(&cat_name);
+    let type_id = client.resolve_type_id(&raw_str(record, "animal"));
+    let purpose_id = client.resolve_purpose_id(&raw_str(record, "purpose"));
+    let quantity = match record.get("quantity") {
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::String(s)) => s.clone(),
+        _ => "1".to_string(),
+    };
+    let body_text = raw_str(record, "body_text").trim().to_string();
+    let mut p: Vec<(String, String)> = Vec::new();
+    p.push(("_token".to_string(), token.to_string()));
+    p.push(("code".to_string(), site_code_text(&raw_str(record, "code"))));
+    p.push(("category".to_string(), cat_id.clone()));
+    p.push(("category_id".to_string(), cat_id));
+    p.push(("type".to_string(), type_id.clone()));
+    p.push(("type_id".to_string(), type_id));
+    p.push(("purpose".to_string(), purpose_id.clone()));
+    p.push(("purpose_id".to_string(), purpose_id));
+    p.push(("coop".to_string(), raw_str(record, "coop")));
+    p.push(("count".to_string(), quantity));
+    p.push(("on_behalf".to_string(), on_behalf_text(record)));
+    p.push((
+        "prayer".to_string(),
+        if body_text == "??" { String::new() } else { body_text },
+    ));
+    p.push(("confirm_duplicate".to_string(), "1".to_string()));
+    p.push(("force".to_string(), "1".to_string()));
+    if let Some(donors) = record.get("donors").and_then(|v| v.as_array()) {
+        for (i, d) in donors.iter().enumerate() {
+            p.push((format!("donors[{i}][discrimination]"), raw_str(d, "title2").trim().to_string()));
+            p.push((format!("donors[{i}][name]"), raw_str(d, "name").trim().to_string()));
+            p.push((format!("donors[{i}][gender]"), gender_code(d)));
+            let sook = match d.get("sook") {
+                Some(Value::String(s)) => s.trim().to_string(),
+                Some(Value::Number(n)) => n.to_string(),
+                _ => String::new(),
+            };
+            // زي البايثون: `if d.get("sook")` — الصفر والفراغ ما بيتبعتوش
+            if !sook.is_empty() && sook != "0" {
+                // اسم الحقل على الموقع quota مش sook
+                p.push((format!("donors[{i}][quota]"), sook));
+            }
+        }
+    }
+    p
+}
+
+/// صفوف صفحة السجلات من props.sacrifices، وإلا من أزرار الحذف في HTML.
+pub fn sacrifice_rows(html: &str) -> Vec<SiteRow> {
+    let mut rows: Vec<SiteRow> = Vec::new();
+    if let Some(page) = inertia_props(html) {
+        if let Some(sac) = page.get("props").and_then(|p| p.get("sacrifices")) {
+            let list: Vec<Value> = if let Some(arr) = sac.as_array() {
+                arr.clone()
+            } else {
+                sac.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default()
+            };
+            for row in list {
+                let id = match row.get("id") {
+                    Some(Value::Number(n)) => n.as_i64(),
+                    Some(Value::String(s)) => s.trim().parse::<i64>().ok(),
+                    _ => None,
+                };
+                if let Some(id) = id {
+                    let code = match row.get("code") {
+                        Some(Value::String(s)) => s.clone(),
+                        Some(Value::Null) | None => String::new(),
+                        Some(other) => other.to_string(),
+                    };
+                    let names = match row.get("donors_names") {
+                        Some(Value::String(s)) => s.clone(),
+                        Some(Value::Null) | None => String::new(),
+                        Some(other) => other.to_string(),
+                    };
+                    if !rows.iter().any(|r| r.id == id) {
+                        rows.push(SiteRow { id, code, names });
+                    }
+                }
+            }
+        }
+    }
+    if rows.is_empty() {
+        // احتياطي: /sacrifices/<رقم> في أزرار الحذف
+        let mut rest = html;
+        while let Some(at) = rest.find("/sacrifices/") {
+            let tail = &rest[at + "/sacrifices/".len()..];
+            let digits: String = tail.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(id) = digits.parse::<i64>() {
+                if !rows.iter().any(|r| r.id == id) {
+                    rows.push(SiteRow { id, code: String::new(), names: String::new() });
+                }
+            }
+            rest = &tail[digits.len().min(tail.len())..];
+            if rest.is_empty() {
+                break;
+            }
+        }
+    }
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn record() -> Value {
+        json!({
+            "code": "AG-0912-07",
+            "category": "ذبائح امه واحده",
+            "coop": " coop1 ",
+            "quantity": 2,
+            "animal": "خروف",
+            "purpose": "أضحية",
+            "intention": "الوالد",
+            "title1": "الحاج محمد المغفور",
+            "body_text": "??",
+            "donors": [
+                {"title2": "د.", "name": "أحمد", "gender": "ذكر", "sook": 3},
+                {"title2": "أ.", "name": "سارة", "gender": "أنثى", "sook": ""}
+            ]
+        })
+    }
+
+    fn keys(p: &[(String, String)]) -> Vec<String> {
+        p.iter().map(|(k, _)| k.clone()).collect()
+    }
+
+    #[test]
+    fn payload_keys_match_python() {
+        let c = SiteClient::new("u", "p");
+        let p = build_payload(&record(), "TOK", &c);
+        assert_eq!(
+            keys(&p),
+            vec![
+                "_token", "code", "category", "category_id", "type", "type_id", "purpose",
+                "purpose_id", "coop", "count", "on_behalf", "prayer", "confirm_duplicate",
+                "force", "donors[0][discrimination]", "donors[0][name]", "donors[0][gender]",
+                "donors[0][quota]", "donors[1][discrimination]", "donors[1][name]",
+                "donors[1][gender]"
+            ]
+        );
+        let get = |k: &str| {
+            p.iter()
+                .find(|(kk, _)| kk == k)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        assert_eq!(get("_token"), "TOK");
+        assert_eq!(get("category"), "11");
+        assert_eq!(get("type"), "1");
+        assert_eq!(get("purpose"), "1");
+        assert_eq!(get("count"), "2");
+        assert_eq!(get("coop"), " coop1 ");
+        assert_eq!(get("prayer"), "");
+        assert_eq!(get("confirm_duplicate"), "1");
+        assert_eq!(get("donors[0][quota]"), "3");
+        assert_eq!(get("donors[0][gender]"), "1");
+        assert_eq!(get("donors[1][gender]"), "2");
+        assert_eq!(
+            get("on_behalf"),
+            "أضحية بنية الوالد عن كلا من الحاج محمد المغفور بإذن الله"
+        );
+    }
+
+    #[test]
+    fn quota_never_sent_as_sook() {
+        let c = SiteClient::new("u", "p");
+        let p = build_payload(&record(), "TOK", &c);
+        assert!(!keys(&p).iter().any(|k| k.contains("sook")));
+    }
+
+    #[test]
+    fn code_has_ltr_isolate() {
+        let t = site_code_text("AG-0912-07");
+        assert!(t.starts_with('\u{2066}'));
+        assert!(t.ends_with('\u{2069}'));
+        assert!(t.contains("\u{200E}-\u{200E}"));
+        assert_eq!(norm_code(&t), "ag-0912-07");
+    }
+
+    #[test]
+    fn numbers_maps_match_python() {
+        let c = SiteClient::new("u", "p");
+        assert_eq!(c.resolve_type_id("ماعز"), "2");
+        assert_eq!(c.resolve_type_id("جدي"), "2");
+        assert_eq!(c.resolve_type_id("بقرة"), "3");
+        assert_eq!(c.resolve_type_id("حاجة غريبة"), "1");
+        assert_eq!(c.resolve_purpose_id("نذر"), "4");
+        assert_eq!(c.resolve_purpose_id("nazr"), "4");
+        assert_eq!(c.resolve_purpose_id("عقيقة"), "3");
+        assert_eq!(c.resolve_category_id("مؤسسة أمة_واحدة"), "11");
+    }
+
+    #[test]
+    fn rows_from_inertia_page() {
+        let page = json!({
+            "component": "Sacrifices/Index",
+            "props": {
+                "csrf_token": "ABC123",
+                "sacrifices": {"data": [
+                    {"id": 91, "code": "AG-0912-07", "donors_names": "أحمد، سارة"},
+                    {"id": 92, "code": "AG-0912-08", "donors_names": "منى"}
+                ]}
+            }
+        });
+        let html = format!(
+            "<html><div id=\"app\" data-page=\"{}\"></div></html>",
+            page.to_string().replace('"', "&quot;")
+        );
+        assert_eq!(token_from_html(&html), "ABC123");
+        let rows = sacrifice_rows(&html);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id, 91);
+        assert_eq!(rows[1].code, "AG-0912-08");
+        assert_eq!(rows[0].names, "أحمد، سارة");
+    }
+
+    #[test]
+    fn errors_from_props() {
+        let page = json!({"props": {"errors": {"code": ["الكود مكرر"], "purpose": ["مطلوب"]}}});
+        let html = format!(
+            "<div id=\"app\" data-page=\"{}\"></div>",
+            page.to_string().replace('"', "&quot;")
+        );
+        let e = create_errors(&html);
+        assert!(e.contains("الكود مكرر"));
+        assert!(e.contains("مطلوب"));
+    }
+
+    #[test]
+    fn create_action_prefers_sacrifice_form() {
+        let html = r#"<form id="search" action="/search"></form><form id="create-sacrifice" action="/sacrifices"></form>"#;
+        assert_eq!(create_action(html).unwrap(), "/sacrifices");
+        assert_eq!(create_action(r#"<form action="/x"></form>"#).unwrap(), "/x");
+    }
+
+    #[test]
+    fn row_fallback_from_delete_forms() {
+        let html = r#"<form action="https://app.ommah-waheda.org/sacrifices/12" method="post"></form>"#;
+        let rows = sacrifice_rows(html);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, 12);
+    }
+
+    #[test]
+    fn empty_code_is_rejected_before_network() {
+        let mut c = SiteClient::new("u", "p");
+        let out = c.upload(&json!({"code": ""}));
+        assert!(!out.ok);
+        assert!(out.reason.contains("كود"));
+    }
+}

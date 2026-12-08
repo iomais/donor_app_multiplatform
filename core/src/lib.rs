@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 pub mod card;
 pub mod codes;
 pub mod parse;
+pub mod site;
 pub mod tables;
 
 use serde_json::{json, Value};
