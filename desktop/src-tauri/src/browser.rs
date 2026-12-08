@@ -305,6 +305,13 @@ impl Browser {
     }
 
     pub fn upload(&mut self, record: &Value, on_behalf: &str) -> Result<Value, String> {
+        // صورة بأكواد صفحة السجلات قبل الرفع: الكود الجديد = اللي يظهر بعد الحفظ.
+        let before: Vec<String> = self
+            .list_rows()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(c, _)| crate::site::norm_code(&c))
+            .collect();
         self.navigate(&format!("{}/sacrifices/create", site()))?;
         self.install()?;
         let script = format!(
@@ -319,13 +326,34 @@ impl Browser {
         // نستنى التنقل بعد الإرسال، وبعدها نقرا نص الصفحة
         let deadline = Instant::now() + Duration::from_secs(45);
         let mut settled = false;
+        let mut accepted_duplicate = false;
+        let mut tries = 0u32;
+        // لو الموقع عرض تنبيه «اسم مكرر» بنوافق عليه مرة واحدة (زي السكريبت القديم)
+        let confirm_js = r#"(() => {
+  const btns = Array.from(document.querySelectorAll('button'));
+  const b = btns.find((x) => {
+    const t = (x.textContent || '').trim();
+    return /^(موافق|نعم|تأكيد|OK|Yes)$/i.test(t) && x.offsetParent !== null;
+  });
+  if (!b) return 0;
+  b.click();
+  return 1;
+})()"#;
         while Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(400));
+            tries += 1;
             if let Ok(url) = self.eval("location.href") {
                 let u = url.as_str().unwrap_or("");
                 if !u.contains("/create") {
                     settled = true;
                     break;
+                }
+            }
+            if tries >= 8 && !accepted_duplicate {
+                if let Ok(v) = self.eval(confirm_js) {
+                    if v.as_i64() == Some(1) {
+                        accepted_duplicate = true;
+                    }
                 }
             }
         }
@@ -339,12 +367,120 @@ impl Browser {
             && !regex::Regex::new("نجاح|تم ")
                 .map(|r| r.is_match(txt))
                 .unwrap_or(false);
+        // كود الموقع للسجل ده (المتصفح هو اللي بيولّده) — بعد ما نقرا نص الصفحة
+        let site_code = if settled && !bad {
+            self.match_new_code(&before, record)
+        } else {
+            None
+        };
         Ok(json!({
             "ok": settled && !bad,
             "message": if settled { "" } else { "الصفحة مردّتش بعد الإرسال." },
             "page_text": txt,
             "missing": v.get("missing").cloned().unwrap_or(Value::Null),
+            "duplicate_accepted": accepted_duplicate,
+            "site_code": site_code.map(Value::String).unwrap_or(Value::Null),
         }))
+    }
+
+    /// صفوف صفحة السجلات: (الكود، نص الصف).
+    fn list_rows(&mut self) -> Result<Vec<(String, String)>, String> {
+        self.navigate(&format!("{}/sacrifices", site()))?;
+        self.install()?;
+        let rows = self.eval("window.__donorsRows()")?;
+        let mut out: Vec<(String, String)> = Vec::new();
+        for row in rows.as_array().cloned().unwrap_or_default() {
+            let code = row
+                .get("code")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let text = row.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !code.is_empty() {
+                out.push((code, text));
+            }
+        }
+        Ok(out)
+    }
+
+    /// كود السجل من صفحة السجل نفسه (لو الموقع فتحها بعد الحفظ).
+    fn code_from_page(&mut self) -> Result<Option<String>, String> {
+        let raw = self.eval(
+            "(() => { const el = document.getElementById('app'); return el ? (el.getAttribute('data-page') || '') : ''; })()",
+        )?;
+        let s = raw.as_str().unwrap_or("");
+        if s.is_empty() {
+            return Ok(None);
+        }
+        let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+        let props = v.get("props").cloned().unwrap_or(Value::Null);
+        for key in ["sacrifice", "record", "data"] {
+            if let Some(code) = props
+                .get(key)
+                .and_then(|o| o.get("code"))
+                .and_then(|c| c.as_str())
+            {
+                let code = code.trim().to_string();
+                if !code.is_empty() {
+                    return Ok(Some(code));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// كود الموقع للسجل اللي لسه اترفع: من صفحة السجل لو اتفتحت، وإلا الفرق بين
+    /// أكواد صفحة السجلات قبل وبعد. لو مش واضح بيرجّع None (مبنخمّنش).
+    fn match_new_code(&mut self, before: &[String], record: &Value) -> Option<String> {
+        let is_show = self
+            .eval("location.href")
+            .ok()
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
+            .map(|u| regex::Regex::new(r"/sacrifices/\d+").map(|r| r.is_match(&u)).unwrap_or(false))
+            .unwrap_or(false);
+        if is_show {
+            if let Ok(Some(code)) = self.code_from_page() {
+                return Some(code);
+            }
+        }
+        let rows = self.list_rows().ok()?;
+        let fresh: Vec<(String, String)> = rows
+            .into_iter()
+            .filter(|(c, _)| !before.contains(&crate::site::norm_code(c)))
+            .collect();
+        if fresh.len() == 1 {
+            return Some(fresh[0].0.clone());
+        }
+        if fresh.is_empty() {
+            return None;
+        }
+        // أكتر من كود جديد: نطابق بأسماء المتبرعين في نص الصف
+        let names: Vec<String> = record
+            .get("donors")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|d| d.get("name").and_then(|n| n.as_str()))
+                    .map(|s| crate::site::norm_code(s))
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if names.is_empty() {
+            return None;
+        }
+        let hits: Vec<&(String, String)> = fresh
+            .iter()
+            .filter(|(_, text)| {
+                let t = crate::site::norm_code(text);
+                names.iter().all(|n| t.contains(n.as_str()))
+            })
+            .collect();
+        if hits.len() == 1 {
+            return Some(hits[0].0.clone());
+        }
+        None
     }
 
     /// حذف الصفوف المختارة بس: بنقارن كود كل صف في الصفحة بأكواد السجلات

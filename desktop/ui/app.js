@@ -1384,9 +1384,23 @@ async function uploadStart() {
       }
       const res = await tauri.invoke('site_upload_one', { record: rec, user, pass, engine: eng.engine, headless: eng.headless });
       if (res && res.ok) {
-        state.records = await tauri.invoke('set_status', { code: rec.code, status: 'مرفوع' });
+        // الموقع (في مسار المتصفح) بيولّد كوده بنفسه: بنكتبه مكان الكود المحلي
+        let code = String(rec.code || '').trim();
+        const siteCode = res.site_code ? String(res.site_code).trim() : '';
+        if (siteCode && siteCode !== code) {
+          try {
+            state.records = await tauri.invoke('replace_record_code', { oldCode: code, newCode: siteCode });
+            uploadLog('الكود بقى ' + siteCode + ' زي ما الموقع ولّده (كان ' + code + ').', 'dim');
+            code = siteCode;
+          } catch (e) {
+            uploadLog('⚠️ كود الموقع (' + siteCode + ') مش اتكتب: ' + e, 'bad');
+          }
+        } else if (!eng.useApi && !siteCode) {
+          uploadLog('⚠️ مش قادر أحدد كود الموقع للسجل ده، الكود سايب زي ما هو.', 'dim');
+        }
+        state.records = await tauri.invoke('set_status', { code, status: 'مرفوع' });
         ok += 1;
-        uploadLog('تم رفع سجل ' + numberOf(rec) + ' (كود ' + rec.code + ').', 'ok');
+        uploadLog('تم رفع سجل ' + numberOf(rec) + ' (كود ' + code + ').', 'ok');
       } else {
         bad += 1;
         uploadLog('فشل سجل ' + numberOf(rec) + ' (كود ' + rec.code + '): ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');

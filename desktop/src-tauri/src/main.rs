@@ -118,6 +118,52 @@ fn save_record(state: tauri::State<'_, AppState>, mut record: Value) -> Result<V
     Ok(records)
 }
 
+/// تغيير كود سجل في المخزن: لما الموقع يولّد كود مختلف عن اللي عندنا وقت الرفع
+/// من المتصفح، بنكتب كود الموقع مكان الكود المحلي في نفس السجل.
+#[tauri::command]
+fn replace_record_code(
+    state: tauri::State<'_, AppState>,
+    old_code: String,
+    new_code: String,
+) -> Result<Vec<Value>, String> {
+    let store = state.store.lock().map_err(|e| e.to_string())?;
+    let mut records = store.load()?;
+    let old_code = old_code.trim().to_string();
+    let new_code = new_code.trim().to_string();
+    if new_code.is_empty() {
+        return Err("الكود الجديد فاضي.".into());
+    }
+    let clash = records.iter().any(|r| {
+        r.get("code")
+            .and_then(|v| v.as_str())
+            .map(|c| c.trim() == new_code && c.trim() != old_code)
+            .unwrap_or(false)
+    });
+    if clash {
+        return Err(format!("الكود {new_code} موجود عند سجل تاني."));
+    }
+    let mut found = false;
+    for rec in records.iter_mut() {
+        let same = rec
+            .get("code")
+            .and_then(|v| v.as_str())
+            .map(|c| c.trim() == old_code)
+            .unwrap_or(false);
+        if same {
+            if let Some(obj) = rec.as_object_mut() {
+                obj.insert("code".into(), Value::String(new_code.clone()));
+            }
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return Err(format!("مفيش سجل بكود {old_code}."));
+    }
+    store.save(&records)?;
+    Ok(records)
+}
+
 /// الحذف في التطبيق علامة على السجل مش مسح نهائي، عشان الأرشفة والمراجعة.
 #[tauri::command]
 fn delete_record(state: tauri::State<'_, AppState>, code: String) -> Result<Vec<Value>, String> {
@@ -275,7 +321,18 @@ async fn site_upload_one(
         return match out {
             Ok(v) => {
                 let ok = v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false);
-                Ok(json!({ "ok": ok, "code": record.get("code").cloned().unwrap_or(Value::Null),
+                let site_code = v.get("site_code").cloned().unwrap_or(Value::Null);
+                let has_site_code = site_code
+                    .as_str()
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
+                let code = if ok && has_site_code {
+                    site_code.clone()
+                } else {
+                    record.get("code").cloned().unwrap_or(Value::Null)
+                };
+                Ok(json!({ "ok": ok, "code": code,
+                    "site_code": if ok && has_site_code { site_code } else { Value::Null },
                     "reason": if ok { Value::Null } else { v.get("message").cloned().unwrap_or(json!("رفض الموقع السجل.")) },
                     "detail": v }))
             }
@@ -660,6 +717,7 @@ fn main() {
             save_options,
             parse_txt_text, parse_whatsapp_text, parse_whatsapp_report, remember_gender,
             set_status,
+            replace_record_code,
             record_card,
             site_login,
             site_options,

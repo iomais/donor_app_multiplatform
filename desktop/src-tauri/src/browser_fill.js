@@ -96,10 +96,18 @@ window.__donorsUpload = async function (rec, onBehalf) {
     if (d.sook) setField(['donors[' + i + '][quota]'], d.sook, false);
   });
 
-  // الكود بيتولد من الموقع: نستنى لحد ما يظهر قبل الإرسال
+  // الكود بيتولّد من الموقع وقت الحفظ: مكان الحقل بيظهر فيه «سيتم توليد الكود
+  // تلقائياً». بنستنى إما الكود يظهر أو الرسالة (زي السكريبت القديم) وبعدها بنرسل.
   const codeEl = byName('code');
+  const codeNote = () => {
+    const box = codeEl ? (codeEl.closest('div') || document.body) : document.body;
+    return /توليد الكود/.test((box && box.innerText) || '');
+  };
   let waited = 0;
-  while (codeEl && !String(codeEl.value || '').trim() && waited < 8000) { await sleep(250); waited += 250; }
+  while (codeEl && !String(codeEl.value || '').trim() && !codeNote() && waited < 4000) {
+    await sleep(200);
+    waited += 200;
+  }
 
   const form = (byName('category_id') || byName('category') || codeEl || document.body).closest('form');
   const submit = (form && (form.querySelector('button[type="submit"]') ||
@@ -116,11 +124,22 @@ window.__donorsUpload = async function (rec, onBehalf) {
 
 // صفوف صفحة السجلات: الـ id والكود ونص الصف (للمقارنة بالكود).
 window.__donorsRows = function () {
-  return Array.from(document.querySelectorAll('form[action*="sacrifices/"]')).map((f) => {
-    const id = (f.getAttribute('action') || '').split('/').filter(Boolean).pop() || '';
-    const row = f.closest('tr') || f.parentElement || f;
-    const inp = f.querySelector('input[name="code"]') || row.querySelector('input[name="code"]');
-    return { id, code: inp ? String(inp.value || '').trim() : '', text: row.innerText || '' };
+  const els = new Set();
+  document.querySelectorAll('table tr').forEach((tr) => { if (tr.querySelector('td')) els.add(tr); });
+  document.querySelectorAll('form[action*="sacrifices/"]').forEach((f) => {
+    els.add(f.closest('tr') || f.parentElement || f);
+  });
+  return Array.from(els).map((row) => {
+    const form = row.querySelector ? row.querySelector('form[action*="sacrifices/"]') : null;
+    let id = form ? ((form.getAttribute('action') || '').split('/').filter(Boolean).pop() || '') : '';
+    if (!id && row.querySelector) {
+      const a = row.querySelector('a[href*="sacrifices/"]');
+      const m = a ? /sacrifices\/(\d+)/.exec(a.getAttribute('href') || '') : null;
+      if (m) id = m[1];
+    }
+    const cells = row.querySelectorAll ? Array.from(row.querySelectorAll('td')).map((td) => (td.innerText || '').trim()) : [];
+    const inp = row.querySelector ? row.querySelector('input[name="code"]') : null;
+    return { id, code: inp ? String(inp.value || '').trim() : (cells[0] || ''), cells, text: row.innerText || '' };
   });
 };
 
