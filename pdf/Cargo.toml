@@ -1,0 +1,13 @@
+[package]
+name = "donor_pdf"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde_json = "1"
+donor_core = { path = "../core" }
+rustybuzz = "0.14"
+ttf-parser = "0.21"
+unicode-bidi = "0.3"
+flate2 = "1"
+png = "0.17"

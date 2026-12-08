@@ -1,6 +1,6 @@
 # مساحة عمل واحدة: الكور المشترك + جسر الأندرويد + تطبيق سطح المكتب.
 [workspace]
-members = ["core", "ffi", "desktop/src-tauri"]
+members = ["core", "ffi", "pdf", "desktop/src-tauri"]
 resolver = "2"
 
 [profile.release]
