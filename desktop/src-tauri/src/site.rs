@@ -91,24 +91,37 @@ impl SiteState {
     }
 
     /// قراءة التوكن من صفحة: من props بتاعة Inertia أو من input/meta كاحتياطي.
+    ///
+    /// الـJSON اللي في data-page جذره الصفحة كلها (component/props/url/...)،
+    /// والتوكن جوه props، فبنبص في props الأول وبعدها في الجذر — الأول كان
+    /// بيبص في الجذر بس، وكان بيرجع فاضي على صفحة الدخول الحالية.
     fn token_from_html(html: &str) -> String {
-        if let Some(props) = inertia_props(html) {
-            for key in ["csrf_token", "csrfToken"] {
-                if let Some(Value::String(s)) = props.get(key) {
-                    if !s.is_empty() {
-                        return s.clone();
+        if let Some(page) = inertia_props(html) {
+            let holders = [page.get("props"), Some(&page)];
+            for holder in holders {
+                if let Some(obj) = holder {
+                    for key in ["csrf_token", "csrfToken", "_token"] {
+                        if let Some(Value::String(s)) = obj.get(key) {
+                            if !s.is_empty() {
+                                return s.clone();
+                            }
+                        }
                     }
                 }
             }
-            if let Some(Value::Object(m)) = props.get("_token") {
-                let _ = m;
+        }
+        // احتياطي: فورم عادي أو ميتا، وكمان قراءة خام من الـHTML لو الـJSON مش مفهوم
+        for pattern in [
+            r#"name="_token"[^>]*value="([^"]+)""#,
+            r#"value="([^"]+)"[^>]*name="_token""#,
+            r#"name="csrf-token"\s+content="([^"]+)""#,
+            r#"csrf_token&quot;:&quot;([^"&]+)"#,
+        ] {
+            if let Some(c) = first_group(html, pattern) {
+                if !c.is_empty() {
+                    return c;
+                }
             }
-        }
-        if let Some(c) = first_group(html, r#"name="_token"[^>]*value="([^"]+)""#) {
-            return c;
-        }
-        if let Some(c) = first_group(html, r#"name="csrf-token"\s+content="([^"]+)""#) {
-            return c;
         }
         String::new()
     }
@@ -122,14 +135,23 @@ impl SiteState {
             .await
             .map_err(|e| format!("تعذر فتح صفحة الدخول: {e}"))?;
         self.capture_cookies(&res);
+        let page_status = res.status().as_u16();
         let page = res.text().await.map_err(|e| e.to_string())?;
-        let token = Self::token_from_html(&page);
+        if page_status >= 400 {
+            return Err(format!("صفحة الدخول رجّعت {page_status}."));
+        }
+        let mut token = Self::token_from_html(&page);
         if token.is_empty() {
-            return Err("مفيش توكن في صفحة الدخول.".into());
+            return Err(format!(
+                "مفيش توكن في صفحة الدخول (الحالة {page_status}، الصفحة {} حرف).",
+                page.len()
+            ));
         }
         self.set_token(token.clone());
         let mut last = String::new();
-        for field in ["email", "username", "login"] {
+        // الموقع بيستقبل بيانات الدخول في خانة email (اسم المستخدم أو البريد).
+        // محاولة واحدة بس، ومحاولة تانية بس لو الجلسة انتهت (419).
+        for attempt in 1..=2 {
             let mut req = self
                 .client
                 .post(format!("{SITE}/login"))
@@ -142,19 +164,20 @@ impl SiteState {
                 req = req.header("X-XSRF-TOKEN", url_decode(&xsrf));
             }
             let res = req
-                .json(&json!({ field: user, "password": pass, "_token": token }))
+                .json(&json!({ "email": user, "password": pass, "_token": token }))
                 .send()
                 .await
                 .map_err(|e| format!("تعذر إرسال بيانات الدخول: {e}"))?;
             self.capture_cookies(&res);
             let status = res.status().as_u16();
-            let _body = res.text().await.unwrap_or_default();
-            if status == 419 {
+            let body = res.text().await.unwrap_or_default();
+            if status == 419 && attempt == 1 {
                 // الجلسة انتهت: نقرأ التوكن من جديد ونحاول مرة واحدة
                 if let Ok(r) = self.client.get(format!("{SITE}/login")).send().await {
                     if let Ok(h) = r.text().await {
                         let t = Self::token_from_html(&h);
                         if !t.is_empty() {
+                            token = t.clone();
                             self.set_token(t);
                         }
                     }
@@ -168,7 +191,8 @@ impl SiteState {
                 self.load_create_page().await?;
                 return Ok(());
             }
-            last = format!("الموقع رفض الدخول ({status}).");
+            last = site_message(&body).unwrap_or_else(|| format!("الموقع رفض الدخول ({status})."));
+            break;
         }
         Err(if last.is_empty() {
             "الموقع رفض الدخول.".to_string()
@@ -305,6 +329,17 @@ fn code_of(record: &Value) -> String {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string()
+}
+
+/// رسالة الخطأ اللي الموقع رجّعها في الرد (JSON) لو موجودة، عشان تتعرض للمستخدم زي ما هي.
+fn site_message(body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let m = v.get("message").and_then(|x| x.as_str())?.trim().to_string();
+    if m.is_empty() {
+        None
+    } else {
+        Some(m)
+    }
 }
 
 fn trim_body(body: &str) -> String {
