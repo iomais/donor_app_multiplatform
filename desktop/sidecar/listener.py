@@ -162,6 +162,13 @@ def start_client():
         _state["connected"] = True
         emit("status", state="connected", message="متصل")
         threading.Thread(target=fetch_groups, args=(client,), daemon=True).start()
+        with _lock_state:
+            mode = _state["mode"]
+            group = _state["group"]
+        if mode == "listening":
+            emit("status", state="listening", message="بيسمع للمجموعة")
+            if not group:
+                emit("log", message="المجموعة مش متحددة")
 
     @client.event(MessageEv)
     def on_message(_, ev):
@@ -228,7 +235,12 @@ def handle(cmd):
         with _lock_state:
             _state["group"] = _resolve_group(cmd.get("group") or "")
             _state["mode"] = "listening"
-        emit("status", state="listening", message="بيسمع للمجموعة")
+            connected = _state["connected"]
+        if connected:
+            emit("status", state="listening", message="بيسمع للمجموعة")
+        else:
+            # لسه مفيش ربط: بنسجل المجموعة، والاستماع بيبدأ لوحده بعد الاتصال
+            emit("status", state="connecting", message="هيبدأ الاستماع بعد ما تربط واتس اب")
     elif name == "pause":
         with _lock_state:
             _state["mode"] = "idle"

@@ -639,21 +639,28 @@ async function installListener(path) {
 function renderListen() {
   const st = state.listen;
   const online = st.status === 'connected' || st.status === 'listening';
+  const listening = st.status === 'listening';
   el('listen-install').hidden = demo || st.installed;
   el('btn-listen-start').disabled = !demo && !st.installed;
   el('listen-state').textContent = listenStatusText(st);
   el('listen-state').className = 'status ' + (online ? 'approved' : 'review');
   el('listen-count').textContent = String(st.count);
   el('listen-excluded-count').textContent = String(st.excluded.length);
-  el('btn-listen-start').textContent = st.running ? 'استئناف الاستماع' : 'بدء الاستماع';
-  el('btn-listen-pause').disabled = !st.running;
+  // الترتيب: الربط الأول، وبعد ما يتصل تظهر المجموعات ويتفعّل زر الاستماع
+  el('btn-listen-start').textContent = !online
+    ? 'ربط واتس اب'
+    : (listening ? 'استئناف الاستماع' : 'بدء الاستماع');
+  el('listen-groups-box').hidden = !online;
+  el('listen-group-select').disabled = !online || !(st.groups || []).length;
+  el('listen-group').disabled = !online;
+  el('btn-listen-pause').disabled = !listening;
   el('btn-listen-logout').disabled = !st.running;
   el('btn-listen-restore').disabled = st.excluded.length === 0;
   const qr = el('listen-qr');
   if (st.qr) { qr.src = st.qr; qr.hidden = false; } else { qr.hidden = true; }
   el('listen-qr-note').textContent = st.qr
     ? 'امسح الكود من واتس اب على الموبايل: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز.'
-    : (online ? 'متصل — مش محتاج كود تاني.' : 'اضغط «بدء الاستماع» وامسح الكود من واتس اب على الموبايل.');
+    : (online ? 'متصل — مش محتاج كود تاني.' : 'اضغط «ربط واتس اب» وامسح الكود اللي هيظهر.');
   document.querySelectorAll('#listen-modes .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === st.mode);
   });
@@ -680,6 +687,7 @@ function listenPayload(p) {
       if (!demo) tauri.invoke('listen_groups').catch(() => {});
     } else if (p.state === 'listening') {
       st.status = 'listening';
+      st.running = true;
       st.qr = '';
     } else if (p.state === 'paused') {
       st.status = 'connected';
@@ -687,6 +695,8 @@ function listenPayload(p) {
       st.status = 'logged_out';
       st.qr = '';
       st.running = false;
+      st.groups = [];
+      renderListenGroups();
     } else if (p.state !== 'pong') {
       st.status = 'connecting';
     }
@@ -873,20 +883,35 @@ function wireEvents() {
     });
   });
   el('btn-listen-start').addEventListener('click', async () => {
+    const st = state.listen;
+    const online = st.status === 'connected' || st.status === 'listening';
+    if (demo) return toast('وضع المعاينة: الاستماع بيشتغل داخل التطبيق على ويندوز.', true);
+    // الخطوة الأولى: الربط. مفيش مجموعة لسه لأن القائمة بتيجي بعد الاتصال.
+    if (!online) {
+      st.running = true;
+      st.status = 'connecting';
+      renderListen();
+      try {
+        await tauri.invoke('listen_connect');
+        toast('بيجهّز الاتصال… امسح الكود اللي هيظهر.');
+      } catch (err) {
+        st.running = false;
+        st.status = 'offline';
+        renderListen();
+        toast('تعذر تشغيل المستمع: ' + err, true);
+      }
+      return;
+    }
+    // الخطوة التانية: اختيار المجموعة بعد ما بقى في اتصال
     const group = (el('listen-group-select').value || el('listen-group').value || '').trim();
     if (!group) return toast('اختار المجموعة الأول.', true);
-    state.listen.running = true;
-    state.listen.status = 'connecting';
-    renderListen();
-    if (demo) return toast('وضع المعاينة: الاستماع بيشتغل داخل التطبيق على ويندوز.', true);
     try {
-      await tauri.invoke('listen_launch', { group });
-      toast('المستمع اشتغل.');
-    } catch (err) {
-      state.listen.running = false;
-      state.listen.status = 'offline';
+      await tauri.invoke('listen_set_group', { group });
+      st.status = 'listening';
       renderListen();
-      toast('تعذر تشغيل المستمع: ' + err, true);
+      toast('المستمع شغال على المجموعة.');
+    } catch (err) {
+      toast('تعذر بدء الاستماع: ' + err, true);
     }
   });
   el('btn-listen-pause').addEventListener('click', async () => {

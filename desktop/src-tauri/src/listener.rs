@@ -47,7 +47,7 @@ fn session_path(app: &AppHandle) -> PathBuf {
 }
 
 /// إصدار المستمع اللي التطبيق ده متوقعه. لو اتغير، التطبيق بيطلب تثبيت المستمع من جديد.
-pub const LISTENER_VERSION: &str = "0.1.4";
+pub const LISTENER_VERSION: &str = "0.1.5";
 
 fn listener_dir(app: &AppHandle) -> PathBuf {
     let dir = app
@@ -121,8 +121,9 @@ pub fn install_listener(app: AppHandle, path: String) -> Result<Value, String> {
 
 #[tauri::command]
 pub fn listener_state(app: AppHandle) -> Result<Value, String> {
+    // المستمع يعتبر موجود لو التطبيق يعرف يشغّله: منزّل على الجهاز، أو جنب التطبيق في النسخة المحمولة.
     Ok(json!({
-        "installed": installed_exe(&app).is_some(),
+        "installed": sidecar(&app).is_ok(),
         "version": LISTENER_VERSION,
     }))
 }
@@ -217,12 +218,16 @@ fn send(listener: &Listener, value: Value) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn listen_launch(
-    app: AppHandle,
+pub fn listen_connect(app: AppHandle, listener: tauri::State<'_, Listener>) -> Result<Value, String> {
+    spawn(&app, &listener)?;
+    Ok(json!({"ok": true}))
+}
+
+#[tauri::command]
+pub fn listen_set_group(
     listener: tauri::State<'_, Listener>,
     group: String,
 ) -> Result<Value, String> {
-    spawn(&app, &listener)?;
     send(&listener, json!({"cmd": "listen", "group": group}))?;
     Ok(json!({"ok": true}))
 }
