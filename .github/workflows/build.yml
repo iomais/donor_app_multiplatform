@@ -1,6 +1,6 @@
-name: بناء النسختين
+name: بناء سطح المكتب
 
-# مستودع واحد: نفس كور الراست بيتبني منه تطبيق الأندرويد وتطبيق سطح المكتب.
+# تطبيق سطح المكتب (Tauri + كور الراست). الأندرويد مابقاش بيتبني هنا.
 on:
   push:
     branches: [ main ]
@@ -11,68 +11,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  android:
-    name: أندرويد (Flutter + كور الراست)
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: اختبارات الكور
-        run: cargo test -p donor_core
-
-      - name: تجهيز Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: تجهيز Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.35.7'
-          channel: stable
-          cache: true
-
-      - name: تجهيز Android SDK و NDK
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-36" "build-tools;35.0.0" "cmake;3.22.1" > /dev/null
-
-      - name: تجهيز Rust لأهداف الأندرويد
-        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-
-      - name: تنزيل cargo-ndk (ملف جاهز بدل البناء من المصدر)
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-ndk
-
-      - name: بناء الكور للأندرويد (jniLibs)
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
-          bash tool/build_rust_android.sh
-
-      - name: كاش Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: بناء الـ APK
-        run: |
-          # الرانر عنده 16 جيجا، والـ 700m اللي في gradle.properties مش كفاية لدمج dex
-          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Xss512k/' android/gradle.properties
-          grep '^org.gradle.jvmargs' android/gradle.properties
-          flutter pub get
-          flutter build apk --release --target-platform android-arm64 --no-pub
-
-      - name: اختبارات الواجهة
-        run: |
-          cargo build --release -p donor_ffi
-          LD_LIBRARY_PATH="$PWD/target/release" flutter test $(ls test/*_test.dart | grep -v -e widget_test -e golden)
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: donor-app-android
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
 
   desktop:
     name: سطح المكتب (Tauri + نفس الكور)
