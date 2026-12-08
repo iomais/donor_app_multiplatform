@@ -291,15 +291,17 @@ async fn site_upload_one(
     }
 }
 
-/// حذف كل السجلات من الموقع (بيستخدم من/إلى اللي على الموقع نفسه).
+/// حذف السجلات المختارة من الموقع بس: بنقارن كود كل صف على الموقع بالكود
+/// اللي في التطبيق، وبنحذف المطابق (زي ما السكريبت القديم بيعمل).
 #[tauri::command]
-async fn site_delete_all(
+async fn site_delete_codes(
     site: tauri::State<'_, site::SiteState>,
     br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>,
     user: Option<String>,
     pass: Option<String>,
     engine: Option<String>,
     headless: Option<bool>,
+    codes: Vec<String>,
 ) -> Result<Value, String> {
     site.reset_cancel();
     br.reset_cancel();
@@ -310,17 +312,17 @@ async fn site_delete_all(
         let headless = headless.unwrap_or(true);
         let out = tauri::async_runtime::spawn_blocking(move || {
             arc.ensure(headless, &user, &pass)?;
-            arc.delete_all()
+            arc.delete_codes(&codes)
         })
         .await
         .map_err(|e| e.to_string())?;
         let v = out?;
         let n = v.get("deleted").and_then(|x| x.as_u64()).unwrap_or(0);
         return Ok(json!({ "deleted": n, "stopped": v.get("stopped").cloned().unwrap_or(json!(false)),
-            "total": v.get("total").cloned().unwrap_or(Value::Null) }));
+            "missing": 0 }));
     }
-    let (n, stopped) = site.delete_all().await?;
-    Ok(json!({ "deleted": n, "stopped": stopped }))
+    let (n, stopped, missing) = site.delete_codes(&codes).await?;
+    Ok(json!({ "deleted": n, "stopped": stopped, "missing": missing }))
 }
 
 /// إيقاف: بيوقف الرفع والحذف في المسارين (API والمتصفح) بين السجلات.
@@ -662,7 +664,7 @@ fn main() {
             site_login,
             site_options,
             site_upload_one,
-            site_delete_all,
+            site_delete_codes,
             site_browser_stop,
             site_cancel,
             site_open_preview,

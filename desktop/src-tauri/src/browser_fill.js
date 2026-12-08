@@ -114,6 +114,16 @@ window.__donorsUpload = async function (rec, onBehalf) {
   return { ok: true, submitted: true, missing };
 };
 
+// صفوف صفحة السجلات: الـ id والكود ونص الصف (للمقارنة بالكود).
+window.__donorsRows = function () {
+  return Array.from(document.querySelectorAll('form[action*="sacrifices/"]')).map((f) => {
+    const id = (f.getAttribute('action') || '').split('/').filter(Boolean).pop() || '';
+    const row = f.closest('tr') || f.parentElement || f;
+    const inp = f.querySelector('input[name="code"]') || row.querySelector('input[name="code"]');
+    return { id, code: inp ? String(inp.value || '').trim() : '', text: row.innerText || '' };
+  });
+};
+
 // حذف كل الصفوف اللي على الموقع من صفحة السجلات.
 window.__donorsListIds = function () {
   return Array.from(document.querySelectorAll('form[action*="sacrifices/"]'))

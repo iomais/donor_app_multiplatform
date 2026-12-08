@@ -86,10 +86,10 @@ impl BrowserState {
         b.upload(record, on_behalf)
     }
 
-    pub fn delete_all(&self) -> Result<Value, String> {
+    pub fn delete_codes(&self, codes: &[String]) -> Result<Value, String> {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
         let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
-        b.delete_all(&self.cancel)
+        b.delete_codes(codes, &self.cancel)
     }
 
     pub fn stop(&self) {
@@ -347,63 +347,69 @@ impl Browser {
         }))
     }
 
-    /// حذف كل الصفوف، صف ورا صف، وبيتوقف بينهم لو اتطلب إيقاف.
-    pub fn delete_all(&mut self, cancel: &AtomicBool) -> Result<Value, String> {
+    /// حذف الصفوف المختارة بس: بنقارن كود كل صف في الصفحة بأكواد السجلات
+    /// المختارة، وبنحذف المطابق. الحلقة والتحقق من الإيقاف في راست عشان
+    /// الإيقاف يشتغل بين الصفوف.
+    pub fn delete_codes(&mut self, codes: &[String], cancel: &AtomicBool) -> Result<Value, String> {
+        let wanted: Vec<String> = codes
+            .iter()
+            .map(|c| crate::site::norm_code(c))
+            .filter(|c| !c.is_empty())
+            .collect();
+        if wanted.is_empty() {
+            return Err("مفيش سجلات مختارة للحذف.".into());
+        }
         self.navigate(&format!("{}/sacrifices", site()))?;
         self.install()?;
-        let mut total = 0usize;
         let mut deleted = 0usize;
         let mut stopped = false;
         let mut errors: Vec<String> = Vec::new();
-        // زي البايثون: بنلف على الصفحة لحد ما ميبقاش فيها ولا ذبيحة
+        let mut done: Vec<String> = Vec::new();
         for _round in 0..50 {
             if cancel.load(Ordering::SeqCst) {
                 stopped = true;
                 break;
             }
-            let ids = self.eval("window.__donorsListIds()")?;
-            let list: Vec<String> = ids
-                .as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
-                .unwrap_or_default();
-            if list.is_empty() {
-                break;
-            }
-            if list.len() > total {
-                total = list.len();
-            }
-            let before = deleted;
-            for id in list {
-                if cancel.load(Ordering::SeqCst) {
-                    stopped = true;
+            let rows = self.eval("window.__donorsRows()")?;
+            let list = rows.as_array().cloned().unwrap_or_default();
+            let mut target: Option<String> = None;
+            for row in list {
+                let id = row.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if id.is_empty() || done.contains(&id) {
+                    continue;
+                }
+                let code = crate::site::norm_code(row.get("code").and_then(|v| v.as_str()).unwrap_or(""));
+                let text = crate::site::norm_code(row.get("text").and_then(|v| v.as_str()).unwrap_or(""));
+                let hit = (!code.is_empty() && wanted.iter().any(|w| *w == code))
+                    || wanted.iter().any(|w| !w.is_empty() && text.contains(w.as_str()));
+                if hit {
+                    target = Some(id);
                     break;
                 }
-                let script = format!(
-                    "window.__donorsDeleteOne({})",
-                    serde_json::to_string(&id).map_err(|e| e.to_string())?
-                );
-                match self.eval(&script) {
-                    Ok(v) => {
-                        if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
-                            deleted += 1;
-                        } else {
-                            errors.push(format!(
-                                "{id}: {}",
-                                v.get("status").cloned().unwrap_or(Value::Null)
-                            ));
-                        }
+            }
+            let Some(id) = target else { break };
+            let script = format!(
+                "window.__donorsDeleteOne({})",
+                serde_json::to_string(&id).map_err(|e| e.to_string())?
+            );
+            match self.eval(&script) {
+                Ok(v) => {
+                    if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
+                        deleted += 1;
+                    } else {
+                        errors.push(format!("{id}: {}", v.get("status").cloned().unwrap_or(Value::Null)));
                     }
-                    Err(e) => errors.push(format!("{id}: {e}")),
+                    done.push(id);
+                }
+                Err(e) => {
+                    errors.push(format!("{id}: {e}"));
+                    break;
                 }
             }
-            if stopped || deleted == before {
-                break;
-            }
-            // الصفحة بتتحدّث بعد الحذف: بنرجع نقراها من جديد
             let _ = self.navigate(&format!("{}/sacrifices", site()));
             let _ = self.install();
         }
-        Ok(json!({ "ok": errors.is_empty(), "deleted": deleted, "total": total,
+        Ok(json!({ "ok": errors.is_empty(), "deleted": deleted,
                    "stopped": stopped, "errors": errors }))
     }
 }

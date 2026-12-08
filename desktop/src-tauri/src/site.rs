@@ -326,64 +326,103 @@ impl SiteState {
         }
     }
 
-    /// حذف كل الصفوف اللي على الموقع.
-    /// بيرجّع (عدد اللي اتحذف، هل اتوقف في النص).
-    pub async fn delete_all(&self) -> Result<(usize, bool), String> {
+    /// حذف الذبائح المختارة بس: بنقارن كود كل صف على الموقع بالكود اللي في
+    /// التطبيق، وبعدها بنحذف الصفوف المطابقة بالـ id (زي ما الموقع نفسه بيعمل).
+    /// بيلف على الصفحات (pagination) ويقف لو الدورة ماحذفتش حاجة أو اتطلب إيقاف.
+    /// بيرجّع (عدد اللي اتحذف، هل اتوقف، عدد الأكواد اللي مالقاهاش على الموقع).
+    pub async fn delete_codes(&self, codes: &[String]) -> Result<(usize, bool, usize), String> {
+        let wanted: Vec<String> = codes.iter().map(|c| norm_code(c)).filter(|c| !c.is_empty()).collect();
+        if wanted.is_empty() {
+            return Err("مفيش سجلات مختارة للحذف.".into());
+        }
         let mut deleted = 0usize;
         let mut stopped = false;
-        // زي البايثون: بنلف على صفحة السجلات لحد ما ميبقاش فيها ولا ذبيحة،
-        // وبنقف لو الدورة ماحذفتش حاجة (الموقع رافض) عشان ما نلفّش على الفاضي.
+        let mut done_ids: Vec<i64> = Vec::new();
+        let mut done_codes: Vec<String> = Vec::new();
         for _round in 0..200 {
             if self.cancelled() {
                 stopped = true;
                 break;
             }
-            let res = self
-                .client
-                .get(format!("{SITE}/sacrifices"))
-                .send()
-                .await
-                .map_err(|e| format!("تعذر فتح صفحة السجلات: {e}"))?;
-            self.capture_cookies(&res);
-            let html = res.text().await.map_err(|e| e.to_string())?;
-            let token = Self::token_from_html(&html);
-            if !token.is_empty() {
-                self.set_token(token.clone());
-            }
-            let ids = collect_ids(&html);
-            if ids.is_empty() {
-                break;
-            }
-            let before = deleted;
-            for id in ids {
+            let mut round_deleted = 0usize;
+            let mut pages: Vec<String> = vec![format!("{SITE}/sacrifices")];
+            let mut seen: Vec<String> = Vec::new();
+            let mut idx = 0usize;
+            while idx < pages.len() {
                 if self.cancelled() {
                     stopped = true;
                     break;
                 }
+                let url = pages[idx].clone();
+                idx += 1;
+                if seen.contains(&url) {
+                    continue;
+                }
+                seen.push(url.clone());
                 let res = self
                     .client
-                    .post(format!("{SITE}/sacrifices/{id}"))
-                    .header("Referer", format!("{SITE}/sacrifices"))
-                    .header("Origin", SITE)
-                    .header("X-Requested-With", "XMLHttpRequest")
-                    .header("Accept", "application/json, text/html, */*")
-                    .header("X-CSRF-TOKEN", token.clone())
-                    .form(&[
-                        ("_token", token.clone()),
-                        ("_method", "DELETE".to_string()),
-                    ])
+                    .get(&url)
                     .send()
                     .await
-                    .map_err(|e| format!("تعذر حذف الصف {id}: {e}"))?;
-                if res.status().as_u16() < 400 {
-                    deleted += 1;
+                    .map_err(|e| format!("تعذر فتح صفحة السجلات: {e}"))?;
+                self.capture_cookies(&res);
+                if res.url().as_str().contains("/login") {
+                    return Err("الجلسة انتهت، ادخل الموقع الأول من الإعدادات.".into());
+                }
+                let html = res.text().await.map_err(|e| e.to_string())?;
+                let token = Self::token_from_html(&html);
+                if !token.is_empty() {
+                    self.set_token(token.clone());
+                }
+                let (rows, links) = sacrifice_rows(&html);
+                for l in links {
+                    if !seen.contains(&l) && !pages.contains(&l) {
+                        pages.push(l);
+                    }
+                }
+                for (id, code) in rows {
+                    if done_ids.contains(&id) {
+                        continue;
+                    }
+                    let key = norm_code(&code);
+                    if !wanted.iter().any(|w| *w == key) {
+                        continue;
+                    }
+                    if self.cancelled() {
+                        stopped = true;
+                        break;
+                    }
+                    let res = self
+                        .client
+                        .post(format!("{SITE}/sacrifices/{id}"))
+                        .header("Referer", format!("{SITE}/sacrifices"))
+                        .header("Origin", SITE)
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .header("Accept", "application/json, text/html, */*")
+                        .header("X-CSRF-TOKEN", token.clone())
+                        .form(&[
+                            ("_token", token.clone()),
+                            ("_method", "DELETE".to_string()),
+                        ])
+                        .send()
+                        .await
+                        .map_err(|e| format!("تعذر حذف الصف {id}: {e}"))?;
+                    if res.status().as_u16() < 400 {
+                        deleted += 1;
+                        round_deleted += 1;
+                        done_ids.push(id);
+                        if !done_codes.contains(&key) {
+                            done_codes.push(key);
+                        }
+                    }
                 }
             }
-            if stopped || deleted == before {
+            if stopped || round_deleted == 0 {
                 break;
             }
         }
-        Ok((deleted, stopped))
+        let missing = wanted.iter().filter(|w| !done_codes.contains(*w)).count();
+        Ok((deleted, stopped, missing))
     }
 
     /// ملف الطباعة بتاع الموقع نفسه: بيفتح صفحة المعاينة بكل الذبائح اللي في الصفحة
@@ -400,11 +439,25 @@ impl SiteState {
             return Err("الجلسة انتهت، ادخل الموقع الأول من الإعدادات.".into());
         }
         let html = res.text().await.map_err(|e| e.to_string())?;
-        let ids = collect_ids(&html);
+        // الموقع نفسه بيبعت أكواد السجلات (codes)، وبنسيب ids كمان للاحتياط.
+        let (rows, _links) = sacrifice_rows(&html);
+        let ids: Vec<i64> = if rows.is_empty() {
+            collect_ids(&html)
+        } else {
+            rows.iter().map(|(i, _)| *i).collect()
+        };
         if ids.is_empty() {
             return Err("مفيش ذبائح في الصفحة عشان تتحمّل.".into());
         }
-        let query: Vec<String> = ids.iter().map(|i| format!("ids[]={i}")).collect();
+        let mut query: Vec<String> = Vec::new();
+        for (_, code) in &rows {
+            if !code.trim().is_empty() {
+                query.push(format!("codes[]={}", pct(code)));
+            }
+        }
+        for i in &ids {
+            query.push(format!("ids[]={i}"));
+        }
         let url = format!("{SITE}/sacrifices/preview?{}", query.join("&"));
         let res = self
             .client
@@ -867,6 +920,76 @@ fn pick_list(props: &Value, keys: &[&str]) -> Vec<Value> {
             true
         }
     });
+    out
+}
+
+/// كود للمقارنة: من غير مسافات ولا محارف اتجاه، والأرقام العربية بتتحوّل إنجليزية.
+pub fn norm_code(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.chars() {
+        match ch {
+            '\u{0660}'..='\u{0669}' => out.push(char::from(b'0' + (ch as u32 - 0x0660) as u8)),
+            '\u{06F0}'..='\u{06F9}' => out.push(char::from(b'0' + (ch as u32 - 0x06F0) as u8)),
+            '\u{200B}'..='\u{200F}' | '\u{2066}'..='\u{2069}' | '\u{061C}' => {}
+            c if c.is_whitespace() => {}
+            c => out.push(c),
+        }
+    }
+    out.to_lowercase()
+}
+
+/// صفوف صفحة السجلات على الموقع: (id, code) لكل صف + لينكات الترقيم.
+pub fn sacrifice_rows(html: &str) -> (Vec<(i64, String)>, Vec<String>) {
+    let mut rows: Vec<(i64, String)> = Vec::new();
+    let mut links: Vec<String> = Vec::new();
+    if let Some(props) = inertia_props(html) {
+        if let Some(sac) = props.get("sacrifices") {
+            let list: Vec<Value> = if let Some(arr) = sac.as_array() {
+                arr.clone()
+            } else {
+                sac.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default()
+            };
+            for row in list {
+                let id = row.get("id").and_then(|v| v.as_i64());
+                let code = match row.get("code") {
+                    Some(Value::String(s)) => s.clone(),
+                    Some(Value::Null) | None => String::new(),
+                    Some(other) => other.to_string(),
+                };
+                if let Some(id) = id {
+                    rows.push((id, code));
+                }
+            }
+            let meta_links = sac
+                .get("meta")
+                .and_then(|m| m.get("links"))
+                .or_else(|| sac.get("links"))
+                .and_then(|l| l.as_array())
+                .cloned()
+                .unwrap_or_default();
+            for l in meta_links {
+                if let Some(u) = l.get("url").and_then(|v| v.as_str()) {
+                    if u.contains("/sacrifices") && !links.iter().any(|x| x == u) {
+                        links.push(u.to_string());
+                    }
+                }
+            }
+        }
+    }
+    (rows, links)
+}
+
+/// ترميز قيمة للينك (UTF-8) عشان الأكواد اللي فيها محارف اتجاه تتبعت صح.
+fn pct(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.as_bytes() {
+        let c = *b as char;
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~') {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
     out
 }
 
