@@ -44,13 +44,15 @@ class RustParseResult {
 
 class RustCore {
   RustCore._(this._parse, this._parseTxt, this._free, this._version,
-      [this._parse2]);
+      [this._parse2, this._codes]);
 
   final _ParseDart _parse;
   /// نفس التحليل بس ومعاه إعدادات المستخدم (lists.json). بيبقى null لو
   /// المكتبة القديمة اللي على الجهاز لسه مش فيها الدالة دي.
   final _Parse2Dart? _parse2;
   final _ParseDart _parseTxt;
+  /// التكويد المشترك (donor_codes_api) — null لو المكتبة قديمة.
+  final _ParseDart? _codes;
   final _FreeDart _free;
   final _VerDart _version;
 
@@ -58,6 +60,26 @@ class RustCore {
   static String? _loadError;
 
   static RustCore? get instance => _instance;
+
+  bool get hasCodesApi => _codes != null;
+
+  /// نقطة التكويد الوحيدة: {"op": ...} -> JSON. بيرمي لو المكتبة قديمة.
+  String codesApi(String requestJson) {
+    final fn = _codes;
+    if (fn == null) throw StateError('codes api not available');
+    final req = requestJson.toNativeUtf8();
+    try {
+      final ptr = fn(req);
+      if (ptr == Pointer<Utf8>.fromAddress(0)) return '';
+      try {
+        return ptr.toDartString();
+      } finally {
+        _free(ptr);
+      }
+    } finally {
+      calloc.free(req);
+    }
+  }
   static String? get loadError => _loadError;
 
   /// بيحمّل المكتبة مرة واحدة. بيرجّع null لو مش موجودة (ساعتها التطبيق
@@ -73,12 +95,19 @@ class RustCore {
       } catch (_) {
         parse2 = null;
       }
+      _ParseDart? codes;
+      try {
+        codes = lib.lookupFunction<_ParseC, _ParseDart>('donor_codes_api');
+      } catch (_) {
+        codes = null;
+      }
       _instance = RustCore._(
         lib.lookupFunction<_ParseC, _ParseDart>('donor_parse_whatsapp'),
         lib.lookupFunction<_ParseC, _ParseDart>('donor_parse_txt'),
         lib.lookupFunction<_FreeC, _FreeDart>('donor_free'),
         lib.lookupFunction<_VerC, _VerDart>('donor_core_version'),
         parse2,
+        codes,
       );
       _loadError = null;
       return _instance;

@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub mod card;
+pub mod codes;
 pub mod parse;
 pub mod tables;
 
@@ -43,6 +44,16 @@ impl Store {
         self.dir.join("options.json")
     }
 
+    /// نظام التكويد المشترك (نفس ملف العدادات اللي الأندرويد بيقراه).
+    pub fn codes(&self) -> codes::Codes {
+        codes::Codes::new(&self.dir)
+    }
+
+    /// إعدادات التكويد (agent_settings / code_rules) من options.json.
+    fn code_options(&self) -> Value {
+        self.load_options().unwrap_or_else(|_| json!({}))
+    }
+
     /// قراءة السجلات. بيقبل شكلين: قائمة مباشرة أو {"records": [...]} زي ملفات الموبايل.
     pub fn load(&self) -> Result<Vec<Value>, String> {
         let path = self.records_path();
@@ -53,14 +64,21 @@ impl Store {
         if raw.trim().is_empty() {
             return Ok(Vec::new());
         }
-        parse_records(&raw)
+        let mut records = parse_records(&raw)?;
+        // نفس الأندرويد: توحيد الأكواد عند التحميل (فاضي/مكرر/قديم/وكيل غلط).
+        if codes::sync_record_codes(&self.codes(), &mut records, &self.code_options()) {
+            let _ = self.save(&records);
+        }
+        Ok(records)
     }
 
     /// كتابة آمنة: ملف مؤقت ثم استبدال، عشان مايتلفش السجل لو حصل قطع.
     pub fn save(&self, records: &[Value]) -> Result<(), String> {
         let path = self.records_path();
         let tmp = self.dir.join("records.json.tmp");
-        let body = serde_json::to_string_pretty(&Value::Array(records.to_vec()))
+        let mut synced = records.to_vec();
+        codes::sync_record_codes(&self.codes(), &mut synced, &self.code_options());
+        let body = serde_json::to_string_pretty(&Value::Array(synced))
             .map_err(|e| format!("تعذر تحويل السجلات: {e}"))?;
         fs::write(&tmp, body).map_err(|e| format!("تعذر الكتابة على القرص: {e}"))?;
         fs::rename(&tmp, &path).map_err(|e| format!("تعذر حفظ ملف السجلات: {e}"))?;
@@ -77,10 +95,12 @@ impl Store {
         Ok(path.to_string_lossy().to_string())
     }
 
-    /// استيراد: بيضيف السجلات اللي كودها جديد ويرجع عدد اللي اتضاف.
+    /// استيراد: كود الملف بيتتجاهل، وكل سجل جديد بياخد كود من نظام التكويد
+    /// المشترك (نفس سلوك الأندرويد).
     pub fn import(&self, text: &str) -> Result<(Vec<Value>, usize), String> {
-        let incoming = parse_records(text)?;
+        let mut incoming = parse_records(text)?;
         let mut records = self.load()?;
+        codes::assign_import_codes(&self.codes(), &records, &mut incoming, &self.code_options());
         let mut added = 0usize;
         for rec in incoming {
             let code = rec
@@ -89,18 +109,10 @@ impl Store {
                 .unwrap_or("")
                 .trim()
                 .to_string();
-            if code.is_empty() {
-                let mut rec = rec;
-                if let Some(obj) = rec.as_object_mut() {
-                    obj.insert("code".into(), Value::String(next_code(&records)));
-                }
-                records.push(rec);
-                added += 1;
-                continue;
-            }
-            let exists = records.iter().any(|r| {
-                r.get("code").and_then(|v| v.as_str()).map(|c| c == code).unwrap_or(false)
-            });
+            let exists = !code.is_empty()
+                && records.iter().any(|r| {
+                    r.get("code").and_then(|v| v.as_str()).map(|c| c == code).unwrap_or(false)
+                });
             if !exists {
                 records.push(rec);
                 added += 1;
@@ -201,6 +213,8 @@ pub fn quantity_of(value: Option<&Value>) -> i64 {
 }
 
 /// كود جديد: أكبر كود رقمي + 1، ولو مفيش يبدأ من 1001.
+/// قديم: أرقام متسلسلة بسيطة. التكويد بقى في `codes` (المشترك مع الأندرويد)،
+/// والدالة دي باقية للتوافق مع أي كود قديم بيتنادى عليها.
 pub fn next_code(records: &[Value]) -> String {
     let mut max = 1000i64;
     for rec in records {

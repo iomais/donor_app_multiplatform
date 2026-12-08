@@ -108,6 +108,19 @@ pub extern "C" fn donor_parse_txt(ptr: *const c_char) -> *mut c_char {
 
 /// نسخة المحرك، عشان الواجهة تقدر تعرض أي كور شغال.
 #[no_mangle]
+/// التكويد المشترك: {"op": "...", ...} -> JSON.
+/// نفس الدالة اللي سطح المكتب بينادي عليها (donor_core::codes::api).
+#[no_mangle]
+pub extern "C" fn donor_codes_api(request: *const c_char) -> *mut c_char {
+    let text = if request.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(request) }.to_string_lossy().to_string()
+    };
+    into_c(donor_core::codes::api(&text))
+}
+
+#[no_mangle]
 pub extern "C" fn donor_core_version() -> *mut c_char {
     into_c(env!("CARGO_PKG_VERSION").to_string())
 }

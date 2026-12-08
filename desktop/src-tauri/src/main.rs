@@ -9,7 +9,7 @@ mod listener;
 mod pdf_assets;
 mod site;
 
-use donor_core::{next_code, stamp, stamp_compact, status_of, totals, Store};
+use donor_core::{codes, stamp, stamp_compact, status_of, totals, Store};
 use serde_json::{json, Value};
 use tauri::Manager;
 
@@ -79,7 +79,15 @@ fn save_record(state: tauri::State<'_, AppState>, mut record: Value) -> Result<V
         .to_string();
 
     if code.is_empty() {
-        let new_code = next_code(&records);
+        // نفس نظام التكويد المشترك مع الأندرويد (كود الوكيل-يومشهر-رقم).
+        let options = store.load_options().unwrap_or_else(|_| json!({}));
+        let taken: std::collections::HashSet<String> = records
+            .iter()
+            .filter_map(|r| r.get("code").and_then(|v| v.as_str()))
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let new_code = codes::make_code(&store.codes(), &record, &taken, None, true, &options);
         if let Some(obj) = record.as_object_mut() {
             obj.insert("code".into(), Value::String(new_code));
             obj.entry("timestamp".to_string())

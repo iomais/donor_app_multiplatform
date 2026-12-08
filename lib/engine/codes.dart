@@ -45,6 +45,15 @@ Map<String, dynamic> normalizeRecordTitle1(Map<String, dynamic> record) {
 // ---------------------------------------------------------------------
 
 
+/// إعدادات التكويد اللي بتتبعت للمحرك: نفس lists.json (فيه agent_settings).
+Map<String, dynamic> _codesOptions() {
+  try {
+    return _readOptionsData();
+  } catch (_) {
+    return <String, dynamic>{};
+  }
+}
+
 String _normAr(String? text) {
   var t = (text ?? "");
   t = t.replaceAll(
@@ -122,6 +131,23 @@ final RegExp _CODE_ARAFA_RE = RegExp("^$ARAFA_AGENT_CODE-(.)،(.)-(\\d+)\$");
 /// والعداد بيتثبت لما السجل يتحفظ (syncRecordCodes).
 String makeCode(Map<String, dynamic> record, Set<String> taken,
     [String? ddmm, bool commit = false]) {
+  final out = CodesBridge.request({
+    'op': 'make',
+    'dir': getAppDirectory(),
+    'record': record,
+    'taken': taken.toList(),
+    if (ddmm != null) 'ddmm': ddmm,
+    'commit': commit,
+    'options': _codesOptions(),
+  });
+  final code = out?['code'];
+  if (code is String && code.isNotEmpty) return code;
+  return _makeCodeDart(record, taken, ddmm, commit);
+}
+
+/// النسخة الاحتياطية (لو محرك الراست مش متاح).
+String _makeCodeDart(Map<String, dynamic> record, Set<String> taken,
+    [String? ddmm, bool commit = false]) {
   final (pre, key) = _codePrefix(record, ddmm: ddmm);
   // أول رقم فاضي (بيملا الفجوات بعد حذف سجل غير مرفوع)، وبيتخطى
   // الأرقام المحجوزة (اللي اترفعت) والمستخدمة.
@@ -148,6 +174,12 @@ void commitCodeSerial(Map<String, dynamic> r, String code) {
   if (_CODE_NEW_RE.firstMatch(code) == null &&
       _CODE_NORMAL_RE.firstMatch(code) == null &&
       _CODE_ARAFA_RE.firstMatch(code) == null) return;
+  final out = CodesBridge.request({
+    'op': 'commit',
+    'dir': getAppDirectory(),
+    'code': code,
+  });
+  if (out != null) return;
   reserveCode(code);
 }
 
@@ -168,6 +200,26 @@ Set<String> _storedCodes() {
 
 /// بيدّي كود مبدئي لكل سجل لسه ملوش كود (وقت التحضير من رسائل الواتس).
 void assignPreparedCodes(List<Map<String, dynamic>> records) {
+  final out = CodesBridge.request({
+    'op': 'prepared',
+    'dir': getAppDirectory(),
+    'records': records,
+    'stored': _storedCodes().toList(),
+    'options': _codesOptions(),
+  });
+  if (out != null && out['records'] is List) {
+    final fresh = (out['records'] as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    records
+      ..clear()
+      ..addAll(fresh);
+    return;
+  }
+  _assignPreparedCodesDart(records);
+}
+
+void _assignPreparedCodesDart(List<Map<String, dynamic>> records) {
   final taken = records
       .map((r) => str_(r["code"]).trim())
       .where((c) => c.isNotEmpty)
@@ -190,6 +242,25 @@ void _putCodeFirst(Map<String, dynamic> record, String code) {
 }
 
 bool syncRecordCodes(List<Map<String, dynamic>> records) {
+  final out = CodesBridge.request({
+    'op': 'sync',
+    'dir': getAppDirectory(),
+    'records': records,
+    'options': _codesOptions(),
+  });
+  if (out != null && out['records'] is List) {
+    final fresh = (out['records'] as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    records
+      ..clear()
+      ..addAll(fresh);
+    return out['changed'] == true;
+  }
+  return _syncRecordCodesDart(records);
+}
+
+bool _syncRecordCodesDart(List<Map<String, dynamic>> records) {
   final taken = records
       .map((r) => str_(r["code"]).trim())
       .where((c) => c.isNotEmpty)
@@ -309,6 +380,14 @@ int _maxOf(Set<int> s) => s.isEmpty ? 0 : s.reduce((a, b) => a > b ? a : b);
 
 /// قيمة العداد المعروضة لوكيل: أعلى رقم مستخدم الشهر ده أو الرقم اللي ظبطه المستخدم.
 int currentSerial(String agent) {
+  final out = CodesBridge.request({
+    'op': 'current_serial',
+    'dir': getAppDirectory(),
+    'agent': agent,
+    'codes': _storedCodes().toList(),
+  });
+  final n = out?['serial'];
+  if (n is num) return n.toInt();
   final mm = _ddmm(DateTime.now()).substring(2);
   final used = usedSerials(agent, mm, {..._storedCodes(), ...reservedCodesForMonth(mm)});
   final m = _maxOf(used), f = serialFloor(agent);
@@ -329,6 +408,27 @@ List<(String, String)> counterAgents() {
 /// الاستيراد: الكود اللي في الملف بيتتجاهل، وكل سجل بياخد كود جديد بيكمل من
 /// أول رقم فاضي للوكيل ده في الشهر (الأرقام المحذوفة من غير رفع بترجع فاضية).
 void assignImportCodes(
+    List<Map<String, dynamic>> existing, List<Map<String, dynamic>> fresh) {
+  final out = CodesBridge.request({
+    'op': 'import',
+    'dir': getAppDirectory(),
+    'existing': existing,
+    'fresh': fresh,
+    'options': _codesOptions(),
+  });
+  if (out != null && out['records'] is List) {
+    final coded = (out['records'] as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    fresh
+      ..clear()
+      ..addAll(coded);
+    return;
+  }
+  _assignImportCodesDart(existing, fresh);
+}
+
+void _assignImportCodesDart(
     List<Map<String, dynamic>> existing, List<Map<String, dynamic>> fresh) {
   final taken = <String>{
     for (final r in existing)
