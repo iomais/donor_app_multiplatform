@@ -33,6 +33,9 @@ pub struct LineShape {
     pub missing: Vec<u32>,
     /// كل رقم حرف -> النص الأصلي اللي جاله (لخريطة ToUnicode)
     pub chars: Vec<(u16, String)>,
+    /// مجموعات الحروف: (النص الأصلي للمجموعة، أرقام الحروف في glyphs) — بتتكتب
+    /// في الـPDF كنص بديل عشان النسخ يطلع الحرف الحقيقي.
+    pub clusters: Vec<(Option<String>, Vec<usize>)>,
 }
 
 /// هل الخط بيشكّل العربية بنفسه؟ بنقارن شكل اللام لوحدها بشكلها في أول كلمة.
@@ -99,9 +102,10 @@ impl FontFace {
         let mut glyphs: Vec<Glyph> = Vec::new();
         let mut missing: Vec<u32> = Vec::new();
         let mut chars: Vec<(u16, String)> = Vec::new();
+        let mut cluster_marks: Vec<(Option<String>, Vec<usize>)> = Vec::new();
         let mut pen = 0.0f64;
         if text.is_empty() {
-            return LineShape { glyphs, width_mm: 0.0, missing, chars };
+            return LineShape { glyphs, width_mm: 0.0, missing, chars, clusters: Vec::new() };
         }
         let bidi = BidiInfo::new(text, None);
         let mut runs: Vec<(bool, std::ops::Range<usize>)> = Vec::new();
@@ -134,6 +138,7 @@ impl FontFace {
                     {
                         let adv = self.advance_units(gid.0) * unit_mm;
                         glyphs.push(Glyph { gid: gid.0, pen_mm: pen, x_off_mm: 0.0, y_off_mm: 0.0 });
+                        cluster_marks.push((Some(ch.to_string()), vec![glyphs.len() - 1]));
                         pen += adv;
                     }
                 }
@@ -152,6 +157,7 @@ impl FontFace {
                     _ => groups.push((g.4, vec![i])),
                 }
             }
+            let mut run_marks: Vec<(Option<String>, Vec<usize>)> = Vec::new();
             for (cluster, idxs) in &groups {
                 let best = idxs
                     .iter()
@@ -164,14 +170,20 @@ impl FontFace {
                     .find(|c| **c > *cluster)
                     .map(|c| *c as usize)
                     .unwrap_or(run_text.len());
+                let mut src: Option<String> = None;
                 if start < end && end <= run_text.len() {
-                    let src = run_text[start..end].to_string();
-                    let gid = shaped[best].0;
-                    if !src.trim().is_empty() && !chars.iter().any(|(g, _)| *g == gid) {
-                        chars.push((gid, src));
+                    let s = run_text[start..end].to_string();
+                    if !s.trim().is_empty() {
+                        let gid = shaped[best].0;
+                        if !chars.iter().any(|(g, _)| *g == gid) {
+                            chars.push((gid, s.clone()));
+                        }
+                        src = Some(s);
                     }
                 }
+                run_marks.push((src, idxs.clone()));
             }
+            let shaped_len = shaped.len();
             for (gid, xo, yo, adv, _cluster) in shaped {
                 if gid == 0 {
                     missing.push(0);
@@ -184,8 +196,12 @@ impl FontFace {
                 });
                 pen += adv as f64 * unit_mm;
             }
+            let base = glyphs.len() - shaped_len;
+            for (src, idxs) in run_marks {
+                cluster_marks.push((src, idxs.into_iter().map(|i| base + i).collect()));
+            }
         }
-        LineShape { glyphs, width_mm: pen, missing, chars }
+        LineShape { glyphs, width_mm: pen, missing, chars, clusters: cluster_marks }
     }
 
     /// عرض نص بالملّي (بدون رسم).
@@ -249,8 +265,8 @@ impl FontFace {
         map
     }
 
-    /// يحوّل الخط لملف جاهز للكتابة في الـ PDF (مع الحروف المستخدمة بس).
-    pub fn to_font_file(&self, used: std::collections::BTreeSet<u16>) -> crate::pdf::FontFile {
+    /// يحوّل الخط لملف جاهز للكتابة في الـ PDF.
+    pub fn to_font_file(&self) -> crate::pdf::FontFile {
         let face = Face::parse(&self.data, 0).expect("خط مقروء");
         let bb = face.global_bounding_box();
         crate::pdf::FontFile {
@@ -258,13 +274,12 @@ impl FontFace {
             data: self.data.clone(),
             upem: self.upem,
             advances: self.advances.clone(),
-            used,
+            cids: Vec::new(),
+            cid_text: Vec::new(),
             bbox: [bb.x_min, bb.y_min, bb.x_max, bb.y_max],
             ascent: face.ascender(),
             descent: face.descender(),
             cap_height: face.capital_height().unwrap_or(face.ascender()),
-            unicode: self.unicode_map(),
-            chars: Vec::new(),
         }
     }
 }

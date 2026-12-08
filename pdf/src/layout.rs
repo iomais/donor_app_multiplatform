@@ -1,7 +1,6 @@
 //! نقل حرفي لتخطيط صفحة الطباعة من `lib/pdf_builder.dart` في تطبيق أندرويد:
 //! نفس المقاسات والمسافات والأحجام والألوان ومربع الصكوك، والصفحة العرضية المتلفلفة.
 
-use std::collections::BTreeSet;
 
 use serde_json::Value;
 
@@ -407,8 +406,9 @@ pub struct Sheet<'a> {
     page: Page,
     pub pages: Vec<Page>,
     images: Vec<(String, ImageFile)>,
-    used: Vec<BTreeSet<u16>>,
-    used_chars: Vec<Vec<(u16, String)>>,
+    cids: Vec<Vec<(u16, u16)>>,
+    cid_text: Vec<Vec<(u16, String)>>,
+    cid_index: Vec<std::collections::HashMap<(u16, Option<String>), u16>>,
     card_h: f64,
     pub warnings: Vec<String>,
 }
@@ -421,8 +421,9 @@ impl<'a> Sheet<'a> {
             page: Page::new(),
             pages: Vec::new(),
             images: Vec::new(),
-            used: vec![BTreeSet::new(); ROLES.len()],
-            used_chars: vec![Vec::new(); ROLES.len()],
+            cids: vec![Vec::new(); ROLES.len()],
+            cid_text: vec![Vec::new(); ROLES.len()],
+            cid_index: vec![std::collections::HashMap::new(); ROLES.len()],
             card_h: 0.0,
             warnings: Vec::new(),
         }
@@ -447,13 +448,34 @@ impl<'a> Sheet<'a> {
         ROLES.iter().position(|r| *r == role).unwrap()
     }
 
-    pub fn used_glyphs(&self, role: Role) -> &BTreeSet<u16> {
-        &self.used[Self::role_index(role)]
+    /// (المعرّف، رقم الحرف) لكل معرّف استخدم في الصفحات.
+    pub fn cids(&self, role: Role) -> &Vec<(u16, u16)> {
+        &self.cids[Self::role_index(role)]
     }
 
-    /// الحروف الأصلية لكل رقم حرف (لخريطة ToUnicode).
-    pub fn used_chars(&self, role: Role) -> &Vec<(u16, String)> {
-        &self.used_chars[Self::role_index(role)]
+    /// النص الأصلي لكل معرّف (لخريطة ToUnicode).
+    pub fn cid_text(&self, role: Role) -> &Vec<(u16, String)> {
+        &self.cid_text[Self::role_index(role)]
+    }
+
+    pub fn has_glyphs(&self, role: Role) -> bool {
+        !self.cids[Self::role_index(role)].is_empty()
+    }
+
+    /// معرّف (CID) لرقم حرف مع نص أصلي معيّن. نفس الحرف بشكله المشترك بياخد
+    /// معرّفات مختلفة حسب الحرف اللي بيمثله، عشان النسخ يطلع صح.
+    fn cid_for(&mut self, idx: usize, gid: u16, text: Option<&str>) -> u16 {
+        let key = (gid, text.map(|s| s.to_string()));
+        if let Some(cid) = self.cid_index[idx].get(&key) {
+            return *cid;
+        }
+        let cid = (self.cids[idx].len() + 1) as u16;
+        self.cids[idx].push((cid, gid));
+        if let Some(t) = text {
+            self.cid_text[idx].push((cid, t.to_string()));
+        }
+        self.cid_index[idx].insert(key, cid);
+        cid
     }
 
     fn draw_text(
@@ -477,22 +499,34 @@ impl<'a> Sheet<'a> {
             return;
         }
         let idx = Self::role_index(role);
-        for g in &shape.glyphs {
-            self.used[idx].insert(g.gid);
-        }
-        for (gid, src) in &shape.chars {
-            if !self.used_chars[idx].iter().any(|(g, _)| g == gid) {
-                self.used_chars[idx].push((*gid, src.clone()));
-            }
-        }
         let baseline = y_top_mm + line_h_mm / 2.0 + size_pt * K_PT * 0.3;
         let x0_mm = cx_mm - shape.width_mm / 2.0;
         let y_pt = (self.card_h - baseline) * MM;
-        let glyphs: Vec<(u16, f64, f64, f64)> = shape
-            .glyphs
-            .iter()
-            .map(|g| (g.gid, g.x_off_mm, g.y_off_mm, g.pen_mm))
-            .collect();
+        // كل مجموعة حروف: الحرف اللي شايل العرض هو اللي بيتسجّل له النص في خريطة
+        // النسخ، والباقي (النقط أو الشكل الأساسي المشترك) بيتسجل من غير نص.
+        let clusters: Vec<(Option<String>, Vec<usize>)> = if shape.clusters.is_empty() {
+            vec![(None, (0..shape.glyphs.len()).collect())]
+        } else {
+            shape.clusters.clone()
+        };
+        let mut glyphs: Vec<(u16, f64, f64, f64)> = Vec::with_capacity(shape.glyphs.len());
+        for (src, idxs) in &clusters {
+            let carrier = idxs
+                .iter()
+                .copied()
+                .max_by(|a, b| {
+                    let wa = font.advance_units(shape.glyphs[*a].gid);
+                    let wb = font.advance_units(shape.glyphs[*b].gid);
+                    wa.partial_cmp(&wb).unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .unwrap_or(0);
+            for &i in idxs {
+                let g = &shape.glyphs[i];
+                let text = if i == carrier { src.as_deref() } else { None };
+                let cid = self.cid_for(idx, g.gid, text);
+                glyphs.push((cid, g.x_off_mm, g.y_off_mm, g.pen_mm));
+            }
+        }
         self.page.fill_color(color);
         if fake_bold {
             self.page.stroke_color(color);

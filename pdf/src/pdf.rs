@@ -1,7 +1,6 @@
 //! كتابة ملف PDF من الصفر: كائنات، خطوط TrueType مضمّنة بمعرّفات الحروف (Identity-H)،
 //! صور JPEG/PNG، ومجرى أوامر رسم.
 
-use std::collections::BTreeSet;
 
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
@@ -89,47 +88,50 @@ impl Pdf {
 
 // ------------------------------------------------------------------ خطوط
 
-/// خط مضمّن: بيانات TTF + معرّفات الحروف المستخدمة (لعرض /W) + جدول العروض.
+/// خط مضمّن: بيانات TTF + جدول المعرّفات (CID) المستخدمة.
+/// كل معرّف بيرجع لرقم حرف في الخط، وأكتر من معرّف ممكن يشيروا لنفس الحرف —
+/// كده الحرف الواحد اللي شكله مشترك مع حرف تاني (زي النون والباء في الخط الكوفي)
+/// بيبقى له معرّف خاص بيه، والنسخ من الـPDF يطلع الحرف الصح.
 pub struct FontFile {
     /// اسم الخط في الـPDF — لازم يكون مختلف لكل خط عشان برامج القراءة متخلطش الخرائط
     pub name: String,
     pub data: Vec<u8>,
     pub upem: u16,
     pub advances: Vec<u16>,
-    pub used: BTreeSet<u16>,
+    /// (المعرّف، رقم الحرف) لكل معرّف مستخدم
+    pub cids: Vec<(u16, u16)>,
+    /// (المعرّف، النص الأصلي) للمعرّفات اللي ليها نص — بتتكتب في /ToUnicode
+    pub cid_text: Vec<(u16, String)>,
     pub bbox: [i16; 4],
     pub ascent: i16,
     pub descent: i16,
     pub cap_height: i16,
-    /// خريطة معكوسة: رقم الحرف -> الحروف الأصلية (بتتكتب في /ToUnicode)
-    pub unicode: Vec<Vec<u32>>,
-    /// النص الأصلي اللي كل رقم حرف جاله وقت التشكيل (أدق من عكس الـcmap)
-    pub chars: Vec<(u16, String)>,
 }
 
 impl FontFile {
-    pub fn advance_units(&self, gid: u16) -> f64 {
-        *self.advances.get(gid as usize).unwrap_or(&0) as f64
-    }
-
-    pub fn mark_used(&mut self, gid: u16) {
-        self.used.insert(gid);
-    }
-
     /// يكتب كائنات الخط ويرجّع معرّف كائن Type0.
     pub fn write(&self, pdf: &mut Pdf) -> usize {
         let mut widths = String::new();
-        for gid in &self.used {
+        let mut max_cid = 0u16;
+        for (cid, gid) in &self.cids {
             let w = (*self.advances.get(*gid as usize).unwrap_or(&0) as f64 * 1000.0
                 / self.upem as f64)
                 .round() as i64;
-            widths.push_str(&format!("{} [{}] ", gid, w));
+            widths.push_str(&format!("{} [{}] ", cid, w));
+            max_cid = max_cid.max(*cid);
+        }
+        let mut map = vec![0u8; (max_cid as usize + 1) * 2];
+        for (cid, gid) in &self.cids {
+            let i = *cid as usize * 2;
+            map[i] = (*gid >> 8) as u8;
+            map[i + 1] = (*gid & 0xFF) as u8;
         }
         let file_id = pdf.add_stream(
             &format!(" /Length1 {}", self.data.len()),
             &self.data,
             true,
         );
+        let map_id = pdf.add_stream("", &map, true);
         let scale = |v: i16| (v as f64 * 1000.0 / self.upem as f64).round() as i64;
         let desc_id = pdf.add(
             format!(
@@ -147,37 +149,24 @@ impl FontFile {
             )
             .into_bytes(),
         );
-        let tou_id = if self.used.is_empty() {
+        let tou_id = if self.cid_text.is_empty() {
             None
         } else {
             let entries: Vec<(u16, Vec<u32>)> = self
-                .used
+                .cid_text
                 .iter()
-                .filter_map(|gid| {
-                    // الأولوية للنص الأصلي اللي اتشكّل منه الحرف
-                    if let Some((_, src)) = self.chars.iter().find(|(g, _)| g == gid) {
-                        let mut cps: Vec<u32> = src.chars().map(|c| c as u32).collect();
-                        // الليجاتشر العربي (لام-ألف) بيتكتب بترتيب بصري عشان
-                        // النسخ يطلع صح بعد ما القارئ يعكس السطر.
-                        let arabic = cps.iter().all(|c| (0x0600..=0x06FF).contains(c));
-                        if cps.len() > 1 && arabic {
-                            cps.reverse();
-                        }
-                        if !cps.is_empty() {
-                            return Some((*gid, cps));
-                        }
+                .filter_map(|(cid, src)| {
+                    let mut cps: Vec<u32> = src.chars().map(|c| c as u32).collect();
+                    // الليجاتشر العربي (لام-ألف) بيتكتب بترتيب بصري عشان
+                    // النسخ يطلع صح بعد ما القارئ يعكس السطر.
+                    let arabic = cps.iter().all(|c| (0x0600..=0x06FF).contains(c));
+                    if cps.len() > 1 && arabic {
+                        cps.reverse();
                     }
-                    // لو عندنا نص أصلي للخط ده، منستخدمش عكس الـcmap خالص:
-                    // الأشكال الزيادة (اللي مالهاش نص) بتتسيب من غير خريطة عشان
-                    // ماتطلعش حروف غلط في النسخ.
-                    if !self.chars.is_empty() {
-                        return None;
-                    }
-                    let cps = self.unicode.get(*gid as usize)?;
                     if cps.is_empty() {
                         None
                     } else {
-                        Some((*gid, cps.clone()))
+                        Some((*cid, cps))
                     }
                 })
                 .collect();
@@ -191,8 +180,8 @@ impl FontFile {
             format!(
                 "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{} \
                  /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> \
-                 /FontDescriptor {} 0 R /DW 1000 /W [{}] /CIDToGIDMap /Identity >>",
-                self.name, desc_id, widths
+                 /FontDescriptor {} 0 R /DW 1000 /W [{}] /CIDToGIDMap {} 0 R >>",
+                self.name, desc_id, widths, map_id
             )
             .into_bytes(),
         );
@@ -435,11 +424,12 @@ impl Page {
 
     /// سطر من الحروف: (x, y) بداية السطر على الأساس بالنقاط، والحروف بمعرّفاتها.
     /// كل حرف ليه إزاحة (لعلامات التشكيل) بيتحط لوحده.
+    /// يرسم سطر جاهز. الأرقام هنا معرّفات (CID) مش أرقام حروف.
     pub fn glyph_run(
         &mut self,
         font_name: &str,
         size_pt: f64,
-        glyphs: &[(u16, f64, f64, f64)], // (gid, x_off_pt, y_off_pt, x_pt_pen)
+        glyphs: &[(u16, f64, f64, f64)], // (cid, x_off_pt, y_off_pt, x_pt_pen)
         x0_pt: f64,
         y0_pt: f64,
         fake_bold: bool,
@@ -471,13 +461,13 @@ impl Page {
                 ));
                 self.raw(&format!("<{hex}> Tj"));
             } else {
-                let (gid, _, _, pen) = glyphs[i];
+                let (cid, _, _, pen) = glyphs[i];
                 self.raw(&format!(
                     "1 0 0 1 {:.4} {:.4} Tm",
                     x0_pt + (pen + xo) * MM,
                     y0_pt + yo * MM
                 ));
-                self.raw(&format!("<{:04X}> Tj", gid));
+                self.raw(&format!("<{:04X}> Tj", cid));
                 i += 1;
             }
         }

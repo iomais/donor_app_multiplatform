@@ -84,12 +84,12 @@ pub fn render_pdf(records: &[Value], fonts: &FontBytes, logos: &Logos) -> Result
     let mut font_refs: Vec<(String, usize)> = Vec::new();
     for role in ROLES {
         if let Some(face) = set.get(role) {
-            let used = sheet.used_glyphs(role).clone();
-            if used.is_empty() {
+            if !sheet.has_glyphs(role) {
                 continue;
             }
-            let mut file = face.to_font_file(used);
-            file.chars = sheet.used_chars(role).clone();
+            let mut file = face.to_font_file();
+            file.cids = sheet.cids(role).clone();
+            file.cid_text = sheet.cid_text(role).clone();
             let id = file.write(&mut pdf);
             font_refs.push((face.label.clone(), id));
         }
