@@ -205,34 +205,31 @@
       <section id="view-upload" class="view" hidden>
         <header class="view-head"><h1>رفع</h1></header>
 
-        <div class="setup-grid">
-          <div class="card">
-            <h2>حساب الموقع</h2>
-            <p class="muted">الحساب بيتحفظ في الإعدادات على جهازك، ومش مكتوب جوه البرنامج.</p>
-            <div class="field"><label for="site-user">اسم المستخدم</label><input id="site-user" type="text" autocomplete="off" dir="ltr"></div>
-            <div class="field"><label for="site-pass">كلمة السر</label><input id="site-pass" type="password" autocomplete="off" dir="ltr"></div>
-            <div class="row-end">
-              <button id="btn-site-login" class="secondary">دخول الموقع</button>
-              <span id="site-state" class="muted small-note">لسه مسجلش دخول.</span>
-            </div>
-          </div>
-
-          <div class="card">
+        <div class="setup-grid single">
+          <div class="card" id="upload-records-card">
             <h2>السجلات</h2>
-            <p class="muted">اختار ملف سجلات أو حدّد المدى من السجل اليومي.</p>
-            <div class="row-end">
+
+            <div class="field-row">
               <button id="btn-upload-file" class="secondary">اختيار ملف</button>
+              <input id="upload-file-path" type="text" readonly placeholder="مفيش ملف مختار" dir="ltr">
+            </div>
+            <input id="upload-file" type="file" accept=".json,.txt" hidden>
+
+            <div class="field-row">
               <button id="btn-upload-today" class="secondary">سجل اليوم</button>
-              <input id="upload-file" type="file" accept=".json,.txt" hidden>
             </div>
-            <p id="upload-file-name" class="muted small-note">مفيش ملف مختار.</p>
-            <div class="kv">
-              <div><span>السجلات</span><strong id="upload-count">0</strong></div>
-              <div><span>غير المرفوع</span><strong id="upload-pending">0</strong></div>
+
+            <div class="field">
+              <label for="upload-count">عدد السجلات</label>
+              <input id="upload-count" type="text" value="0" disabled>
             </div>
-            <div class="field"><label for="upload-from">من</label><select id="upload-from"></select></div>
-            <div class="field"><label for="upload-to">إلى</label><select id="upload-to"></select></div>
-            <div class="field"><label for="upload-stray">متفرقة</label><input id="upload-stray" type="text" placeholder="أرقام السجلات مفصولة بفاصلة، مثال: 3, 7, 12" dir="ltr"></div>
+            <p class="muted small-note">غير المرفوع: <span id="upload-pending">0</span></p>
+
+            <div class="range-row">
+              <div class="field small"><label for="upload-from">من</label><select id="upload-from"></select></div>
+              <div class="field small"><label for="upload-to">إلى</label><select id="upload-to"></select></div>
+              <div class="field wide"><label for="upload-stray">متفرقة</label><input id="upload-stray" type="text" placeholder="مثال: 3, 7, 12" dir="ltr"></div>
+            </div>
             <p class="muted small-note">الأرقام دي ترتيب السجل في الملف المحمّل (1 لأول سجل)، مش كود الطباعة.</p>
           </div>
         </div>
@@ -261,6 +258,16 @@
       <section id="view-settings" class="view" hidden>
         <header class="view-head"><h1>الإعدادات</h1></header>
         <div class="setup-grid">
+          <div class="card">
+            <h2>حساب الموقع</h2>
+            <p class="muted">الحساب بيتحفظ في الإعدادات على جهازك، ومش مكتوب جوه البرنامج.</p>
+            <div class="field"><label for="site-user">اسم المستخدم</label><input id="site-user" type="text" autocomplete="off" dir="ltr"></div>
+            <div class="field"><label for="site-pass">كلمة السر</label><input id="site-pass" type="password" autocomplete="off" dir="ltr"></div>
+            <div class="row-end">
+              <button id="btn-site-login" class="secondary">دخول الموقع</button>
+              <span id="site-state" class="muted small-note">لسه مسجلش دخول.</span>
+            </div>
+          </div>
           <div class="card">
             <h2>مكان البيانات</h2>
             <p class="muted">كل السجلات محفوظة على جهازك في المجلد ده:</p>

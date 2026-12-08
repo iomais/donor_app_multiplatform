@@ -438,6 +438,7 @@ async function saveRecord() {
 // ---------- الإعدادات ----------
 function renderSetup() {
   refreshInfo();
+  siteFillForm();
   el('options-json').value = JSON.stringify(state.options || DEMO_OPTIONS, null, 2);
 }
 
@@ -1114,18 +1115,13 @@ function uploadStrayNumbers(text) {
 
 function renderUpload() {
   const live = uploadLive();
-  el('upload-count').textContent = String(live.length);
+  el('upload-count').value = String(live.length);
   el('upload-pending').textContent = String(live.filter((rec) => statusOf(rec) !== 'مرفوع').length);
   uploadRenderSelects();
   if (!el('upload-from').value && !el('upload-to').value && uploadLive().length) uploadResetRange();
   uploadRenderLog();
-  if (!el('site-user').value && state.options && state.options.site_user) {
-    el('site-user').value = state.options.site_user;
-  }
-  if (!el('site-pass').value && state.options && state.options.site_pass) {
-    el('site-pass').value = state.options.site_pass;
-  }
-  if (upload.fileName) el('upload-file-name').textContent = upload.fileName;
+  siteFillForm();
+  if (upload.fileName) el('upload-file-path').value = upload.fileName;
   uploadSyncChecks();
 }
 
@@ -1167,6 +1163,13 @@ function uploadSyncChecks() {
   const useApi = el('use-api').checked;
   el('run-background').disabled = useApi;
   if (useApi) el('run-background').checked = false;
+}
+
+// خانات حساب الموقع بقت في تبويب الإعدادات
+function siteFillForm() {
+  const opts = state.options || {};
+  if (!el('site-user').value && opts.site_user) el('site-user').value = opts.site_user;
+  if (!el('site-pass').value && opts.site_pass) el('site-pass').value = opts.site_pass;
 }
 
 function siteCreds() {
@@ -1302,7 +1305,7 @@ async function uploadChooseFile() {
 
 async function uploadFilePicked(file) {
   upload.fileName = file.name;
-  el('upload-file-name').textContent = file.name;
+  el('upload-file-path').value = file.name;
   const text = await file.text();
   if (demo) {
     uploadLog('معاينة: الملف ' + file.name + ' اتقرأ (' + text.length + ' حرف).', 'dim');
