@@ -1,0 +1,427 @@
+// محرّك المتصفح: بيشغّل كروم أو إيدج اللي على الجهاز نفسه (من غير Playwright
+// ومن غير بايثون) وبيسوقه على بروتوكول CDP. لما يكون «العمل في الخلفية»
+// متعّلّم بيشتغل headless، وغير كده بيبان عادي.
+//
+// التعبئة نفسها بتتم بسكربت جوه الصفحة (browser_fill.js) عشان تلمس نفس
+// عناصر الفورم اللي المستخدم بيشوفها، مش حقول HTTP مصطنعة.
+
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+pub const SITE: &str = "https://app.ommah-waheda.org";
+
+/// عنوان الموقع. DONORS_SITE بيسمح بتجربة المحرك على سيرفر محلي وقت التطوير.
+pub fn site() -> String {
+    std::env::var("DONORS_SITE").unwrap_or_else(|_| SITE.to_string())
+}
+
+const FILL_JS: &str = include_str!("browser_fill.js");
+
+pub struct BrowserState {
+    inner: Mutex<Option<Browser>>,
+}
+
+impl Default for BrowserState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl BrowserState {
+    pub fn new() -> Self {
+        Self {
+            inner: Mutex::new(None),
+        }
+    }
+
+    pub fn running(&self) -> bool {
+        self.inner.lock().map(|g| g.is_some()).unwrap_or(false)
+    }
+
+    /// يشغّل المتصفح ويسجّل الدخول لو لسه شغال بنفس الوضع.
+    pub fn ensure(&self, headless: bool, user: &str, pass: &str) -> Result<String, String> {
+        let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
+        if let Some(b) = guard.as_mut() {
+            if b.headless == headless && b.alive() {
+                return Ok(format!("المتصفح شغال على المنفذ {}.", b.port));
+            }
+        }
+        if let Some(mut old) = guard.take() {
+            old.shutdown();
+        }
+        let mut b = Browser::launch(headless)?;
+        let info = b.login(user, pass)?;
+        let port = b.port;
+        *guard = Some(b);
+        Ok(format!("المتصفح اتشغّل ({}) على المنفذ {port} — {info}",
+            if headless { "في الخلفية" } else { "ظاهر" }))
+    }
+
+    pub fn upload(&self, record: &Value, on_behalf: &str) -> Result<Value, String> {
+        let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
+        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        b.upload(record, on_behalf)
+    }
+
+    pub fn delete_all(&self) -> Result<Value, String> {
+        let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
+        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        b.delete_all()
+    }
+
+    pub fn stop(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            if let Some(mut b) = guard.take() {
+                b.shutdown();
+            }
+        }
+    }
+}
+
+pub struct Browser {
+    child: Child,
+    ws: tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<TcpStream>>,
+    next_id: i64,
+    pub port: u16,
+    pub headless: bool,
+}
+
+impl Drop for Browser {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+impl Browser {
+    fn alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    pub fn shutdown(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    pub fn launch(headless: bool) -> Result<Browser, String> {
+        let exe = find_browser().ok_or(
+            "مفيش كروم ولا إيدج على الجهاز. نصّب واحد منهم أو حدّد المسار في DONORS_BROWSER.",
+        )?;
+        let port = free_port()?;
+        let profile = std::env::temp_dir().join(format!("donors-browser-{port}"));
+        let mut cmd = Command::new(&exe);
+        cmd.arg(format!("--remote-debugging-port={port}"))
+            .arg(format!("--user-data-dir={}", profile.to_string_lossy()))
+            .arg("--no-first-run")
+            .arg("--no-default-browser-check")
+            .arg("--disable-gpu")
+            .arg("--disable-extensions")
+            .arg("--window-size=1200,900");
+        if cfg!(not(windows)) {
+            cmd.arg("--no-sandbox");
+        }
+        cmd.arg("about:blank")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if headless {
+            cmd.arg("--headless=new");
+        }
+        let child = cmd.spawn().map_err(|e| format!("تعذر تشغيل المتصفح: {e}"))?;
+
+        // نستنى المتصفح يفتح منفذ التنقيح
+        let deadline = Instant::now() + Duration::from_secs(25);
+        let mut ws_url = String::new();
+        while Instant::now() < deadline {
+            if let Ok(text) = http_get(&format!("http://127.0.0.1:{port}/json/list")) {
+                if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                    if let Some(arr) = v.as_array() {
+                        for t in arr {
+                            if t.get("type").and_then(|x| x.as_str()) == Some("page") {
+                                if let Some(u) = t.get("webSocketDebuggerUrl").and_then(|x| x.as_str()) {
+                                    ws_url = u.to_string();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !ws_url.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if ws_url.is_empty() {
+            let _ = Command::new("kill").arg("-9").arg(format!("{}", child.id())).output();
+            return Err("المتصفح اتشغّل بس منفذ التنقيح مردّش.".into());
+        }
+        let (ws, _resp) = tungstenite::connect(&ws_url).map_err(|e| format!("تعذر الاتصال بالمتصفح: {e}"))?;
+        let mut b = Browser {
+            child,
+            ws,
+            next_id: 0,
+            port,
+            headless,
+        };
+        b.set_timeout(Duration::from_secs(180));
+        b.call("Page.enable", json!({}))?;
+        b.call("Runtime.enable", json!({}))?;
+        Ok(b)
+    }
+
+    fn set_timeout(&mut self, d: Duration) {
+        if let tungstenite::stream::MaybeTlsStream::Plain(s) = self.ws.get_mut() {
+            let _ = s.set_read_timeout(Some(d));
+        }
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.next_id += 1;
+        let id = self.next_id;
+        let msg = json!({ "id": id, "method": method, "params": params }).to_string();
+        self.ws
+            .send(tungstenite::Message::Text(msg.into()))
+            .map_err(|e| format!("انقطع الاتصال بالمتصفح: {e}"))?;
+        loop {
+            let m = self
+                .ws
+                .read()
+                .map_err(|e| format!("مفيش رد من المتصفح: {e}"))?;
+            let text = match m {
+                tungstenite::Message::Text(t) => t.to_string(),
+                tungstenite::Message::Binary(b) => String::from_utf8_lossy(&b).to_string(),
+                tungstenite::Message::Close(_) => return Err("المتصفح قفل الاتصال.".into()),
+                _ => continue,
+            };
+            let v: Value = match serde_json::from_str(&text) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            // مربعات الحوار (تأكيد التكرار مثلًا) بتتقبل تلقائيًا
+            if v.get("method").and_then(|m| m.as_str()) == Some("Page.javascriptDialogOpening") {
+                self.next_id += 1;
+                let h = json!({ "id": self.next_id, "method": "Page.handleJavaScriptDialog",
+                    "params": { "accept": true } }).to_string();
+                let _ = self.ws.send(tungstenite::Message::Text(h.into()));
+                continue;
+            }
+            if v.get("id").and_then(|x| x.as_i64()) == Some(id) {
+                if let Some(err) = v.get("error") {
+                    return Err(format!("{method}: {err}"));
+                }
+                return Ok(v.get("result").cloned().unwrap_or(Value::Null));
+            }
+        }
+    }
+
+    /// تنفيذ JS في الصفحة وترجيع القيمة كـ JSON.
+    fn eval(&mut self, script: &str) -> Result<Value, String> {
+        let res = self.call(
+            "Runtime.evaluate",
+            json!({ "expression": script, "awaitPromise": true, "returnByValue": true,
+                    "userGesture": true }),
+        )?;
+        if let Some(details) = res.get("exceptionDetails") {
+            return Err(format!("خطأ في الصفحة: {details}"));
+        }
+        Ok(res
+            .get("result")
+            .and_then(|r| r.get("value"))
+            .cloned()
+            .unwrap_or(Value::Null))
+    }
+
+    /// بيحقن سكربتات التعبئة في الصفحة الحالية (التنقل بيمسحها).
+    fn install(&mut self) -> Result<(), String> {
+        self.eval(FILL_JS)?;
+        Ok(())
+    }
+
+    fn navigate(&mut self, url: &str) -> Result<(), String> {
+        self.call("Page.navigate", json!({ "url": url }))?;
+        let deadline = Instant::now() + Duration::from_secs(45);
+        while Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(300));
+            if let Ok(v) = self.eval("document.readyState") {
+                if v.as_str() == Some("complete") {
+                    return Ok(());
+                }
+            }
+        }
+        Err(format!("الصفحة {url} مفتحتش في الوقت."))
+    }
+
+    pub fn login(&mut self, user: &str, pass: &str) -> Result<String, String> {
+        self.navigate(&format!("{}/login", site()))?;
+        self.install()?;
+        let script = format!(
+            "window.__donorsLogin({}, {})",
+            serde_json::to_string(user).map_err(|e| e.to_string())?,
+            serde_json::to_string(pass).map_err(|e| e.to_string())?
+        );
+        let v = self.eval(&script)?;
+        if v.get("ok").and_then(|b| b.as_bool()) != Some(true) {
+            return Err(v
+                .get("error")
+                .and_then(|e| e.as_str())
+                .unwrap_or("الدخول فشل.")
+                .to_string());
+        }
+        // نتأكد إننا خرجنا من صفحة الدخول
+        let deadline = Instant::now() + Duration::from_secs(25);
+        while Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(500));
+            // أثناء التنقل بيرجع خطأ مؤقت، فبنكمل المحاولة
+            if let Ok(v) = self.eval("location.href + '|' + (document.querySelector('input[type=password]') ? 'pwd' : 'ok')") {
+                let s = v.as_str().unwrap_or("");
+                if s.ends_with("|ok") {
+                    return Ok("اتسجل دخول.".to_string());
+                }
+            }
+        }
+        Err("المتصفح لسه على صفحة الدخول — الحساب أو كلمة السر مش مقبولين.".into())
+    }
+
+    pub fn upload(&mut self, record: &Value, on_behalf: &str) -> Result<Value, String> {
+        self.navigate(&format!("{}/sacrifices/create", site()))?;
+        self.install()?;
+        let script = format!(
+            "window.__donorsUpload({}, {})",
+            serde_json::to_string(record).map_err(|e| e.to_string())?,
+            serde_json::to_string(on_behalf).map_err(|e| e.to_string())?
+        );
+        let v = self.eval(&script)?;
+        if v.get("submitted").and_then(|b| b.as_bool()) != Some(true) {
+            return Ok(v);
+        }
+        // نستنى التنقل بعد الإرسال، وبعدها نقرا نص الصفحة
+        let deadline = Instant::now() + Duration::from_secs(45);
+        let mut settled = false;
+        while Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(400));
+            if let Ok(url) = self.eval("location.href") {
+                let u = url.as_str().unwrap_or("");
+                if !u.contains("/create") {
+                    settled = true;
+                    break;
+                }
+            }
+        }
+        let text = self
+            .eval("(document.body && document.body.innerText || '').slice(0, 600)")
+            .unwrap_or(Value::Null);
+        let txt = text.as_str().unwrap_or("");
+        let bad = regex::Regex::new("(?i)خطأ|error|مطلوب|required|invalid")
+            .map(|r| r.is_match(txt))
+            .unwrap_or(false)
+            && !regex::Regex::new("نجاح|تم ")
+                .map(|r| r.is_match(txt))
+                .unwrap_or(false);
+        Ok(json!({
+            "ok": settled && !bad,
+            "message": if settled { "" } else { "الصفحة مردّتش بعد الإرسال." },
+            "page_text": txt,
+            "missing": v.get("missing").cloned().unwrap_or(Value::Null),
+        }))
+    }
+
+    pub fn delete_all(&mut self) -> Result<Value, String> {
+        self.navigate(&format!("{}/sacrifices", site()))?;
+        self.install()?;
+        self.eval("window.__donorsDeleteAll()")
+    }
+}
+
+// ------------------------------------------------------------- مساعدات
+
+fn find_browser() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("DONORS_BROWSER") {
+        let path = PathBuf::from(p);
+        if path.exists() {
+            return Some(path);
+        }
+    }
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+        if let Ok(v) = std::env::var(var) {
+            roots.push(PathBuf::from(v));
+        }
+    }
+    roots.push(PathBuf::from(r"C:\Program Files"));
+    roots.push(PathBuf::from(r"C:\Program Files (x86)"));
+    let rels = [
+        r"Google\Chrome\Application\chrome.exe",
+        r"Microsoft\Edge\Application\msedge.exe",
+        r"Google\Chrome Beta\Application\chrome.exe",
+    ];
+    for root in &roots {
+        for rel in rels {
+            let p = root.join(rel);
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    // لينكس/ماك (للتجربة وقت التطوير)
+    for p in [
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    ] {
+        let path = PathBuf::from(p);
+        if path.exists() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn free_port() -> Result<u16, String> {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let port = l.local_addr().map_err(|e| e.to_string())?.port();
+    drop(l);
+    Ok(port)
+}
+
+fn http_get(url: &str) -> Result<String, String> {
+    use std::io::{Read, Write};
+    let rest = url.trim_start_matches("http://");
+    let (host_port, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    let mut s = TcpStream::connect(host_port).map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(Duration::from_secs(5))).ok();
+    s.set_write_timeout(Some(Duration::from_secs(5))).ok();
+    write!(s, "GET {path} HTTP/1.1\r\nHost: {host_port}\r\nConnection: close\r\n\r\n")
+        .map_err(|e| e.to_string())?;
+    // سيرفر التنقيح بيسيب الاتصال مفتوح، فبنقرا لحد ما الرد يكتمل أو الوقت يخلص.
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 8192];
+    s.set_read_timeout(Some(Duration::from_millis(800))).ok();
+    loop {
+        match s.read(&mut tmp) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&tmp[..n]);
+                let text = String::from_utf8_lossy(&buf);
+                if text.trim_end().ends_with(']') || text.trim_end().ends_with('}') {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let text = String::from_utf8_lossy(&buf).to_string();
+    let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+    // الرد ممكن ييجي chunked؛ بناخد أول JSON كامل من النص ونسيب الباقي.
+    let start = body.find(['[', '{']).unwrap_or(0);
+    let end = body.rfind([']', '}']).map(|i| i + 1).unwrap_or(body.len());
+    Ok(body[start..end].to_string())
+}

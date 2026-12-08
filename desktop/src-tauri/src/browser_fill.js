@@ -1,0 +1,137 @@
+// سكربتات بتتشاف جوه المتصفح نفسه (Chrome/Edge على الجهاز) عن طريق CDP.
+// الحاجات اللي بترجع بتبقى JSON: {ok:true, ...} أو {ok:false, error:"..."}.
+// الملف ده بيتحمّل بـinclude_str! من browser.rs.
+
+// دخول: تعبئة الإيميل وكلمة السر والضغط على زر الدخول.
+window.__donorsLogin = async function (user, pass) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const setVal = (el, v) => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype
+      : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    setter.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const email = document.querySelector('input[type="email"], input[name="email"], input[name="username"]');
+  const pwd = document.querySelector('input[type="password"], input[name="password"]');
+  if (!email || !pwd) return { ok: false, error: 'مفيش خانات دخول في الصفحة.' };
+  setVal(email, user);
+  setVal(pwd, pass);
+  await sleep(120);
+  const form = pwd.closest('form');
+  const btn = (form && (form.querySelector('button[type="submit"]') || form.querySelector('button'))) || null;
+  if (form) {
+    if (btn && typeof form.requestSubmit === 'function') form.requestSubmit(btn);
+    else if (btn) btn.click();
+    else form.submit();
+  } else if (btn) btn.click();
+  // مبنستناش هنا: الإرسال بيعمل تنقل، وانتظار الصفحة بيحصل من برّه.
+  return { ok: true, url: location.href };
+};
+
+// تعبئة صفحة الإنشاء ورفع سجل واحد.
+window.__donorsUpload = async function (rec, onBehalf) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.confirm = () => true;   // مربع التكرار: نقبله تلقائيًا زي السكريبت القديم
+  window.alert = () => {};
+  const setVal = (el, v) => {
+    if (!el) return false;
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype
+      : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    setter.call(el, v == null ? '' : String(v));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  };
+  const byName = (n) => document.querySelector('[name="' + n + '"]');
+  const pickSelect = (el, wanted) => {
+    if (!el || !wanted) return false;
+    const want = String(wanted).trim();
+    const opts = Array.from(el.options || []);
+    const hit = opts.find((o) => (o.textContent || '').trim() === want)
+      || opts.find((o) => (o.textContent || '').includes(want))
+      || opts.find((o) => String(o.value) === want);
+    if (!hit) return false;
+    setVal(el, hit.value);
+    return true;
+  };
+  const setField = (names, value, isSelect) => {
+    for (const n of names) {
+      const el = byName(n);
+      if (!el) continue;
+      if (isSelect || el.tagName === 'SELECT') return pickSelect(el, value);
+      return setVal(el, value);
+    }
+    return false;
+  };
+
+  const missing = [];
+  if (!setField(['category_id', 'category'], rec.category, true)) missing.push('category');
+  if (!setField(['type_id', 'type'], rec.animal, true)) missing.push('type');
+  if (!setField(['purpose_id', 'purpose'], rec.purpose, true)) missing.push('purpose');
+  setField(['coop'], rec.coop || '', false);
+  setField(['count'], rec.quantity || '1', false);
+  setField(['on_behalf'], onBehalf || '', false);
+  if (rec.body_text && rec.body_text !== '??') setField(['prayer'], rec.body_text, false);
+
+  // صفوف المُهدين: نضغط زر الإضافة لحد ما العدد يوصل
+  const donors = Array.isArray(rec.donors) ? rec.donors : [];
+  const rowCount = () => document.querySelectorAll('[name^="donors["]').length
+    ? Math.max(...Array.from(document.querySelectorAll('[name^="donors["]')).map((e) => {
+      const m = /donors\[(\d+)\]/.exec(e.name); return m ? Number(m[1]) + 1 : 0;
+    })) : 0;
+  const addBtn = Array.from(document.querySelectorAll('button, a')).find((b) => {
+    const t = (b.textContent || '').trim();
+    return t === '+' || t.includes('إضافة') || t.includes('اضافة') || (b.getAttribute('title') || '').includes('إضافة');
+  });
+  let guard = 0;
+  while (rowCount() < donors.length && addBtn && guard < 20) { addBtn.click(); await sleep(150); guard += 1; }
+  donors.forEach((d, i) => {
+    setField(['donors[' + i + '][name]'], d.name || '', false);
+    setField(['donors[' + i + '][discrimination]'], d.title2 || '', false);
+    const g = String(d.gender || '').trim();
+    setField(['donors[' + i + '][gender]'], (g === 'ذكر' || g === 'm' || g === 'male') ? '1' : '2', false);
+    if (d.sook) setField(['donors[' + i + '][quota]'], d.sook, false);
+  });
+
+  // الكود بيتولد من الموقع: نستنى لحد ما يظهر قبل الإرسال
+  const codeEl = byName('code');
+  let waited = 0;
+  while (codeEl && !String(codeEl.value || '').trim() && waited < 8000) { await sleep(250); waited += 250; }
+
+  const form = (byName('category_id') || byName('category') || codeEl || document.body).closest('form');
+  const submit = (form && (form.querySelector('button[type="submit"]') ||
+    Array.from(form.querySelectorAll('button')).find((b) => /حفظ|إرسال|ارسال|تسجيل|submit|save/i.test(b.textContent || '')))) || null;
+  if (form) {
+    if (submit && typeof form.requestSubmit === 'function') form.requestSubmit(submit);
+    else if (submit) submit.click();
+    else form.submit();
+  } else if (submit) submit.click();
+  else return { ok: false, error: 'مفيش زرار إرسال في صفحة الإنشاء.', missing };
+  // مبنستناش هنا: الإرسال بيعمل تنقل، والانتظار بيحصل من برّه.
+  return { ok: true, submitted: true, missing };
+};
+
+// حذف كل الصفوف اللي على الموقع من صفحة السجلات.
+window.__donorsDeleteAll = async function () {
+  const forms = Array.from(document.querySelectorAll('form[action*="sacrifices/"]'));
+  const ids = forms.map((f) => (f.getAttribute('action') || '').split('/').filter(Boolean).pop())
+    .filter((x) => x && /^\d+$/.test(x));
+  const tokenEl = document.querySelector('input[name="_token"]');
+  const token = tokenEl ? tokenEl.value : '';
+  let deleted = 0;
+  const errors = [];
+  for (const id of ids) {
+    const body = new URLSearchParams({ _method: 'DELETE', _token: token });
+    try {
+      const r = await fetch('/sacrifices/' + id, { method: 'POST', body, credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      if (r.ok || r.status === 302 || r.status === 0) deleted += 1;
+      else errors.push(id + ':' + r.status);
+    } catch (e) { errors.push(id + ':' + e); }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return { ok: errors.length === 0, deleted, total: ids.length, errors };
+};

@@ -4,6 +4,7 @@
 
 use std::sync::Mutex;
 
+mod browser;
 mod listener;
 mod pdf_assets;
 mod site;
@@ -234,13 +235,38 @@ async fn site_options(site: tauri::State<'_, site::SiteState>) -> Result<Value, 
 }
 
 /// رفع سجل واحد. بيرجّع الكود لما ينجح، والسبب لما يفشل.
+/// engine = "browser" بيمشي بمحرك المتصفح (CDP)، وغير كده الـAPI العادي.
 #[tauri::command]
 async fn site_upload_one(
     site: tauri::State<'_, site::SiteState>,
+    br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>,
     record: Value,
     user: String,
     pass: String,
+    engine: Option<String>,
+    headless: Option<bool>,
 ) -> Result<Value, String> {
+    if engine.as_deref() == Some("browser") {
+        let arc = br.inner().clone();
+        let rec = record.clone();
+        let on_behalf = site::on_behalf_text(&record);
+        let headless = headless.unwrap_or(true);
+        let out = tauri::async_runtime::spawn_blocking(move || {
+            arc.ensure(headless, &user, &pass)?;
+            arc.upload(&rec, &on_behalf)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        return match out {
+            Ok(v) => {
+                let ok = v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false);
+                Ok(json!({ "ok": ok, "code": record.get("code").cloned().unwrap_or(Value::Null),
+                    "reason": if ok { Value::Null } else { v.get("message").cloned().unwrap_or(json!("رفض الموقع السجل.")) },
+                    "detail": v }))
+            }
+            Err(e) => Ok(json!({ "ok": false, "reason": e })),
+        };
+    }
     match site.upload_one(&record, &user, &pass).await {
         Ok(code) => Ok(json!({ "ok": true, "code": code })),
         Err(e) => Ok(json!({ "ok": false, "reason": e })),
@@ -249,9 +275,38 @@ async fn site_upload_one(
 
 /// حذف كل السجلات من الموقع (بيستخدم من/إلى اللي على الموقع نفسه).
 #[tauri::command]
-async fn site_delete_all(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
+async fn site_delete_all(
+    site: tauri::State<'_, site::SiteState>,
+    br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>,
+    user: Option<String>,
+    pass: Option<String>,
+    engine: Option<String>,
+    headless: Option<bool>,
+) -> Result<Value, String> {
+    if engine.as_deref() == Some("browser") {
+        let arc = br.inner().clone();
+        let user = user.unwrap_or_default();
+        let pass = pass.unwrap_or_default();
+        let headless = headless.unwrap_or(true);
+        let out = tauri::async_runtime::spawn_blocking(move || {
+            arc.ensure(headless, &user, &pass)?;
+            arc.delete_all()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        let v = out?;
+        let n = v.get("deleted").and_then(|x| x.as_u64()).unwrap_or(0);
+        return Ok(json!({ "deleted": n, "left": v.get("left").cloned().unwrap_or(Value::Null) }));
+    }
     let n = site.delete_all().await?;
     Ok(json!({ "deleted": n }))
+}
+
+/// إغلاق المتصفح اللي شغّله البرنامج (بيتنادى عند الإيقاف وعند الخروج).
+#[tauri::command]
+fn site_browser_stop(br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>) -> Result<Value, String> {
+    br.stop();
+    Ok(json!({ "stopped": true }))
 }
 
 /// تحميل PDF: بنفتح صفحة السجلات في المتصفح الافتراضي، والطباعة من نظام
@@ -521,6 +576,7 @@ fn main() {
             });
             app.manage(listener::Listener::new());
             app.manage(site::SiteState::new());
+            app.manage(std::sync::Arc::new(browser::BrowserState::new()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -542,6 +598,7 @@ fn main() {
             site_options,
             site_upload_one,
             site_delete_all,
+            site_browser_stop,
             site_open_preview,
             listener::listen_connect,
             listener::listen_set_group,
@@ -559,6 +616,7 @@ fn main() {
     app.run(|handle, event| {
         if let tauri::RunEvent::Exit = event {
             handle.state::<listener::Listener>().kill();
+            handle.state::<std::sync::Arc<browser::BrowserState>>().stop();
         }
     });
 }

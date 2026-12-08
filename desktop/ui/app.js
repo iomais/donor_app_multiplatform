@@ -1112,6 +1112,7 @@ function renderUpload() {
     el('site-pass').value = state.options.site_pass;
   }
   if (upload.fileName) el('upload-file-name').textContent = upload.fileName;
+  uploadSyncChecks();
 }
 
 function uploadTargets() {
@@ -1135,6 +1136,19 @@ function uploadTargets() {
   }
   if (from) return live.filter((rec) => String(rec.code) === from);
   return live;
+}
+
+// مسار الرفع: «استخدم API» متعّلّم = HTTP، وشيل العلامة = محرك المتصفح.
+// «العمل في الخلفية» بيخص مسار المتصفح بس.
+function uploadEngine() {
+  const useApi = el('use-api').checked;
+  return { engine: useApi ? 'api' : 'browser', headless: el('run-background').checked, useApi };
+}
+
+function uploadSyncChecks() {
+  const useApi = el('use-api').checked;
+  el('run-background').disabled = useApi;
+  if (useApi) el('run-background').checked = false;
 }
 
 function siteCreds() {
@@ -1177,7 +1191,8 @@ async function uploadStart() {
   upload.stop = false;
   el('btn-upload-start').disabled = true;
   el('btn-upload-stop').disabled = false;
-  uploadLog('بدء رفع ' + list.length + ' سجل.', 'dim');
+  const eng = uploadEngine();
+  uploadLog('بدء رفع ' + list.length + ' سجل — ' + (eng.useApi ? 'عن طريق API.' : ('عن طريق المتصفح' + (eng.headless ? ' في الخلفية.' : ' ظاهر.'))), 'dim');
   let done = 0;
   let ok = 0;
   let bad = 0;
@@ -1195,7 +1210,7 @@ async function uploadStart() {
         ok += 1;
         continue;
       }
-      const res = await tauri.invoke('site_upload_one', { record: rec, user, pass });
+      const res = await tauri.invoke('site_upload_one', { record: rec, user, pass, engine: eng.engine, headless: eng.headless });
       if (res && res.ok) {
         state.records = await tauri.invoke('set_status', { code: rec.code, status: 'مرفوع' });
         ok += 1;
@@ -1210,6 +1225,9 @@ async function uploadStart() {
     }
   }
   upload.running = false;
+  if (!eng.useApi) {
+    try { await tauri.invoke('site_browser_stop'); } catch (e) { /* المتصفح ممكن يكون مقفول */ }
+  }
   el('btn-upload-start').disabled = false;
   el('btn-upload-stop').disabled = true;
   el('upload-progress').textContent = 'خلص: ' + ok + ' ناجح، ' + bad + ' فاشل.';
@@ -1221,14 +1239,20 @@ function uploadStop() {
   if (!upload.running) return toast('مفيش رفع شغال.', true);
   upload.stop = true;
   uploadLog('طلبت الإيقاف…', 'dim');
+  if (tauri) tauri.invoke('site_browser_stop').catch(() => {});
 }
 
 async function uploadDelete() {
   if (demo) return toast('وضع المعاينة: الحذف بيشتغل في التطبيق.', true);
   if (!confirm('حذف كل السجلات من الموقع؟ الحذف بيستخدم من/إلى اللي على الموقع نفسه.')) return;
+  const eng = uploadEngine();
+  const { user, pass } = siteCreds();
+  if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
   el('btn-upload-delete').disabled = true;
+  uploadLog('حذف كل سجلات الموقع — ' + (eng.useApi ? 'عن طريق API.' : ('عن طريق المتصفح' + (eng.headless ? ' في الخلفية.' : ' ظاهر.'))), 'dim');
   try {
-    const res = await tauri.invoke('site_delete_all');
+    const res = await tauri.invoke('site_delete_all', { user, pass, engine: eng.engine, headless: eng.headless });
+    if (!eng.useApi) { try { await tauri.invoke('site_browser_stop'); } catch (e) { /* ignore */ } }
     uploadLog('اتحذف ' + res.deleted + ' صف من الموقع.', 'ok');
     toast('اتحذف ' + res.deleted + ' صف من الموقع.');
   } catch (err) {
@@ -1630,6 +1654,9 @@ function wireEvents() {
   el('btn-upload-archive').addEventListener('click', archiveRecords);
   el('btn-upload-pdf').addEventListener('click', printCard);
   el('btn-site-login').addEventListener('click', siteLogin);
+  el('use-api').addEventListener('change', uploadSyncChecks);
+  el('run-background').addEventListener('change', () => {});
+  uploadSyncChecks();
   el('btn-upload-start').addEventListener('click', uploadStart);
   el('btn-upload-stop').addEventListener('click', uploadStop);
   el('btn-upload-delete').addEventListener('click', uploadDelete);
