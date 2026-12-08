@@ -31,7 +31,7 @@ window.__donorsLogin = async function (user, pass) {
 };
 
 // تعبئة صفحة الإنشاء ورفع سجل واحد.
-window.__donorsUpload = async function (rec, onBehalf) {
+window.__donorsUpload = async function (rec, onBehalf, isFirst) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.confirm = () => true;   // مربع التكرار: نقبله تلقائيًا زي السكريبت القديم
   window.alert = () => {};
@@ -96,17 +96,30 @@ window.__donorsUpload = async function (rec, onBehalf) {
     if (d.sook) setField(['donors[' + i + '][quota]'], d.sook, false);
   });
 
-  // الكود بيتولّد من الموقع وقت الحفظ: مكان الحقل بيظهر فيه «سيتم توليد الكود
-  // تلقائياً». بنستنى إما الكود يظهر أو الرسالة (زي السكريبت القديم) وبعدها بنرسل.
+  // زي السكريبت القديم بالظبط: مش بنضغط حفظ غير لما تظهر رسالة «سيتم توليد
+  // الكود تلقائياً» جوه نفس الصندوق اللي فيه label الكود (من تاني سجل؛ أول سجل
+  // بيتخطى الشرط). لو الرسالة مظهرتش، السجل مبيتحفظش خالص.
   const codeEl = byName('code');
   const codeNote = () => {
-    const box = codeEl ? (codeEl.closest('div') || document.body) : document.body;
-    return /توليد الكود/.test((box && box.innerText) || '');
+    const lbl = document.querySelector("label[for='code']");
+    const box = lbl ? lbl.parentElement : null;
+    if (!box) return null;
+    const hit = Array.from(box.children).find(
+      (el) => el.tagName === 'P'
+        && (el.innerText || '').includes('سيتم توليد الكود تلقائياً')
+        && el.offsetParent !== null
+    );
+    return hit || null;
   };
-  let waited = 0;
-  while (codeEl && !String(codeEl.value || '').trim() && !codeNote() && waited < 4000) {
-    await sleep(200);
-    waited += 200;
+  if (!isFirst) {
+    let waited = 0;
+    while (!codeNote() && waited < 15000) {
+      await sleep(250);
+      waited += 250;
+    }
+    if (!codeNote()) {
+      return { ok: false, submitted: false, message: 'لم تظهر رسالة توليد الكود التلقائي، لن يتم الحفظ.' };
+    }
   }
 
   const form = (byName('category_id') || byName('category') || codeEl || document.body).closest('form');
