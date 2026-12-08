@@ -223,8 +223,13 @@ python -m PyInstaller --onefile --noconfirm --clean --name donor_listener \
 
 ```bash
 cargo test -p donor_core                              # الكور واختبارات المطابقة
+cargo build -p donor_ffi                              # مكتبة الأندرويد/سطح المكتب (قبل اختبارات الواجهة)
 flutter test $(ls test/*_test.dart | grep -v widget_test)   # الواجهة
 ```
+
+> اختبارات الواجهة بتحمّل `libdonor_ffi.so` من `target/debug` (أو من `DONOR_FFI_PATH`)،
+> لأن التكويد والتحليل بيشتغلوا في كور الراست المشترك — من غير بناء المكتبة الأول
+> الاختبارات بترمي «المكتبة مش محمّلة».
 
 > `test/widget_test.dart` قالب قديم لا يُترجَم، فبيُستثنى من التشغيل.
 
