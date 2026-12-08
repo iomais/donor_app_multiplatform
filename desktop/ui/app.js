@@ -291,6 +291,17 @@ function updateSelectionUI(rows) {
   el('record-count').textContent = total + ' سجل' + (picked ? ' · محدد: ' + picked : '');
 }
 
+// عكس التحديد: المحدد يتشال وغير المحدد يتحدد (على السجلات المعروضة)
+function invertSelection() {
+  const rows = filteredRecords();
+  rows.forEach((r) => {
+    const key = rowKey(r);
+    if (state.selected.has(key)) state.selected.delete(key);
+    else state.selected.add(key);
+  });
+  renderRecords();
+}
+
 // الضغط مرة يحدد كل المعروض، والضغط تاني يشيل التحديد
 function toggleSelectAll() {
   const rows = filteredRecords();
@@ -1744,6 +1755,7 @@ function wireEvents() {
   });
 
   el('btn-select-all').addEventListener('click', toggleSelectAll);
+  el('btn-invert').addEventListener('click', invertSelection);
   el('chip-status').addEventListener('click', () => {
     const i = STATUS_CYCLE.indexOf(state.statusFilter);
     state.statusFilter = STATUS_CYCLE[(i + 1) % STATUS_CYCLE.length];
