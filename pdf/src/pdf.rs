@@ -91,6 +91,8 @@ impl Pdf {
 
 /// خط مضمّن: بيانات TTF + معرّفات الحروف المستخدمة (لعرض /W) + جدول العروض.
 pub struct FontFile {
+    /// اسم الخط في الـPDF — لازم يكون مختلف لكل خط عشان برامج القراءة متخلطش الخرائط
+    pub name: String,
     pub data: Vec<u8>,
     pub upem: u16,
     pub advances: Vec<u16>,
@@ -99,6 +101,10 @@ pub struct FontFile {
     pub ascent: i16,
     pub descent: i16,
     pub cap_height: i16,
+    /// خريطة معكوسة: رقم الحرف -> الحروف الأصلية (بتتكتب في /ToUnicode)
+    pub unicode: Vec<Vec<u32>>,
+    /// النص الأصلي اللي كل رقم حرف جاله وقت التشكيل (أدق من عكس الـcmap)
+    pub chars: Vec<(u16, String)>,
 }
 
 impl FontFile {
@@ -127,9 +133,9 @@ impl FontFile {
         let scale = |v: i16| (v as f64 * 1000.0 / self.upem as f64).round() as i64;
         let desc_id = pdf.add(
             format!(
-                "<< /Type /FontDescriptor /FontName /DF{} /Flags 4 /FontBBox [{} {} {} {}] \
+                "<< /Type /FontDescriptor /FontName /{} /Flags 4 /FontBBox [{} {} {} {}] \
                  /ItalicAngle 0 /Ascent {} /Descent {} /CapHeight {} /StemV 80 /FontFile2 {} 0 R >>",
-                self.upem,
+                self.name,
                 scale(self.bbox[0]),
                 scale(self.bbox[1]),
                 scale(self.bbox[2]),
@@ -141,24 +147,102 @@ impl FontFile {
             )
             .into_bytes(),
         );
+        let tou_id = if self.used.is_empty() {
+            None
+        } else {
+            let entries: Vec<(u16, Vec<u32>)> = self
+                .used
+                .iter()
+                .filter_map(|gid| {
+                    // الأولوية للنص الأصلي اللي اتشكّل منه الحرف
+                    if let Some((_, src)) = self.chars.iter().find(|(g, _)| g == gid) {
+                        let mut cps: Vec<u32> = src.chars().map(|c| c as u32).collect();
+                        // الليجاتشر العربي (لام-ألف) بيتكتب بترتيب بصري عشان
+                        // النسخ يطلع صح بعد ما القارئ يعكس السطر.
+                        let arabic = cps.iter().all(|c| (0x0600..=0x06FF).contains(c));
+                        if cps.len() > 1 && arabic {
+                            cps.reverse();
+                        }
+                        if !cps.is_empty() {
+                            return Some((*gid, cps));
+                        }
+                    }
+                    // لو عندنا نص أصلي للخط ده، منستخدمش عكس الـcmap خالص:
+                    // الأشكال الزيادة (اللي مالهاش نص) بتتسيب من غير خريطة عشان
+                    // ماتطلعش حروف غلط في النسخ.
+                    if !self.chars.is_empty() {
+                        return None;
+                    }
+                    let cps = self.unicode.get(*gid as usize)?;
+                    if cps.is_empty() {
+                        None
+                    } else {
+                        Some((*gid, cps.clone()))
+                    }
+                })
+                .collect();
+            if entries.is_empty() {
+                None
+            } else {
+                Some(pdf.add_stream("", &tounicode_cmap(&entries), true))
+            }
+        };
         let cid_id = pdf.add(
             format!(
-                "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /DF{} \
+                "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{} \
                  /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> \
                  /FontDescriptor {} 0 R /DW 1000 /W [{}] /CIDToGIDMap /Identity >>",
-                self.upem, desc_id, widths
+                self.name, desc_id, widths
             )
             .into_bytes(),
         );
+        let tou = match tou_id {
+            Some(id) => format!(" /ToUnicode {id} 0 R"),
+            None => String::new(),
+        };
         pdf.add(
             format!(
-                "<< /Type /Font /Subtype /Type0 /BaseFont /DF{} /Encoding /Identity-H \
-                 /DescendantFonts [{} 0 R] >>",
-                self.upem, cid_id
+                "<< /Type /Font /Subtype /Type0 /BaseFont /{} /Encoding /Identity-H \
+                 /DescendantFonts [{} 0 R]{} >>",
+                self.name, cid_id, tou
             )
             .into_bytes(),
         )
     }
+}
+
+/// خريطة ToUnicode: بتربط رقم كل حرف بالحروف الأصلية بتاعته،
+/// عشان النص يتحدد ويتنسخ من الـPDF صح (والعربي يطلع حروف عادية مش أشكال).
+fn tounicode_cmap(entries: &[(u16, Vec<u32>)]) -> Vec<u8> {
+    fn utf16(cps: &[u32]) -> String {
+        let mut out = String::new();
+        for cp in cps {
+            if *cp <= 0xFFFF {
+                out.push_str(&format!("{:04X}", cp));
+            } else {
+                let v = *cp - 0x1_0000;
+                let hi = 0xD800 + (v >> 10);
+                let lo = 0xDC00 + (v & 0x3FF);
+                out.push_str(&format!("{:04X}{:04X}", hi, lo));
+            }
+        }
+        out
+    }
+    let mut s = String::from(
+        "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+         /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+         /CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n\
+         1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
+    );
+    for chunk in entries.chunks(100) {
+        s.push_str(&format!("{} beginbfchar\n", chunk.len()));
+        for (gid, cps) in chunk {
+            s.push_str(&format!("<{:04X}> <{}>\n", gid, utf16(cps)));
+        }
+        s.push_str("endbfchar\n");
+    }
+    s.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+    s.into_bytes()
 }
 
 // ------------------------------------------------------------------ صور

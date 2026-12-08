@@ -240,7 +240,7 @@ pub fn stamp() -> String {
     chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
-fn stamp_compact() -> String {
+pub fn stamp_compact() -> String {
     chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string()
 }
 

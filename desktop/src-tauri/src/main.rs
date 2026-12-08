@@ -5,8 +5,9 @@
 use std::sync::Mutex;
 
 mod listener;
+mod pdf_assets;
 
-use donor_core::{next_code, stamp, status_of, totals, Store};
+use donor_core::{next_code, stamp, stamp_compact, status_of, totals, Store};
 use serde_json::{json, Value};
 use tauri::Manager;
 
@@ -153,6 +154,36 @@ fn export_records(state: tauri::State<'_, AppState>) -> Result<String, String> {
     let store = state.store.lock().map_err(|e| e.to_string())?;
     let records = store.load()?;
     store.export(&records)
+}
+
+/// طباعة: بيبني PDF بنفس صفحة أندرويد من الكريت بتاع pdf ويفتحه، ويرجّع مساره.
+#[tauri::command]
+fn print_pdf(state: tauri::State<'_, AppState>, records: Vec<Value>) -> Result<String, String> {
+    let store = state.store.lock().map_err(|e| e.to_string())?;
+    let list = if records.is_empty() { store.load()? } else { records };
+    if list.is_empty() {
+        return Err("لا توجد سجلات للطباعة.".into());
+    }
+    let out = donor_pdf::render_pdf(&list, &pdf_assets::fonts(), &pdf_assets::logos())?;
+    let path = store.dir().join(format!("ذبائح_{}.pdf", stamp_compact()));
+    std::fs::write(&path, &out.bytes).map_err(|e| format!("تعذر كتابة ملف الطباعة: {e}"))?;
+    let path_text = path.to_string_lossy().to_string();
+    open_path(&path_text);
+    Ok(path_text)
+}
+
+/// يفتح الملف بالبرنامج الافتراضي (ويندوز). على غير ويندوز مفيش حاجة.
+fn open_path(path: &str) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", path])
+            .spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+    }
 }
 
 #[tauri::command]
@@ -448,6 +479,7 @@ fn main() {
             delete_record,
             restore_record,
             export_records,
+            print_pdf,
             import_records,
             archive_records,
             load_options,

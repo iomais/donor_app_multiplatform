@@ -61,6 +61,26 @@ pub fn to_forms(text: &str) -> String {
     out
 }
 
+/// عكس التحويل: من شكل حرف (أو لام-ألف) لأصله — بنستخدمها في خريطة ToUnicode
+/// عشان النص المنسوخ من الـPDF يطلع حروف عربية عادية مش أشكال.
+pub fn base_of_form(cp: u32) -> Option<Vec<u32>> {
+    for row in FORMS.iter() {
+        for form in [row.1, row.2, row.3, row.4] {
+            if form != '\0' && form as u32 == cp {
+                return Some(vec![row.0 as u32]);
+            }
+        }
+    }
+    for lig in LIGATURES.iter() {
+        for form in [lig.2, lig.3] {
+            if form != '\0' && form as u32 == cp {
+                return Some(vec![lig.0 as u32, lig.1 as u32]);
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::to_forms;
@@ -80,6 +100,14 @@ mod tests {
         assert_eq!(forms[0], '\u{FE91}'); // باء ابتدائي
         assert_eq!(forms[1], '\u{FEB4}'); // سين وسطي
         assert_eq!(forms[2], '\u{FEE2}'); // ميم نهائي
+    }
+
+    #[test]
+    fn base_of_form_roundtrip() {
+        // اللام الابتدائي راجع للام، ولام-ألف لأصلها حرفين
+        assert_eq!(super::base_of_form('\u{FEDF}' as u32), Some(vec!['\u{0644}' as u32]));
+        assert_eq!(super::base_of_form('\u{FEFB}' as u32), Some(vec!['\u{0644}' as u32, '\u{0627}' as u32]));
+        assert_eq!(super::base_of_form('\u{0628}' as u32), None);
     }
 
     #[test]

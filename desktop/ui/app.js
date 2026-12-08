@@ -1339,9 +1339,21 @@ async function archiveRecords() {
 }
 
 // ---------- الطباعة ----------
-function printCard() {
+// في التطبيق: بنبني PDF بكريت راست (نفس صفحة أندرويد بالظبط) ونفتحه للطباعة.
+// في وضع المعاينة (من غير Tauri) بنطبع صفحة المتصفح زي الأول عشان التصميم يتشاف.
+async function printCard() {
   const rec = state.view === 'add' ? formRecord() : (filteredRecords()[0] || state.records[0]);
   if (!rec) return toast('لا يوجد سجل للطباعة.', true);
+  if (demo) return printCardBrowser(rec);
+  try {
+    const path = await tauri.invoke('print_pdf', { records: [rec] });
+    toast('تم تجهيز ملف الطباعة: ' + path);
+  } catch (err) {
+    toast('تعذر تجهيز ملف الطباعة: ' + err, true);
+  }
+}
+
+function printCardBrowser(rec) {
   const lines = cardLines(rec);
   const head = `
     <div class="paper-head">

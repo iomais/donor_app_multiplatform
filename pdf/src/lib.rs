@@ -88,7 +88,8 @@ pub fn render_pdf(records: &[Value], fonts: &FontBytes, logos: &Logos) -> Result
             if used.is_empty() {
                 continue;
             }
-            let file = face.to_font_file(used);
+            let mut file = face.to_font_file(used);
+            file.chars = sheet.used_chars(role).clone();
             let id = file.write(&mut pdf);
             font_refs.push((face.label.clone(), id));
         }

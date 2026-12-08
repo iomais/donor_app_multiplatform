@@ -702,6 +702,7 @@ name = "donors-desktop"
 version = "0.1.8"
 dependencies = [
  "donor_core",
+ "donor_pdf",
  "serde",
  "serde_json",
  "tauri",

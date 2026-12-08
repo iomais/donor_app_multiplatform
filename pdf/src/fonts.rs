@@ -31,6 +31,8 @@ pub struct LineShape {
     pub width_mm: f64,
     /// حروف الخط مش موجودة (U+XXXX)
     pub missing: Vec<u32>,
+    /// كل رقم حرف -> النص الأصلي اللي جاله (لخريطة ToUnicode)
+    pub chars: Vec<(u16, String)>,
 }
 
 /// هل الخط بيشكّل العربية بنفسه؟ بنقارن شكل اللام لوحدها بشكلها في أول كلمة.
@@ -72,7 +74,7 @@ impl FontFace {
         *self.advances.get(gid as usize).unwrap_or(&0) as f64
     }
 
-    fn shape_run(&self, text: &str, rtl: bool) -> Vec<(u16, i32, i32, i32)> {
+    fn shape_run(&self, text: &str, rtl: bool) -> Vec<(u16, i32, i32, i32, u32)> {
         let face = match HbFace::from_slice(&self.data, 0) {
             Some(f) => f,
             None => return Vec::new(),
@@ -87,7 +89,7 @@ impl FontFace {
         out.glyph_infos()
             .iter()
             .zip(out.glyph_positions().iter())
-            .map(|(i, p)| (i.glyph_id as u16, p.x_offset, p.y_offset, p.x_advance))
+            .map(|(i, p)| (i.glyph_id as u16, p.x_offset, p.y_offset, p.x_advance, i.cluster))
             .collect()
     }
 
@@ -96,9 +98,10 @@ impl FontFace {
         let unit_mm = size_pt * MM_PER_PT / self.upem as f64;
         let mut glyphs: Vec<Glyph> = Vec::new();
         let mut missing: Vec<u32> = Vec::new();
+        let mut chars: Vec<(u16, String)> = Vec::new();
         let mut pen = 0.0f64;
         if text.is_empty() {
-            return LineShape { glyphs, width_mm: 0.0, missing };
+            return LineShape { glyphs, width_mm: 0.0, missing, chars };
         }
         let bidi = BidiInfo::new(text, None);
         let mut runs: Vec<(bool, std::ops::Range<usize>)> = Vec::new();
@@ -136,7 +139,40 @@ impl FontFace {
                 }
                 continue;
             }
-            for (gid, xo, yo, adv) in shaped {
+            // نطاق كل حرف في النص الأصلي: من بداية الـcluster بتاعه لبداية اللي بعده.
+            // بعض الخطوط بتطلع أكتر من شكل للحرف في نفس المكان؛ بنختار اللي عليه العرض
+            // الحقيقي (الشكل الأساسي) عشان خريطة النسخ تطلع صح.
+            let mut clusters: Vec<u32> = shaped.iter().map(|g| g.4).collect();
+            clusters.sort_unstable();
+            clusters.dedup();
+            let mut groups: Vec<(u32, Vec<usize>)> = Vec::new();
+            for (i, g) in shaped.iter().enumerate() {
+                match groups.last_mut() {
+                    Some((c, idx)) if *c == g.4 => idx.push(i),
+                    _ => groups.push((g.4, vec![i])),
+                }
+            }
+            for (cluster, idxs) in &groups {
+                let best = idxs
+                    .iter()
+                    .copied()
+                    .max_by_key(|i| shaped[*i].3.abs())
+                    .unwrap_or(idxs[0]);
+                let start = *cluster as usize;
+                let end = clusters
+                    .iter()
+                    .find(|c| **c > *cluster)
+                    .map(|c| *c as usize)
+                    .unwrap_or(run_text.len());
+                if start < end && end <= run_text.len() {
+                    let src = run_text[start..end].to_string();
+                    let gid = shaped[best].0;
+                    if !src.trim().is_empty() && !chars.iter().any(|(g, _)| *g == gid) {
+                        chars.push((gid, src));
+                    }
+                }
+            }
+            for (gid, xo, yo, adv, _cluster) in shaped {
                 if gid == 0 {
                     missing.push(0);
                 }
@@ -149,7 +185,7 @@ impl FontFace {
                 pen += adv as f64 * unit_mm;
             }
         }
-        LineShape { glyphs, width_mm: pen, missing }
+        LineShape { glyphs, width_mm: pen, missing, chars }
     }
 
     /// عرض نص بالملّي (بدون رسم).
@@ -168,11 +204,57 @@ impl FontFace {
         text.chars().all(|c| self.has_char(c) || c.is_whitespace() || (c as u32) < 0x20)
     }
 
+    /// خريطة معكوسة: رقم الحرف -> الحروف الأصلية بتاعته (للنسخ من الـPDF).
+    /// بنفضّل الحروف العادية على أشكال العرض، ولام-ألف بترجع حرفين.
+    pub fn unicode_map(&self) -> Vec<Vec<u32>> {
+        let mut map: Vec<Vec<u32>> = vec![Vec::new(); self.num_glyphs as usize];
+        if let Ok(face) = Face::parse(&self.data, 0) {
+            if let Some(cmap) = face.tables().cmap {
+                for subtable in cmap.subtables {
+                    if !subtable.is_unicode() {
+                        continue;
+                    }
+                    subtable.codepoints(|cp| {
+                        if let Some(gid) = subtable.glyph_index(cp) {
+                            let idx = gid.0 as usize;
+                            if idx >= map.len() {
+                                return;
+                            }
+                            // بنفضّل أصغر كود: الحروف الأساسية قبل الأشكال (FB50+)
+                            // وقبل البدائل الكردية/الأردية اللي بتشير لنفس الحرف.
+                            let score = |c: u32| if c >= 0xFB50 { 0x10_0000 + c } else { c };
+                            let better = map[idx].is_empty()
+                                || score(cp) < score(map[idx][0]);
+                            if better {
+                                map[idx] = vec![cp];
+                            }
+                        }
+                    });
+                }
+            }
+        }
+        // أشكال العرض اللي مالهاش حرف عادي -> نرجّعها لأصلها
+        for entry in map.iter_mut() {
+            if entry.len() == 1 {
+                if let Some(mut base) = crate::arabic_forms::base_of_form(entry[0]) {
+                    // الحروف بتتكتب في الـPDF بترتيب بصري، والقارئ بيعكس السطر العربي،
+                    // فلازم حروف الليجاتشر (لام-ألف) تتكتب معكوسة عشان تطلع صح بعد النسخ.
+                    if base.len() > 1 {
+                        base.reverse();
+                    }
+                    *entry = base;
+                }
+            }
+        }
+        map
+    }
+
     /// يحوّل الخط لملف جاهز للكتابة في الـ PDF (مع الحروف المستخدمة بس).
     pub fn to_font_file(&self, used: std::collections::BTreeSet<u16>) -> crate::pdf::FontFile {
         let face = Face::parse(&self.data, 0).expect("خط مقروء");
         let bb = face.global_bounding_box();
         crate::pdf::FontFile {
+            name: self.label.clone(),
             data: self.data.clone(),
             upem: self.upem,
             advances: self.advances.clone(),
@@ -181,6 +263,8 @@ impl FontFace {
             ascent: face.ascender(),
             descent: face.descender(),
             cap_height: face.capital_height().unwrap_or(face.ascender()),
+            unicode: self.unicode_map(),
+            chars: Vec::new(),
         }
     }
 }

@@ -408,6 +408,7 @@ pub struct Sheet<'a> {
     pub pages: Vec<Page>,
     images: Vec<(String, ImageFile)>,
     used: Vec<BTreeSet<u16>>,
+    used_chars: Vec<Vec<(u16, String)>>,
     card_h: f64,
     pub warnings: Vec<String>,
 }
@@ -421,6 +422,7 @@ impl<'a> Sheet<'a> {
             pages: Vec::new(),
             images: Vec::new(),
             used: vec![BTreeSet::new(); ROLES.len()],
+            used_chars: vec![Vec::new(); ROLES.len()],
             card_h: 0.0,
             warnings: Vec::new(),
         }
@@ -449,6 +451,11 @@ impl<'a> Sheet<'a> {
         &self.used[Self::role_index(role)]
     }
 
+    /// الحروف الأصلية لكل رقم حرف (لخريطة ToUnicode).
+    pub fn used_chars(&self, role: Role) -> &Vec<(u16, String)> {
+        &self.used_chars[Self::role_index(role)]
+    }
+
     fn draw_text(
         &mut self,
         role: Role,
@@ -472,6 +479,11 @@ impl<'a> Sheet<'a> {
         let idx = Self::role_index(role);
         for g in &shape.glyphs {
             self.used[idx].insert(g.gid);
+        }
+        for (gid, src) in &shape.chars {
+            if !self.used_chars[idx].iter().any(|(g, _)| g == gid) {
+                self.used_chars[idx].push((*gid, src.clone()));
+            }
         }
         let baseline = y_top_mm + line_h_mm / 2.0 + size_pt * K_PT * 0.3;
         let x0_mm = cx_mm - shape.width_mm / 2.0;
