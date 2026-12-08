@@ -573,9 +573,17 @@ mod txt_tests {
 
 /// يحلل نص واتساب كامل (اللصقات اللي المستخدم بيبعتها) ويرجّع سجلات جاهزة للعرض/الحفظ.
 pub fn parse_whatsapp_text(text: &str) -> Vec<Value> {
-    let settings = parse::settings::ParseSettings::default();
+    parse_whatsapp_with(text, &parse::settings::ParseSettings::default())
+}
+
+/// نفس التحليل بس بإعدادات المستخدم (محتوى lists.json) — نفس اللي الأندرويد بيبعته.
+pub fn parse_whatsapp_with_options(text: &str, options: &Value) -> Vec<Value> {
+    parse_whatsapp_with(text, &parse::settings::ParseSettings::from_options(options))
+}
+
+fn parse_whatsapp_with(text: &str, settings: &parse::settings::ParseSettings) -> Vec<Value> {
     let mem = parse::record::Memory::default();
-    let out = parse::all::parse_all(text, 1, &settings, &mem);
+    let out = parse::all::parse_all(text, 1, settings, &mem);
     out.records
         .iter()
         .map(|r| {

@@ -161,9 +161,17 @@ fn parse_txt_text(text: String) -> Result<Vec<Value>, String> {
 }
 
 /// تحليل لصقة واتساب بمحلل Rust (نفس سلوك البرنامج الأصلي).
+/// بياخد إعدادات المستخدم من lists.json عشان الوكلاء وأرقامهم وخصوماتهم تتحسب.
 #[tauri::command]
-fn parse_whatsapp_text(text: String) -> Result<Vec<Value>, String> {
-    Ok(donor_core::parse_whatsapp_text(&text))
+fn parse_whatsapp_text(
+    state: tauri::State<'_, AppState>,
+    text: String,
+) -> Result<Vec<Value>, String> {
+    let options = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        store.load_options().unwrap_or_else(|_| serde_json::json!({}))
+    };
+    Ok(donor_core::parse_whatsapp_with_options(&text, &options))
 }
 
 /// تغيير حالة سجل (اعتماد / إرجاع للمراجعة).
