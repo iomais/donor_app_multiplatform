@@ -1210,6 +1210,7 @@ async function uploadStart() {
   if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
   upload.running = true;
   upload.stop = false;
+  if (!demo) { try { await tauri.invoke('site_cancel', { cancel: false }); } catch (e) { /* ignore */ } }
   el('btn-upload-start').disabled = true;
   el('btn-upload-stop').disabled = false;
   const eng = uploadEngine();
@@ -1261,7 +1262,10 @@ function uploadStop() {
   if (!upload.running) return toast('مفيش رفع شغال.', true);
   upload.stop = true;
   uploadLog('طلبت الإيقاف…', 'dim');
-  if (tauri) tauri.invoke('site_browser_stop').catch(() => {});
+  if (tauri) {
+    tauri.invoke('site_cancel', { cancel: true }).catch(() => {});
+    tauri.invoke('site_browser_stop').catch(() => {});
+  }
 }
 
 async function uploadDelete() {
@@ -1275,6 +1279,11 @@ async function uploadDelete() {
   try {
     const res = await tauri.invoke('site_delete_all', { user, pass, engine: eng.engine, headless: eng.headless });
     if (!eng.useApi) { try { await tauri.invoke('site_browser_stop'); } catch (e) { /* ignore */ } }
+    if (res.stopped) {
+      uploadLog('الحذف اتوقف بعد ' + res.deleted + ' صف من ' + (res.total != null ? res.total : '؟') + '.', 'dim');
+      toast('الحذف اتوقف بعد ' + res.deleted + ' صف.', true);
+      return;
+    }
     uploadLog('اتحذف ' + res.deleted + ' صف من الموقع.', 'ok');
     toast('اتحذف ' + res.deleted + ' صف من الموقع.');
   } catch (err) {

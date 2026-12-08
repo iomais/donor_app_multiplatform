@@ -267,6 +267,9 @@ async fn site_upload_one(
             Err(e) => Ok(json!({ "ok": false, "reason": e })),
         };
     }
+    if site.cancelled() {
+        return Ok(json!({ "ok": false, "reason": "اتوقف." }));
+    }
     match site.upload_one(&record, &user, &pass).await {
         Ok(code) => Ok(json!({ "ok": true, "code": code })),
         Err(e) => Ok(json!({ "ok": false, "reason": e })),
@@ -283,6 +286,8 @@ async fn site_delete_all(
     engine: Option<String>,
     headless: Option<bool>,
 ) -> Result<Value, String> {
+    site.reset_cancel();
+    br.reset_cancel();
     if engine.as_deref() == Some("browser") {
         let arc = br.inner().clone();
         let user = user.unwrap_or_default();
@@ -296,10 +301,28 @@ async fn site_delete_all(
         .map_err(|e| e.to_string())?;
         let v = out?;
         let n = v.get("deleted").and_then(|x| x.as_u64()).unwrap_or(0);
-        return Ok(json!({ "deleted": n, "left": v.get("left").cloned().unwrap_or(Value::Null) }));
+        return Ok(json!({ "deleted": n, "stopped": v.get("stopped").cloned().unwrap_or(json!(false)),
+            "total": v.get("total").cloned().unwrap_or(Value::Null) }));
     }
-    let n = site.delete_all().await?;
-    Ok(json!({ "deleted": n }))
+    let (n, stopped) = site.delete_all().await?;
+    Ok(json!({ "deleted": n, "stopped": stopped }))
+}
+
+/// إيقاف: بيوقف الرفع والحذف في المسارين (API والمتصفح) بين السجلات.
+#[tauri::command]
+fn site_cancel(
+    site: tauri::State<'_, site::SiteState>,
+    br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>,
+    cancel: Option<bool>,
+) -> Result<Value, String> {
+    if cancel == Some(false) {
+        site.reset_cancel();
+        br.reset_cancel();
+    } else {
+        site.cancel();
+        br.cancel();
+    }
+    Ok(json!({ "cancelled": cancel != Some(false) }))
 }
 
 /// إغلاق المتصفح اللي شغّله البرنامج (بيتنادى عند الإيقاف وعند الخروج).
@@ -599,6 +622,7 @@ fn main() {
             site_upload_one,
             site_delete_all,
             site_browser_stop,
+            site_cancel,
             site_open_preview,
             listener::listen_connect,
             listener::listen_set_group,

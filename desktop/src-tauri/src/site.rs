@@ -5,6 +5,7 @@
 // الملف ده منطق خالص من غير Tauri، عشان يتحمّل اختباره لوحده.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
@@ -18,6 +19,7 @@ pub struct SiteState {
     xsrf: Mutex<String>,
     create_url: Mutex<String>,
     pub logged_in: Mutex<bool>,
+    cancel: AtomicBool,
 }
 
 impl Default for SiteState {
@@ -39,7 +41,21 @@ impl SiteState {
             xsrf: Mutex::new(String::new()),
             create_url: Mutex::new(format!("{SITE}/sacrifices")),
             logged_in: Mutex::new(false),
+            cancel: AtomicBool::new(false),
         }
+    }
+
+    /// إيقاف: بيتقري بين الصفوف، فالحذف بيقف على طول مش بعد آخر صف.
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn reset_cancel(&self) {
+        self.cancel.store(false, Ordering::SeqCst);
     }
 
     fn token(&self) -> String {
@@ -239,7 +255,8 @@ impl SiteState {
     }
 
     /// حذف كل الصفوف اللي على الموقع.
-    pub async fn delete_all(&self) -> Result<usize, String> {
+    /// بيرجّع (عدد اللي اتحذف، هل اتوقف في النص).
+    pub async fn delete_all(&self) -> Result<(usize, bool), String> {
         let res = self
             .client
             .get(format!("{SITE}/sacrifices"))
@@ -254,7 +271,12 @@ impl SiteState {
         }
         let ids = collect_ids(&html);
         let mut deleted = 0usize;
+        let mut stopped = false;
         for id in ids {
+            if self.cancelled() {
+                stopped = true;
+                break;
+            }
             let res = self
                 .client
                 .post(format!("{SITE}/sacrifices/{id}"))
@@ -271,7 +293,7 @@ impl SiteState {
                 deleted += 1;
             }
         }
-        Ok(deleted)
+        Ok((deleted, stopped))
     }
 }
 

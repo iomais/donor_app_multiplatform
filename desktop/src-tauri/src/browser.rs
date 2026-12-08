@@ -8,6 +8,7 @@
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,7 @@ const FILL_JS: &str = include_str!("browser_fill.js");
 
 pub struct BrowserState {
     inner: Mutex<Option<Browser>>,
+    cancel: AtomicBool,
 }
 
 impl Default for BrowserState {
@@ -36,7 +38,20 @@ impl BrowserState {
     pub fn new() -> Self {
         Self {
             inner: Mutex::new(None),
+            cancel: AtomicBool::new(false),
         }
+    }
+
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn reset_cancel(&self) {
+        self.cancel.store(false, Ordering::SeqCst);
     }
 
     pub fn running(&self) -> bool {
@@ -63,6 +78,9 @@ impl BrowserState {
     }
 
     pub fn upload(&self, record: &Value, on_behalf: &str) -> Result<Value, String> {
+        if self.cancelled() {
+            return Err("اتوقف.".into());
+        }
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
         let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
         b.upload(record, on_behalf)
@@ -71,7 +89,7 @@ impl BrowserState {
     pub fn delete_all(&self) -> Result<Value, String> {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
         let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
-        b.delete_all()
+        b.delete_all(&self.cancel)
     }
 
     pub fn stop(&self) {
@@ -329,10 +347,41 @@ impl Browser {
         }))
     }
 
-    pub fn delete_all(&mut self) -> Result<Value, String> {
+    /// حذف كل الصفوف، صف ورا صف، وبيتوقف بينهم لو اتطلب إيقاف.
+    pub fn delete_all(&mut self, cancel: &AtomicBool) -> Result<Value, String> {
         self.navigate(&format!("{}/sacrifices", site()))?;
         self.install()?;
-        self.eval("window.__donorsDeleteAll()")
+        let ids = self.eval("window.__donorsListIds()")?;
+        let list: Vec<String> = ids
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default();
+        let total = list.len();
+        let mut deleted = 0usize;
+        let mut stopped = false;
+        let mut errors: Vec<String> = Vec::new();
+        for id in list {
+            if cancel.load(Ordering::SeqCst) {
+                stopped = true;
+                break;
+            }
+            let script = format!(
+                "window.__donorsDeleteOne({})",
+                serde_json::to_string(&id).map_err(|e| e.to_string())?
+            );
+            match self.eval(&script) {
+                Ok(v) => {
+                    if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
+                        deleted += 1;
+                    } else {
+                        errors.push(format!("{id}: {}", v.get("status").cloned().unwrap_or(Value::Null)));
+                    }
+                }
+                Err(e) => errors.push(format!("{id}: {e}")),
+            }
+        }
+        Ok(json!({ "ok": errors.is_empty(), "deleted": deleted, "total": total,
+                   "stopped": stopped, "errors": errors }))
     }
 }
 

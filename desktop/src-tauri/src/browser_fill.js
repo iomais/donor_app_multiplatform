@@ -115,23 +115,22 @@ window.__donorsUpload = async function (rec, onBehalf) {
 };
 
 // حذف كل الصفوف اللي على الموقع من صفحة السجلات.
-window.__donorsDeleteAll = async function () {
-  const forms = Array.from(document.querySelectorAll('form[action*="sacrifices/"]'));
-  const ids = forms.map((f) => (f.getAttribute('action') || '').split('/').filter(Boolean).pop())
+window.__donorsListIds = function () {
+  return Array.from(document.querySelectorAll('form[action*="sacrifices/"]'))
+    .map((f) => (f.getAttribute('action') || '').split('/').filter(Boolean).pop())
     .filter((x) => x && /^\d+$/.test(x));
+};
+
+// حذف صف واحد. الحلقة والتحقق من الإيقاف بيحصلوا في راست عشان الإيقاف يشتغل بين الصفوف.
+window.__donorsDeleteOne = async function (id) {
   const tokenEl = document.querySelector('input[name="_token"]');
   const token = tokenEl ? tokenEl.value : '';
-  let deleted = 0;
-  const errors = [];
-  for (const id of ids) {
-    const body = new URLSearchParams({ _method: 'DELETE', _token: token });
-    try {
-      const r = await fetch('/sacrifices/' + id, { method: 'POST', body, credentials: 'same-origin',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-      if (r.ok || r.status === 302 || r.status === 0) deleted += 1;
-      else errors.push(id + ':' + r.status);
-    } catch (e) { errors.push(id + ':' + e); }
-    await new Promise((r) => setTimeout(r, 250));
+  const body = new URLSearchParams({ _method: 'DELETE', _token: token });
+  try {
+    const r = await fetch('/sacrifices/' + id, { method: 'POST', body, credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    return { ok: r.ok || r.status === 302 || r.status === 0, status: r.status };
+  } catch (e) {
+    return { ok: false, error: String(e) };
   }
-  return { ok: errors.length === 0, deleted, total: ids.length, errors };
 };
