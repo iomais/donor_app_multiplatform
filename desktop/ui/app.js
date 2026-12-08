@@ -1382,7 +1382,7 @@ async function uploadStart() {
         ok += 1;
         continue;
       }
-      const res = await tauri.invoke('site_upload_one', { record: rec, user, pass, engine: eng.engine, headless: eng.headless, first: done === 1 });
+      const res = await tauri.invoke('site_upload_one', { record: rec, user, pass, engine: eng.engine, headless: eng.headless });
       if (res && res.ok) {
         // الموقع (في مسار المتصفح) بيولّد كوده بنفسه: بنكتبه مكان الكود المحلي
         let code = String(rec.code || '').trim();

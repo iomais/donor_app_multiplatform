@@ -31,7 +31,7 @@ window.__donorsLogin = async function (user, pass) {
 };
 
 // تعبئة صفحة الإنشاء ورفع سجل واحد.
-window.__donorsUpload = async function (rec, onBehalf, isFirst) {
+window.__donorsUpload = async function (rec, onBehalf) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.confirm = () => true;   // مربع التكرار: نقبله تلقائيًا زي السكريبت القديم
   window.alert = () => {};
@@ -96,32 +96,31 @@ window.__donorsUpload = async function (rec, onBehalf, isFirst) {
     if (d.sook) setField(['donors[' + i + '][quota]'], d.sook, false);
   });
 
-  // زي السكريبت القديم بالظبط: مش بنضغط حفظ غير لما تظهر رسالة «سيتم توليد
-  // الكود تلقائياً» جوه نفس الصندوق اللي فيه label الكود (من تاني سجل؛ أول سجل
-  // بيتخطى الشرط). لو الرسالة مظهرتش، السجل مبيتحفظش خالص.
   const codeEl = byName('code');
-  const codeNote = () => {
-    const lbl = document.querySelector("label[for='code']");
-    const box = lbl ? lbl.parentElement : null;
-    if (!box) return null;
-    const hit = Array.from(box.children).find(
-      (el) => el.tagName === 'P'
-        && (el.innerText || '').includes('سيتم توليد الكود تلقائياً')
-        && el.offsetParent !== null
-    );
-    return hit || null;
-  };
-  if (!isFirst) {
-    let waited = 0;
-    while (!codeNote() && waited < 15000) {
-      await sleep(250);
-      waited += 250;
-    }
-    if (!codeNote()) {
-      return { ok: false, submitted: false, message: 'لم تظهر رسالة توليد الكود التلقائي، لن يتم الحفظ.' };
-    }
-  }
+  const form = (byName('category_id') || byName('category') || codeEl || document.body).closest('form');
+  const submitBtn = form ? (form.querySelector('button[type="submit"]') ||
+    Array.from(form.querySelectorAll('button')).find((b) => /حفظ|إرسال|ارسال|تسجيل|submit|save/i.test(b.textContent || ''))) : null;
+  if (!form && !submitBtn) return { ok: false, error: 'مفيش زرار إرسال في صفحة الإنشاء.', missing };
+  // الحفظ نفسه بيحصل من __donorsSubmit بعد ما شرط الرسالة يتحقق (الحلقة في راست).
+  return { ok: true, filled: true, missing };
+};
 
+// رسالة «سيتم توليد الكود تلقائياً» جوه نفس صندوق حقل الكود.
+window.__donorsCodeNote = function () {
+  const lbl = document.querySelector("label[for='code']");
+  const box = lbl ? lbl.parentElement : null;
+  if (!box) return false;
+  return Array.from(box.children).some(
+    (el) => el.tagName === 'P'
+      && (el.innerText || '').includes('سيتم توليد الكود تلقائياً')
+      && el.offsetParent !== null
+  );
+};
+
+// الإرسال: بنضغط زرار الحفظ بعد ما الشرط يتحقق.
+window.__donorsSubmit = function () {
+  const byName = (n) => document.querySelector('[name="' + n + '"]');
+  const codeEl = byName('code');
   const form = (byName('category_id') || byName('category') || codeEl || document.body).closest('form');
   const submit = (form && (form.querySelector('button[type="submit"]') ||
     Array.from(form.querySelectorAll('button')).find((b) => /حفظ|إرسال|ارسال|تسجيل|submit|save/i.test(b.textContent || '')))) || null;
@@ -130,9 +129,8 @@ window.__donorsUpload = async function (rec, onBehalf, isFirst) {
     else if (submit) submit.click();
     else form.submit();
   } else if (submit) submit.click();
-  else return { ok: false, error: 'مفيش زرار إرسال في صفحة الإنشاء.', missing };
-  // مبنستناش هنا: الإرسال بيعمل تنقل، والانتظار بيحصل من برّه.
-  return { ok: true, submitted: true, missing };
+  else return { ok: false, submitted: false, message: 'مفيش زرار إرسال في صفحة الإنشاء.' };
+  return { ok: true, submitted: true };
 };
 
 // صفوف صفحة السجلات: الـ id والكود ونص الصف (للمقارنة بالكود).

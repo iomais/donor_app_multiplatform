@@ -77,13 +77,13 @@ impl BrowserState {
             if headless { "في الخلفية" } else { "ظاهر" }))
     }
 
-    pub fn upload(&self, record: &Value, on_behalf: &str, first: bool) -> Result<Value, String> {
+    pub fn upload(&self, record: &Value, on_behalf: &str) -> Result<Value, String> {
         if self.cancelled() {
             return Err("اتوقف.".into());
         }
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
         let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
-        b.upload(record, on_behalf, first)
+        b.upload(record, on_behalf, &self.cancel)
     }
 
     pub fn delete_codes(&self, codes: &[String]) -> Result<Value, String> {
@@ -304,7 +304,7 @@ impl Browser {
         Err("المتصفح لسه على صفحة الدخول — الحساب أو كلمة السر مش مقبولين.".into())
     }
 
-    pub fn upload(&mut self, record: &Value, on_behalf: &str, first: bool) -> Result<Value, String> {
+    pub fn upload(&mut self, record: &Value, on_behalf: &str, cancel: &AtomicBool) -> Result<Value, String> {
         // صورة بأكواد صفحة السجلات قبل الرفع: الكود الجديد = اللي يظهر بعد الحفظ.
         let before: Vec<String> = self
             .list_rows()
@@ -315,14 +315,29 @@ impl Browser {
         self.navigate(&format!("{}/sacrifices/create", site()))?;
         self.install()?;
         let script = format!(
-            "window.__donorsUpload({}, {}, {})",
+            "window.__donorsUpload({}, {})",
             serde_json::to_string(record).map_err(|e| e.to_string())?,
-            serde_json::to_string(on_behalf).map_err(|e| e.to_string())?,
-            if first { "true" } else { "false" }
+            serde_json::to_string(on_behalf).map_err(|e| e.to_string())?
         );
         let v = self.eval(&script)?;
-        if v.get("submitted").and_then(|b| b.as_bool()) != Some(true) {
+        if v.get("filled").and_then(|b| b.as_bool()) != Some(true) {
             return Ok(v);
+        }
+        // مفيش مهلة: بنستنى رسالة «سيتم توليد الكود تلقائياً» تظهر، و«إيقاف»
+        // بيقطع الانتظار في أي لحظة (بنسأل كل نص ثانية).
+        loop {
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(json!({ "ok": false, "submitted": false, "message": "اتوقف قبل الحفظ." }));
+            }
+            let note = self.eval("window.__donorsCodeNote()")?;
+            if note.as_bool() == Some(true) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        let sub = self.eval("window.__donorsSubmit()")?;
+        if sub.get("submitted").and_then(|b| b.as_bool()) != Some(true) {
+            return Ok(sub);
         }
         // نستنى التنقل بعد الإرسال، وبعدها نقرا نص الصفحة
         let deadline = Instant::now() + Duration::from_secs(45);
