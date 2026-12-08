@@ -1195,7 +1195,17 @@ async function approveAll() {
 }
 
 // ---------- رفع ----------
-const upload = { running: false, stop: false, log: [], fileName: '' };
+const upload = { running: false, stop: false, log: [], fileName: '', mode: 'idle' };
+
+// أزرار التبويب حسب العملية الشغالة (زي السكريبت: حذف بيتحول لإيقاف وهو شغال)
+function uploadRefreshButtons() {
+  const busy = upload.mode !== 'idle';
+  if (el('btn-upload-start')) el('btn-upload-start').disabled = busy;
+  if (el('btn-upload-stop')) el('btn-upload-stop').disabled = !busy;
+  if (el('btn-upload-delete')) {
+    el('btn-upload-delete').textContent = upload.mode === 'delete' ? 'إيقاف' : 'حذف من الموقع';
+  }
+}
 
 function uploadLog(text, kind) {
   upload.log.push({ text: String(text), kind: kind || '' });
@@ -1260,6 +1270,7 @@ function renderUpload() {
   siteFillForm();
   if (upload.fileName) el('upload-file-path').value = upload.fileName;
   uploadSyncChecks();
+  uploadRefreshButtons();
 }
 
 function uploadTargets() {
@@ -1340,18 +1351,19 @@ async function siteLogin() {
 }
 
 async function uploadStart() {
-  if (upload.running) return;
+  if (upload.mode !== 'idle') return;
   const list = uploadTargets();
   if (!list.length) return toast('مفيش سجلات في المدى المختار.', true);
   const { user, pass } = siteCreds();
   if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
+  upload.mode = 'upload';
   upload.running = true;
   upload.stop = false;
   if (!demo) { try { await tauri.invoke('site_cancel', { cancel: false }); } catch (e) { /* ignore */ } }
-  el('btn-upload-start').disabled = true;
-  el('btn-upload-stop').disabled = false;
+  uploadRefreshButtons();
   const eng = uploadEngine();
-  uploadLog('بدء رفع ' + list.length + ' سجل — ' + (eng.useApi ? 'عن طريق API.' : ('عن طريق المتصفح' + (eng.headless ? ' في الخلفية.' : ' ظاهر.'))), 'dim');
+  uploadLog('=== بدء رفع ' + list.length + ' سجل ===');
+  uploadLog(eng.useApi ? '(الرفع عن طريق API)' : ('(الرفع عن طريق المتصفح' + (eng.headless ? ' في الخلفية)' : ' ظاهر)')), 'dim');
   let done = 0;
   let ok = 0;
   let bad = 0;
@@ -1385,20 +1397,21 @@ async function uploadStart() {
     }
   }
   upload.running = false;
+  upload.mode = 'idle';
   if (!eng.useApi) {
     try { await tauri.invoke('site_browser_stop'); } catch (e) { /* المتصفح ممكن يكون مقفول */ }
   }
-  el('btn-upload-start').disabled = false;
-  el('btn-upload-stop').disabled = true;
+  uploadRefreshButtons();
   el('upload-progress').textContent = 'خلص: ' + ok + ' ناجح، ' + bad + ' فاشل.';
   renderUpload();
+  uploadLog('=== تم الانتهاء: اترفع ' + ok + ' من ' + list.length + ' ===');
   toast('الرفع خلص: ' + ok + ' ناجح، ' + bad + ' فاشل.', bad > 0);
 }
 
 function uploadStop() {
-  if (!upload.running) return toast('مفيش رفع شغال.', true);
+  if (upload.mode === 'idle') return toast('مفيش عملية شغالة.', true);
   upload.stop = true;
-  uploadLog('طلبت الإيقاف…', 'dim');
+  uploadLog('⏹ تم طلب الإيقاف... هيقف بعد الخطوة الحالية.', 'dim');
   if (tauri) {
     tauri.invoke('site_cancel', { cancel: true }).catch(() => {});
     tauri.invoke('site_browser_stop').catch(() => {});
@@ -1406,13 +1419,19 @@ function uploadStop() {
 }
 
 async function uploadDelete() {
+  // وهو شغال بيبقى زرار الإيقاف (زي السكريبت القديم)
+  if (upload.mode === 'delete') { uploadStop(); return; }
+  if (upload.mode !== 'idle') return toast('فيه عملية شغالة، استنى تخلص أو وقفها.', true);
   if (demo) return toast('وضع المعاينة: الحذف بيشتغل في التطبيق.', true);
   if (!confirm('حذف كل السجلات من الموقع؟ الحذف بيستخدم من/إلى اللي على الموقع نفسه.')) return;
   const eng = uploadEngine();
   const { user, pass } = siteCreds();
   if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
-  el('btn-upload-delete').disabled = true;
-  uploadLog('حذف كل سجلات الموقع — ' + (eng.useApi ? 'عن طريق API.' : ('عن طريق المتصفح' + (eng.headless ? ' في الخلفية.' : ' ظاهر.'))), 'dim');
+  upload.mode = 'delete';
+  upload.stop = false;
+  uploadRefreshButtons();
+  uploadLog('=== بدء حذف الذبائح من الموقع ===');
+  uploadLog(eng.useApi ? '(الحذف عن طريق API)' : ('(الحذف عن طريق المتصفح' + (eng.headless ? ' في الخلفية)' : ' ظاهر)')), 'dim');
   try {
     const res = await tauri.invoke('site_delete_all', { user, pass, engine: eng.engine, headless: eng.headless });
     if (!eng.useApi) { try { await tauri.invoke('site_browser_stop'); } catch (e) { /* ignore */ } }
@@ -1427,21 +1446,59 @@ async function uploadDelete() {
     uploadLog('الحذف فشل: ' + err, 'bad');
     toast('الحذف فشل: ' + err, true);
   } finally {
-    el('btn-upload-delete').disabled = false;
+    upload.mode = 'idle';
+    upload.stop = false;
+    uploadRefreshButtons();
   }
 }
 
+// «تحميل PDF»: بنجيب ملف الطباعة بتاع الموقع نفسه (صفحة المعاينة) ونحفظه
 async function uploadDownloadPdf() {
+  if (upload.mode !== 'idle') return toast('فيه عملية شغالة، استنى تخلص أو وقفها.', true);
   if (demo) {
-    uploadLog('وضع المعاينة: تحميل PDF بيفتح صفحة السجلات في المتصفح.', 'dim');
-    return toast('وضع المعاينة: تحميل PDF بيفتح صفحة الموقع.', true);
+    uploadLog('وضع المعاينة: تحميل PDF بيشتغل في التطبيق.', 'dim');
+    return toast('وضع المعاينة: تحميل PDF بيشتغل في التطبيق.', true);
   }
+  upload.mode = 'print';
+  uploadRefreshButtons();
+  uploadLog('=== بدء تحميل ملف الطباعة من الموقع ===');
   try {
-    const url = await tauri.invoke('site_open_preview');
-    uploadLog('فتحت صفحة السجلات في المتصفح: ' + url + ' — اطبع من المتصفح (Ctrl+P) واختار حفظ كـ PDF.', 'ok');
+    const res = await tauri.invoke('site_print_download');
+    uploadLog('✅ تم حفظ الملف: ' + res.path + ' (' + res.count + ' ذبيحة)', 'ok');
+    toast('تم حفظ ملف الطباعة.');
   } catch (err) {
-    uploadLog('فتح المتصفح فشل: ' + err, 'bad');
-    toast('فتح المتصفح فشل: ' + err, true);
+    uploadLog('تحميل ملف الطباعة فشل: ' + err, 'bad');
+    toast('تحميل ملف الطباعة فشل: ' + err, true);
+  } finally {
+    upload.mode = 'idle';
+    uploadRefreshButtons();
+  }
+}
+
+// «إنشاء PDF»: بيبني ملف PDF من السجلات المختارة (من/إلى أو المتفرقة)
+async function uploadCreatePdf() {
+  if (upload.mode !== 'idle') return toast('فيه عملية شغالة، استنى تخلص أو وقفها.', true);
+  const list = uploadTargets();
+  if (!list.length) return toast('مفيش سجلات في المدى المختار.', true);
+  if (demo) {
+    uploadLog('وضع المعاينة: إنشاء PDF بيشتغل في التطبيق.', 'dim');
+    return toast('وضع المعاينة: إنشاء PDF بيشتغل في التطبيق.', true);
+  }
+  upload.mode = 'pdf';
+  upload.stop = false;
+  if (!demo) { try { await tauri.invoke('site_cancel', { cancel: false }); } catch (e) { /* ignore */ } }
+  uploadRefreshButtons();
+  uploadLog('=== بدء إنشاء PDF (' + list.length + ' سجل) ===');
+  try {
+    const path = await tauri.invoke('print_pdf', { records: list });
+    uploadLog('✅ تم إنشاء ملف PDF: ' + path, 'ok');
+    toast('تم إنشاء ملف PDF.');
+  } catch (err) {
+    uploadLog('إنشاء PDF فشل: ' + err, 'bad');
+    toast('إنشاء PDF فشل: ' + err, true);
+  } finally {
+    upload.mode = 'idle';
+    uploadRefreshButtons();
   }
 }
 
@@ -1833,7 +1890,7 @@ function wireEvents() {
   el('btn-export').addEventListener('click', exportRecords);
   el('btn-import').addEventListener('click', importRecords);
   el('btn-archive').addEventListener('click', archiveRecords);
-  el('btn-upload-pdf').addEventListener('click', printCard);
+  el('btn-upload-pdf').addEventListener('click', uploadCreatePdf);
   el('btn-site-login').addEventListener('click', siteLogin);
   el('use-api').addEventListener('change', uploadSyncChecks);
   el('run-background').addEventListener('change', () => {});

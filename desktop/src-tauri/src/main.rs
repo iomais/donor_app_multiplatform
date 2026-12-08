@@ -168,7 +168,14 @@ fn export_records(state: tauri::State<'_, AppState>) -> Result<String, String> {
 
 /// طباعة: بيبني PDF بنفس صفحة أندرويد من الكريت بتاع pdf ويفتحه، ويرجّع مساره.
 #[tauri::command]
-fn print_pdf(state: tauri::State<'_, AppState>, records: Vec<Value>) -> Result<String, String> {
+fn print_pdf(
+    state: tauri::State<'_, AppState>,
+    site: tauri::State<'_, site::SiteState>,
+    records: Vec<Value>,
+) -> Result<String, String> {
+    if site.cancelled() {
+        return Err("اتوقف إنشاء الـ PDF.".into());
+    }
     let store = state.store.lock().map_err(|e| e.to_string())?;
     let list = if records.is_empty() { store.load()? } else { records };
     if list.is_empty() {
@@ -347,6 +354,33 @@ fn site_open_preview() -> Result<String, String> {
     let url = format!("{}/sacrifices", site::SITE);
     open_path(&url);
     Ok(url)
+}
+
+/// تحميل ملف الطباعة من الموقع نفسه (نفس اللي زر «تحميل PDF» في السكريبت
+/// القديم بيعمله): بنجيب صفحة المعاينة بكل الذبائح اللي في الصفحة، ونحفظ اللي
+/// الموقع رجّعه (PDF أو HTML) في مجلد البيانات.
+#[tauri::command]
+async fn site_print_download(
+    site: tauri::State<'_, site::SiteState>,
+    state: tauri::State<'_, AppState>,
+) -> Result<Value, String> {
+    let (bytes, is_pdf, count) = site.print_preview().await?;
+    let dir = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        store.dir().to_path_buf()
+    };
+    let name = format!(
+        "ذبائح_{}.{}",
+        stamp_compact(),
+        if is_pdf { "pdf" } else { "html" }
+    );
+    let path = dir.join(name);
+    std::fs::write(&path, &bytes).map_err(|e| format!("تعذر حفظ ملف الطباعة: {e}"))?;
+    Ok(json!({
+        "path": path.to_string_lossy().to_string(),
+        "count": count,
+        "pdf": is_pdf,
+    }))
 }
 
 /// تفاصيل سجل واحد لمعاينة البطاقة (نفس ترتيب سطور الطباعة).
@@ -632,6 +666,7 @@ fn main() {
             site_browser_stop,
             site_cancel,
             site_open_preview,
+            site_print_download,
             listener::listen_connect,
             listener::listen_set_group,
             listener::listen_pause,

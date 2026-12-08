@@ -351,34 +351,57 @@ impl Browser {
     pub fn delete_all(&mut self, cancel: &AtomicBool) -> Result<Value, String> {
         self.navigate(&format!("{}/sacrifices", site()))?;
         self.install()?;
-        let ids = self.eval("window.__donorsListIds()")?;
-        let list: Vec<String> = ids
-            .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
-            .unwrap_or_default();
-        let total = list.len();
+        let mut total = 0usize;
         let mut deleted = 0usize;
         let mut stopped = false;
         let mut errors: Vec<String> = Vec::new();
-        for id in list {
+        // زي البايثون: بنلف على الصفحة لحد ما ميبقاش فيها ولا ذبيحة
+        for _round in 0..50 {
             if cancel.load(Ordering::SeqCst) {
                 stopped = true;
                 break;
             }
-            let script = format!(
-                "window.__donorsDeleteOne({})",
-                serde_json::to_string(&id).map_err(|e| e.to_string())?
-            );
-            match self.eval(&script) {
-                Ok(v) => {
-                    if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
-                        deleted += 1;
-                    } else {
-                        errors.push(format!("{id}: {}", v.get("status").cloned().unwrap_or(Value::Null)));
-                    }
-                }
-                Err(e) => errors.push(format!("{id}: {e}")),
+            let ids = self.eval("window.__donorsListIds()")?;
+            let list: Vec<String> = ids
+                .as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            if list.is_empty() {
+                break;
             }
+            if list.len() > total {
+                total = list.len();
+            }
+            let before = deleted;
+            for id in list {
+                if cancel.load(Ordering::SeqCst) {
+                    stopped = true;
+                    break;
+                }
+                let script = format!(
+                    "window.__donorsDeleteOne({})",
+                    serde_json::to_string(&id).map_err(|e| e.to_string())?
+                );
+                match self.eval(&script) {
+                    Ok(v) => {
+                        if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
+                            deleted += 1;
+                        } else {
+                            errors.push(format!(
+                                "{id}: {}",
+                                v.get("status").cloned().unwrap_or(Value::Null)
+                            ));
+                        }
+                    }
+                    Err(e) => errors.push(format!("{id}: {e}")),
+                }
+            }
+            if stopped || deleted == before {
+                break;
+            }
+            // الصفحة بتتحدّث بعد الحذف: بنرجع نقراها من جديد
+            let _ = self.navigate(&format!("{}/sacrifices", site()));
+            let _ = self.install();
         }
         Ok(json!({ "ok": errors.is_empty(), "deleted": deleted, "total": total,
                    "stopped": stopped, "errors": errors }))

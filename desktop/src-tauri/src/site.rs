@@ -329,6 +329,66 @@ impl SiteState {
     /// حذف كل الصفوف اللي على الموقع.
     /// بيرجّع (عدد اللي اتحذف، هل اتوقف في النص).
     pub async fn delete_all(&self) -> Result<(usize, bool), String> {
+        let mut deleted = 0usize;
+        let mut stopped = false;
+        // زي البايثون: بنلف على صفحة السجلات لحد ما ميبقاش فيها ولا ذبيحة،
+        // وبنقف لو الدورة ماحذفتش حاجة (الموقع رافض) عشان ما نلفّش على الفاضي.
+        for _round in 0..200 {
+            if self.cancelled() {
+                stopped = true;
+                break;
+            }
+            let res = self
+                .client
+                .get(format!("{SITE}/sacrifices"))
+                .send()
+                .await
+                .map_err(|e| format!("تعذر فتح صفحة السجلات: {e}"))?;
+            self.capture_cookies(&res);
+            let html = res.text().await.map_err(|e| e.to_string())?;
+            let token = Self::token_from_html(&html);
+            if !token.is_empty() {
+                self.set_token(token.clone());
+            }
+            let ids = collect_ids(&html);
+            if ids.is_empty() {
+                break;
+            }
+            let before = deleted;
+            for id in ids {
+                if self.cancelled() {
+                    stopped = true;
+                    break;
+                }
+                let res = self
+                    .client
+                    .post(format!("{SITE}/sacrifices/{id}"))
+                    .header("Referer", format!("{SITE}/sacrifices"))
+                    .header("Origin", SITE)
+                    .header("X-Requested-With", "XMLHttpRequest")
+                    .header("Accept", "application/json, text/html, */*")
+                    .header("X-CSRF-TOKEN", token.clone())
+                    .form(&[
+                        ("_token", token.clone()),
+                        ("_method", "DELETE".to_string()),
+                    ])
+                    .send()
+                    .await
+                    .map_err(|e| format!("تعذر حذف الصف {id}: {e}"))?;
+                if res.status().as_u16() < 400 {
+                    deleted += 1;
+                }
+            }
+            if stopped || deleted == before {
+                break;
+            }
+        }
+        Ok((deleted, stopped))
+    }
+
+    /// ملف الطباعة بتاع الموقع نفسه: بيفتح صفحة المعاينة بكل الذبائح اللي في الصفحة
+    /// ويرجّع اللي الموقع رجّعه (PDF أو HTML) + عدد الذبائح.
+    pub async fn print_preview(&self) -> Result<(Vec<u8>, bool, usize), String> {
         let res = self
             .client
             .get(format!("{SITE}/sacrifices"))
@@ -336,36 +396,37 @@ impl SiteState {
             .await
             .map_err(|e| format!("تعذر فتح صفحة السجلات: {e}"))?;
         self.capture_cookies(&res);
+        if res.url().as_str().contains("/login") {
+            return Err("الجلسة انتهت، ادخل الموقع الأول من الإعدادات.".into());
+        }
         let html = res.text().await.map_err(|e| e.to_string())?;
-        let token = Self::token_from_html(&html);
-        if !token.is_empty() {
-            self.set_token(token.clone());
-        }
         let ids = collect_ids(&html);
-        let mut deleted = 0usize;
-        let mut stopped = false;
-        for id in ids {
-            if self.cancelled() {
-                stopped = true;
-                break;
-            }
-            let res = self
-                .client
-                .post(format!("{SITE}/sacrifices/{id}"))
-                .header("Referer", format!("{SITE}/sacrifices"))
-                .header("Origin", SITE)
-                .form(&[
-                    ("_token", token.clone()),
-                    ("_method", "DELETE".to_string()),
-                ])
-                .send()
-                .await
-                .map_err(|e| format!("تعذر حذف الصف {id}: {e}"))?;
-            if res.status().as_u16() < 400 {
-                deleted += 1;
-            }
+        if ids.is_empty() {
+            return Err("مفيش ذبائح في الصفحة عشان تتحمّل.".into());
         }
-        Ok((deleted, stopped))
+        let query: Vec<String> = ids.iter().map(|i| format!("ids[]={i}")).collect();
+        let url = format!("{SITE}/sacrifices/preview?{}", query.join("&"));
+        let res = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| format!("تعذر تحميل المعاينة: {e}"))?;
+        self.capture_cookies(&res);
+        let status = res.status().as_u16();
+        let final_url = res.url().to_string();
+        let ctype = res
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_lowercase();
+        let bytes = res.bytes().await.map_err(|e| e.to_string())?.to_vec();
+        if status >= 400 || final_url.contains("/login") || bytes.len() < 200 {
+            return Err(format!("تعذر تحميل المعاينة (الحالة {status})."));
+        }
+        let is_pdf = bytes.starts_with(b"%PDF") || ctype.contains("pdf");
+        Ok((bytes, is_pdf, ids.len()))
     }
 }
 
