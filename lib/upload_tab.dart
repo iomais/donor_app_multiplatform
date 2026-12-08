@@ -2,6 +2,7 @@
 // منقول من UploadTab في donor_patched8 (وضع API فقط؛ Playwright غير ممكن على الموبايل).
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -10,8 +11,8 @@ import 'package:share_plus/share_plus.dart';
 import 'creds.dart';
 import 'engine/engine.dart';
 import 'login_screen.dart';
-import 'pdf_builder.dart';
 import 'pdf_font_assets.dart';
+import 'pdf_rust.dart';
 import 'site_print_screen.dart';
 import 'upload_client.dart';
 
@@ -370,11 +371,23 @@ class UploadTabState extends State<UploadTab> {
     });
     _log("=== إنشاء ملف PDF (${jobs.length} سجل) ===");
     try {
-      final builder = await loadPdfBuilder();
-      for (final (_, record) in jobs) {
-        builder.addRecord(applyAgentSettings(record));
+      final records = [
+        for (final (_, record) in jobs) applyAgentSettings(record)
+      ];
+      // الطباعة بقت من كريت راست — نفس كود سطح المكتب ونفس صفحة أندرويد.
+      // لو المكتبة مش متاحة بنرجع لباني دارت القديم.
+      final warnings = <String>[];
+      Uint8List? bytes = await renderWithRust(records);
+      if (bytes == null) {
+        final builder = await loadPdfBuilder();
+        for (final record in records) {
+          builder.addRecord(record);
+        }
+        bytes = await builder.save();
+        warnings.addAll(builder.warnings);
+      } else {
+        warnings.addAll(RustPdf.lastWarnings());
       }
-      final bytes = await builder.save();
       final dir = await getApplicationDocumentsDirectory();
       final now = DateTime.now();
       final name =
@@ -382,7 +395,7 @@ class UploadTabState extends State<UploadTab> {
       final path = "${dir.path}/$name";
       await File(path).writeAsBytes(bytes, flush: true);
       _log("✅ تم إنشاء ملف PDF: $name");
-      for (final w in builder.warnings.toSet()) {
+      for (final w in warnings.toSet()) {
         _log("⚠️ $w");
       }
       if (!mounted) return;

@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import 'engine/engine.dart';
 import 'pdf_builder.dart';
+import 'pdf_font_assets.dart';
 
 const String kUploadSite = "https://app.ommah-waheda.org";
 // بيانات الدخول بتتدخل من شاشة تسجيل الدخول وتتخزن مشفرة على الجهاز (CredsStore).
@@ -783,15 +784,21 @@ class OmmahApiClient {
         log("⚠️ المعاينة رجعت بدون بيانات.");
         return null;
       }
-      fontLoader ??= (name) async =>
-          ByteData.view(File(pdfAssetPath(name)).readAsBytesSync().buffer);
-      final builder = await DonorPdfBuilder.create(fontLoader);
-      for (final row in rows) {
-        if (row is Map) {
-          builder.addRecord(_siteRowToRecord(Map<String, dynamic>.from(row)));
+      final records = [
+        for (final row in rows)
+          if (row is Map) _siteRowToRecord(Map<String, dynamic>.from(row))
+      ];
+      // الطباعة من كريت راست زي سطح المكتب؛ لو مش متاح نرجع لباني دارت.
+      Uint8List? bytes = await renderWithRust(records);
+      if (bytes == null) {
+        fontLoader ??= (name) async =>
+            ByteData.view(File(pdfAssetPath(name)).readAsBytesSync().buffer);
+        final builder = await DonorPdfBuilder.create(fontLoader);
+        for (final record in records) {
+          builder.addRecord(record);
         }
+        bytes = await builder.save();
       }
-      final bytes = await builder.save();
       final now = DateTime.now();
       final name =
           "ذبائح_${now.year}-${now.month.toString().padLeft(2, "0")}-${now.day.toString().padLeft(2, "0")}_${now.hour.toString().padLeft(2, "0")}-${now.minute.toString().padLeft(2, "0")}-${now.second.toString().padLeft(2, "0")}.pdf";

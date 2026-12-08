@@ -681,6 +681,7 @@ name = "donor_ffi"
 version = "0.1.0"
 dependencies = [
  "donor_core",
+ "donor_pdf",
  "serde_json",
 ]
 

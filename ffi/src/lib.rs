@@ -5,9 +5,13 @@
 
 use std::ffi::{c_char, CStr, CString};
 
+use std::sync::Mutex;
+
 use donor_core::parse::all::parse_all;
 use donor_core::parse::record::Memory;
 use donor_core::parse::settings::ParseSettings;
+use donor_pdf::layout::Logos;
+use donor_pdf::{render_pdf, FontBytes};
 
 fn into_c(s: String) -> *mut c_char {
     match CString::new(s) {
@@ -115,4 +119,164 @@ pub extern "C" fn donor_free(ptr: *mut c_char) {
             let _ = CString::from_raw(ptr);
         }
     }
+}
+
+// ---------------------------------------------------------------- طباعة PDF
+
+/// الخطوط واللوجوهات اللي التطبيق بيبعتها مرة واحدة عند أول طباعة.
+#[derive(Default)]
+struct PdfAssets {
+    ui: Vec<u8>,
+    org: Vec<u8>,
+    coop: Vec<u8>,
+    title: Vec<u8>,
+    name: Vec<u8>,
+    notes: Vec<u8>,
+    emoji: Option<Vec<u8>>,
+    logo_default: Option<Vec<u8>>,
+    logo_noor: Option<Vec<u8>>,
+}
+
+static PDF_ASSETS: Mutex<Option<PdfAssets>> = Mutex::new(None);
+static PDF_WARNINGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// خطوط الطباعة: الدور = ui / org / coop / title / name / notes / emoji.
+/// بيرجّع 1 لو اتخزن، و0 لو الدور مش معروف أو البيانات فاضية.
+#[no_mangle]
+pub extern "C" fn donor_pdf_set_font(role: *const c_char, data: *const u8, len: usize) -> i32 {
+    if role.is_null() || data.is_null() || len == 0 {
+        return 0;
+    }
+    let name = unsafe { CStr::from_ptr(role) }.to_string_lossy().to_string();
+    let bytes = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
+    let mut guard = match PDF_ASSETS.lock() {
+        Ok(g) => g,
+        Err(_) => return 0,
+    };
+    let assets = guard.get_or_insert_with(PdfAssets::default);
+    match name.as_str() {
+        "ui" => assets.ui = bytes,
+        "org" => assets.org = bytes,
+        "coop" => assets.coop = bytes,
+        "title" => assets.title = bytes,
+        "name" => assets.name = bytes,
+        "notes" => assets.notes = bytes,
+        "emoji" => assets.emoji = Some(bytes),
+        _ => return 0,
+    }
+    1
+}
+
+/// لوجوهات الطباعة: الدور = logo_default / logo_noor.
+#[no_mangle]
+pub extern "C" fn donor_pdf_set_logo(role: *const c_char, data: *const u8, len: usize) -> i32 {
+    if role.is_null() || data.is_null() || len == 0 {
+        return 0;
+    }
+    let name = unsafe { CStr::from_ptr(role) }.to_string_lossy().to_string();
+    let bytes = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
+    let mut guard = match PDF_ASSETS.lock() {
+        Ok(g) => g,
+        Err(_) => return 0,
+    };
+    let assets = guard.get_or_insert_with(PdfAssets::default);
+    match name.as_str() {
+        "logo_default" => assets.logo_default = Some(bytes),
+        "logo_noor" => assets.logo_noor = Some(bytes),
+        _ => return 0,
+    }
+    1
+}
+
+/// سجلات JSON -> بايتات PDF. بيرجّع مؤشر للبايتات وطولها في `out_len`
+/// (والذاكرة بتتحرر بـ `donor_pdf_free`)، أو null لو حصل خطأ أو الخطوط ناقصة.
+#[no_mangle]
+pub extern "C" fn donor_pdf_render(records_json: *const c_char, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    unsafe { *out_len = 0 };
+    if records_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let text = unsafe { CStr::from_ptr(records_json) }
+        .to_string_lossy()
+        .to_string();
+    let parsed: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let records: Vec<serde_json::Value> = match parsed {
+        serde_json::Value::Array(a) => a,
+        serde_json::Value::Object(_) => vec![parsed],
+        _ => return std::ptr::null_mut(),
+    };
+    let (fonts, logos) = {
+        let guard = match PDF_ASSETS.lock() {
+            Ok(g) => g,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let assets = match guard.as_ref() {
+            Some(a) => a,
+            None => return std::ptr::null_mut(),
+        };
+        if assets.ui.is_empty()
+            || assets.org.is_empty()
+            || assets.coop.is_empty()
+            || assets.title.is_empty()
+            || assets.name.is_empty()
+            || assets.notes.is_empty()
+        {
+            return std::ptr::null_mut();
+        }
+        (
+            FontBytes {
+                ui: assets.ui.clone(),
+                org: assets.org.clone(),
+                coop: assets.coop.clone(),
+                title: assets.title.clone(),
+                name: assets.name.clone(),
+                notes: assets.notes.clone(),
+                emoji: assets.emoji.clone(),
+            },
+            Logos {
+                default_logo: assets.logo_default.clone(),
+                noor_logo: assets.logo_noor.clone(),
+            },
+        )
+    };
+    let out = match render_pdf(&records, &fonts, &logos) {
+        Ok(o) => o,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    if let Ok(mut w) = PDF_WARNINGS.lock() {
+        *w = out.warnings.clone();
+    }
+    let mut boxed = out.bytes.into_boxed_slice();
+    let len = boxed.len();
+    let ptr = boxed.as_mut_ptr();
+    std::mem::forget(boxed);
+    unsafe { *out_len = len };
+    ptr
+}
+
+/// تحرير بايتات الـPDF اللي رجعت من `donor_pdf_render`.
+#[no_mangle]
+pub extern "C" fn donor_pdf_free(ptr: *mut u8, len: usize) {
+    if ptr.is_null() || len == 0 {
+        return;
+    }
+    unsafe {
+        drop(Vec::from_raw_parts(ptr, len, len));
+    }
+}
+
+/// تحذيرات آخر طباعة (JSON array من النصوص).
+#[no_mangle]
+pub extern "C" fn donor_pdf_warnings() -> *mut c_char {
+    let list = PDF_WARNINGS
+        .lock()
+        .map(|w| w.clone())
+        .unwrap_or_default();
+    into_c(serde_json::json!(list).to_string())
 }
