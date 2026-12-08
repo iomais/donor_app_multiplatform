@@ -139,32 +139,79 @@ pub fn resolve_intention(
             if cands.len() < int_items.len() {
                 at_int.push(format!("بنية {}", full_int));
             }
-            let all_c = cands.len();
-            let shifa: Vec<String> = cands
-                .iter()
-                .filter(|it| norm(it).contains("شفا"))
-                .cloned()
-                .collect();
-            let others: Vec<String> = cands
-                .iter()
-                .filter(|it| !shifa.contains(it))
-                .cloned()
-                .collect();
-            if !shifa.is_empty() {
-                let mut sh = shifa[0].clone();
-                if let Some(rx) = regexes::cached(r"^(?:ال)?شفاء\s+من\b") {
-                    if is_match(&rx, &norm(&sh)) {
-                        sh = "الشفاء".to_string();
+            // أول نيتين بترتيب النص. أي دعاء ملزوق بعد كلمة النية، وأي نية زيادة، بيروح للملاحظات.
+            let mut heads: Vec<String> = Vec::new();
+            let mut tail: Vec<String> = Vec::new();
+            let mut closed = false;
+            for it in &cands {
+                if closed {
+                    tail.push(it.clone());
+                    continue;
+                }
+                let words: Vec<&str> = it.split_whitespace().collect();
+                let mut cut_at: Option<usize> = None;
+                for wi in 1..words.len() {
+                    // نقطة قطع بس لو اللي بعدها كلام دعاء مش نية لوحدها
+                    if regexes::INTENT_START_WORDS.contains(&norm(words[wi]).as_str())
+                        && words.len() - wi >= 2
+                    {
+                        cut_at = Some(wi);
+                        break;
                     }
                 }
-                chosen = vec![sh];
-                chosen.extend(others.iter().take(1).cloned());
-            } else {
-                chosen = cands.iter().take(2).cloned().collect();
+                match cut_at {
+                    Some(wi) => {
+                        heads.push(words[..wi].join(" "));
+                        tail.push(words[wi..].join(" "));
+                        closed = true;
+                    }
+                    None => heads.push(it.clone()),
+                }
             }
-            dropped = all_c > 2 && all_c > chosen.len();
-            if all_c > 2 {
-                at_int.push(format!("بنية {}", full_int));
+            if heads.len() > 2 {
+                let extra = heads.split_off(2);
+                let pure = extra.iter().all(|e| {
+                    let ws: Vec<&str> = e.split_whitespace().collect();
+                    ws.len() <= 2
+                        && ws
+                            .iter()
+                            .all(|w| regexes::INTENT_START_WORDS.contains(&norm(w).as_str()))
+                });
+                if pure {
+                    dropped = true;
+                    let line = format!("بنية {}", full_int);
+                    if !at_int.contains(&line) {
+                        at_int.push(line);
+                    }
+                } else {
+                    tail.extend(extra);
+                }
+            }
+            if let Some(first_head) = heads.first_mut() {
+                if let Some(rx) = regexes::cached(r"^(?:ال)?شفاء\s+من\b") {
+                    if is_match(&rx, &norm(first_head)) {
+                        *first_head = "الشفاء".to_string();
+                    }
+                }
+            }
+            chosen = heads;
+            if !tail.is_empty() {
+                // النص الباقي زي ما هو، والواو ملزوقة زي ما الناس بتكتبها
+                let mut rest = String::new();
+                for (i, t) in tail.iter().enumerate() {
+                    if i == 0 {
+                        rest.push_str(t);
+                    } else {
+                        rest.push_str(" و");
+                        rest.push_str(t);
+                    }
+                }
+                // الدعاء الباقي بيكمل مع أول ملاحظة في نفس السطر، زي ما اتكتب في الرسالة
+                if notes.is_empty() {
+                    notes.push(rest);
+                } else if !notes[0].starts_with(&rest) {
+                    notes[0] = format!("{}، {}", rest, notes[0]);
+                }
             }
         }
     }

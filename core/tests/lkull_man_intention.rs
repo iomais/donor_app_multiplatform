@@ -23,22 +23,18 @@ fn lkull_man_closes_the_intention_and_keeps_donors() {
     assert_eq!(r.animal, "خروف");
     assert_eq!(r.purpose, "صدقة");
     assert_eq!(r.quantity, "1");
-    assert_eq!(r.intention, "الشفاء والحفظ من كل سوء");
+    assert_eq!(r.intention, "الشفاء والعافية");
 
     let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();
     assert_eq!(names, vec!["نجاة ابو النور أمين", "رنا رضا صالح"]);
 
-    assert!(
-        r.notes.iter().any(|n| n.contains("والدعاء لهما كثيرا")),
-        "ملاحظة الدعاء ضاعت: {:?}",
-        r.notes
+    // النص اللي أكده: الدعاء اللي بعد النية، وبعده «والدعاء لهما كثيرا»، في سطر واحد.
+    assert_eq!(
+        r.notes,
+        vec!["شفاء لا يغادر سقما والحفظ من كل سوء، والدعاء لهما كثيرا"],
+        "الملاحظات مش زي المتوقع"
     );
-    // النص الأصلي للنية محفوظ في التنبيه عشان يتراجع
-    assert!(
-        r.flags.iter().any(|f| f.contains("الأصل")),
-        "مفيش تنبيه بالنص الأصلي: {:?}",
-        r.flags
-    );
+    assert!(r.flags.is_empty(), "مفيش داعي لتنبيه مراجعة: {:?}", r.flags);
 }
 
 #[test]
@@ -47,7 +43,7 @@ fn an_form_gives_the_same_result() {
     let res = parse_all(&msg, 1, &ParseSettings::default(), &Memory::default());
     assert_eq!(res.records.len(), 1);
     let r = &res.records[0];
-    assert_eq!(r.intention, "الشفاء والحفظ من كل سوء");
+    assert_eq!(r.intention, "الشفاء والعافية");
     let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();
     assert_eq!(names, vec!["نجاة ابو النور أمين", "رنا رضا صالح"]);
 }
