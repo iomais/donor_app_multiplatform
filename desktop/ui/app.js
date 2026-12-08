@@ -289,6 +289,50 @@ function updateSelectionUI(rows) {
     btn.disabled = total === 0;
   }
   el('record-count').textContent = total + ' سجل' + (picked ? ' · محدد: ' + picked : '');
+  const move = el('btn-move-upload');
+  if (move) move.disabled = state.selected.size === 0;
+}
+
+// نقل المحدد لتبويب الرفع: بنكتب أرقام السجلات في «متفرقة»
+// (الرقم = ترتيب السجل في قائمة الرفع، وهي السجلات غير المحذوفة بترتيب الملف).
+function moveSelectedToUpload() {
+  const live = uploadLive();
+  const picked = state.records.filter((rec) => state.selected.has(rowKey(rec)));
+  const numbers = [];
+  const missing = [];
+  picked.forEach((rec) => {
+    const idx = live.indexOf(rec);
+    if (idx >= 0) numbers.push(idx + 1);
+    else missing.push(rec);
+  });
+  const uniq = Array.from(new Set(numbers)).sort((a, b) => a - b);
+  setView('upload');
+  if (!uniq.length) {
+    toast('السجلات المحددة مش في قائمة الرفع (محذوفة)، مفيش حاجة تتنقل.', true);
+    return;
+  }
+  // متتالية = من/إلى، ومتفرقة = أرقام بينها فجوات
+  const contiguous = uniq.every((n, i) => i === 0 || n === uniq[i - 1] + 1);
+  if (contiguous) {
+    el('upload-from').value = String(uniq[0]);
+    el('upload-to').value = String(uniq[uniq.length - 1]);
+    el('upload-stray').value = '';
+  } else {
+    // نظبط المدى الأول لو لسه فاضي، عشان «متفرقة» ميتشالش أثناء الرسم
+    if (!el('upload-from').value && !el('upload-to').value) uploadResetRange();
+    el('upload-stray').value = uniq.join(', ');
+  }
+  renderUpload();
+  const targets = uploadTargets();
+  uploadLog('نقل من تبويب السجل: ' + uniq.length + ' سجل — ' +
+    (contiguous ? 'من ' + uniq[0] + ' إلى ' + uniq[uniq.length - 1] : 'أرقام ' + uniq.join('، ')));
+  if (missing.length) {
+    const codes = missing.map((r) => String(r.code || '')).filter(Boolean).join('، ');
+    uploadLog('اتخطى ' + missing.length + ' سجل مش في قائمة الرفع (محذوف): ' + codes, 'bad');
+    toast('اتنقل ' + targets.length + ' سجل، و' + missing.length + ' سجل محذوف اتخطى.', true);
+  } else {
+    toast('اتنقل ' + targets.length + ' سجل لتبويب الرفع.');
+  }
 }
 
 // عكس التحديد: المحدد يتشال وغير المحدد يتحدد (على السجلات المعروضة)
@@ -1756,6 +1800,7 @@ function wireEvents() {
 
   el('btn-select-all').addEventListener('click', toggleSelectAll);
   el('btn-invert').addEventListener('click', invertSelection);
+  el('btn-move-upload').addEventListener('click', moveSelectedToUpload);
   el('chip-status').addEventListener('click', () => {
     const i = STATUS_CYCLE.indexOf(state.statusFilter);
     state.statusFilter = STATUS_CYCLE[(i + 1) % STATUS_CYCLE.length];
