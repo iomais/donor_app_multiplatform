@@ -1,0 +1,194 @@
+//! نص الكارت: السطور اللي بتتعرض على الشاشة وتتطبع لسجل واحد.
+//!
+//! الملف ده مستقل عن المحلل: مدخله سجل JSON ومخرجه سطور جاهزة، عشان أندرويد
+//! وسطح المكتب يرسموا نفس الكلام. القواعد منقولة من واجهة أندرويد
+//! (`lib/engine/display.dart`) لأنها المرجع اللي اتأكد عليه.
+
+use serde_json::{json, Value};
+
+use crate::tables::{DUALS, PLURALS};
+
+/// بيلزق بعد اللقب الأول لو كان «المغفور» ومن غير «بإذن».
+pub const MARTYR_SUFFIX: &str = " بإذن الله";
+/// بين اللقب الثاني والاسم.
+pub const TITLE2_SEPARATOR: &str = "/ ";
+
+/// سطر واحد من الكارت.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardLine {
+    pub text: String,
+    /// نوع السطر: category / coop / title / donor / note
+    pub kind: &'static str,
+}
+
+impl CardLine {
+    fn new(text: impl Into<String>, kind: &'static str) -> Self {
+        CardLine { text: text.into(), kind }
+    }
+}
+
+fn text(rec: &Value, key: &str) -> String {
+    match rec.get(key) {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Null) | None => String::new(),
+        Some(other) => other.to_string().trim_matches('"').trim().to_string(),
+    }
+}
+
+fn as_int(v: Option<&Value>) -> i64 {
+    match v {
+        Some(Value::Number(n)) => n.as_i64().unwrap_or(0),
+        Some(Value::String(s)) => s.trim().parse::<i64>().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// العدد + النوع: خروف، خروفان، 3 خراف...
+pub fn animal_text(animal: &str, quantity: Option<&Value>) -> String {
+    let a = animal.trim();
+    let n = as_int(quantity);
+    let n = if n <= 0 { 1 } else { n };
+    if n <= 1 {
+        return a.to_string();
+    }
+    if n == 2 {
+        if let Some((_, dual)) = DUALS.iter().find(|(k, _)| *k == a) {
+            return dual.to_string();
+        }
+        return format!("{n} {a}");
+    }
+    if n <= 10 {
+        if let Some((_, plural)) = PLURALS.iter().find(|(k, _)| *k == a) {
+            return format!("{n} {plural}");
+        }
+    }
+    format!("{n} {a}")
+}
+
+/// الغرض زي ما بيتكتب في الكارت: «صدقة بالاطعام».
+pub fn purpose_text(purpose: &str) -> String {
+    let p = purpose.trim();
+    if p.is_empty() || p == "أضحية" {
+        return "أضحية".to_string();
+    }
+    if matches!(p, "عقيقة" | "نذر" | "صدقة") {
+        return format!("{p} بالاطعام");
+    }
+    p.to_string()
+}
+
+/// سطر العنوان: «1 خروف صدقة بالاطعام بنية الشفاء والعافية عن كلا من».
+pub fn title_sentence(rec: &Value) -> String {
+    let override_title = text(rec, "override_title");
+    if !override_title.is_empty() {
+        return override_title;
+    }
+    let donors = rec.get("donors").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+
+    let mut parts: Vec<String> = Vec::new();
+    // الكارت بيكتب العدد زي ما هو (1 خروف)، والصيغ المثنّاة/الجمع في animal_text
+    // للـ PDF والملخصات.
+    let animal = text(rec, "animal");
+    if !animal.is_empty() {
+        let qty = text(rec, "quantity");
+        let qty = if qty.is_empty() { "1".to_string() } else { qty };
+        parts.push(format!("{qty} {animal}"));
+    }
+    parts.push(purpose_text(&text(rec, "purpose")));
+    let intention = text(rec, "intention");
+    if !intention.is_empty() {
+        parts.push(format!("بنية {intention}"));
+    }
+    parts.push(if donors.len() > 1 { "عن كلا من".to_string() } else { "عن".to_string() });
+
+    let mut t1 = text(rec, "title1");
+    if t1.is_empty() {
+        if let Some(first) = donors.first() {
+            t1 = text(first, "title1");
+        }
+    }
+    if !t1.is_empty() {
+        if t1.contains("المغفور") && !t1.contains("بإذن") {
+            t1.push_str(MARTYR_SUFFIX);
+        }
+        parts.push(t1);
+    }
+    parts.retain(|p| !p.is_empty());
+    parts.join(" ")
+}
+
+/// سطر متبرع: «اللقب الثاني/ الاسم»، واللقب الأول بيظهر من المتبرع التاني.
+pub fn donor_line(donor: &Value, first: bool) -> String {
+    let name = text(donor, "name");
+    let t1 = text(donor, "title1");
+    let t2 = text(donor, "title2");
+    let mut head = String::new();
+    if !t1.is_empty() && !first {
+        head.push_str(&t1);
+        head.push(' ');
+    }
+    if !t2.is_empty() {
+        head.push_str(&t2);
+        head.push_str(TITLE2_SEPARATOR);
+    }
+    format!("{head}{name}").trim().to_string()
+}
+
+/// سطور الملاحظات: من body_text لو موجود، وإلا من مصفوفة notes.
+pub fn notes_lines(rec: &Value) -> Vec<String> {
+    let body = text(rec, "body_text");
+    let raw: Vec<String> = if body.is_empty() {
+        rec.get("notes")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().map(|n| n.as_str().unwrap_or("").to_string()).collect())
+            .unwrap_or_default()
+    } else {
+        body.split('\n').map(|l| l.to_string()).collect()
+    };
+    raw.into_iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+}
+
+/// كل سطور الكارت بالترتيب: الفئة، التعاون، العنوان، المتبرعين، الملاحظات.
+pub fn card_lines(rec: &Value) -> Vec<CardLine> {
+    let mut lines: Vec<CardLine> = Vec::new();
+    let category = text(rec, "category");
+    if !category.is_empty() {
+        lines.push(CardLine::new(category, "category"));
+    }
+    let coop = text(rec, "coop");
+    if !coop.is_empty() {
+        lines.push(CardLine::new(coop, "coop"));
+    }
+    let title = title_sentence(rec);
+    if !title.is_empty() {
+        lines.push(CardLine::new(title, "title"));
+    }
+    if let Some(donors) = rec.get("donors").and_then(|v| v.as_array()) {
+        for (i, d) in donors.iter().enumerate() {
+            let line = donor_line(d, i == 0);
+            if !line.is_empty() {
+                lines.push(CardLine::new(line, "donor"));
+            }
+        }
+    }
+    for note in notes_lines(rec) {
+        lines.push(CardLine::new(note, "note"));
+    }
+    lines
+}
+
+/// الكارت كـ JSON للواجهات: الحالة والسطور والعنوان والمتبرعين والملاحظات.
+pub fn card_json(rec: &Value) -> Value {
+    let lines = card_lines(rec);
+    json!({
+        "status": crate::status_of(rec),
+        "title": title_sentence(rec),
+        "donors": rec
+            .get("donors")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().enumerate().map(|(i, d)| donor_line(d, i == 0)).collect::<Vec<_>>())
+            .unwrap_or_default(),
+        "notes": notes_lines(rec),
+        "lines": lines.iter().map(|l| json!({ "text": l.text, "kind": l.kind })).collect::<Vec<_>>(),
+    })
+}

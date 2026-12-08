@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub mod card;
 pub mod parse;
 pub mod tables;
 
@@ -635,6 +636,8 @@ fn record_value(r: &parse::all::Record) -> Value {
         "intention": r.intention,
         "title1": "",
         "notes": r.notes,
+        // الملاحظات هي نص الدعاء اللي بيتحفظ ويتعرض؛ الواجهات بتقرا body_text.
+        "body_text": r.notes.join("\n"),
         "flags": r.flags,
         "slaughter": r.slaughter,
         "donors": r.donors.iter().map(|d| json!({
