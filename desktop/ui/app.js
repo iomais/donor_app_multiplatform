@@ -263,7 +263,45 @@ function renderStatCards() {
     '</div>').join('');
 }
 
+// ---------- تحديد السجلات ----------
+function rowKey(rec) {
+  const code = String(rec && rec.code ? rec.code : '').trim();
+  return code || '#' + state.records.indexOf(rec);
+}
+
+function pruneSelection() {
+  const alive = new Set(state.records.map(rowKey));
+  Array.from(state.selected).forEach((k) => {
+    if (!alive.has(k)) state.selected.delete(k);
+  });
+}
+
+// حالة زرار «تحديد الكل» + عدد المحدد من السجلات المعروضة
+function updateSelectionUI(rows) {
+  const list = rows || filteredRecords();
+  const total = list.length;
+  const picked = list.filter((r) => state.selected.has(rowKey(r))).length;
+  const all = total > 0 && picked === total;
+  const btn = el('btn-select-all');
+  if (btn) {
+    btn.textContent = all ? 'إلغاء التحديد' : 'تحديد الكل';
+    btn.classList.toggle('active', all);
+    btn.disabled = total === 0;
+  }
+  el('record-count').textContent = total + ' سجل' + (picked ? ' · محدد: ' + picked : '');
+}
+
+// الضغط مرة يحدد كل المعروض، والضغط تاني يشيل التحديد
+function toggleSelectAll() {
+  const rows = filteredRecords();
+  const all = rows.length > 0 && rows.every((r) => state.selected.has(rowKey(r)));
+  if (all) state.selected.clear();
+  else rows.forEach((r) => state.selected.add(rowKey(r)));
+  renderRecords();
+}
+
 function renderRecords() {
+  pruneSelection();
   const rows = filteredRecords();
   const { col, dir } = state.sort;
   rows.sort((a, b) => {
@@ -282,7 +320,6 @@ function renderRecords() {
 
   el('chip-status').textContent = 'الحالة: ' + state.statusFilter;
   el('chip-type').textContent = 'الوضع: ' + state.typeFilter;
-  el('record-count').textContent = rows.length + ' سجل';
   el('records-empty').hidden = rows.length > 0;
   el('records-table').hidden = rows.length === 0;
 
@@ -291,7 +328,11 @@ function renderRecords() {
   rows.forEach((rec) => {
     const status = statusOf(rec);
     const tr = document.createElement('tr');
+    const key = rowKey(rec);
+    const checked = state.selected.has(key);
+    tr.classList.toggle('selected', checked);
     tr.innerHTML = `
+      <td class="check-col"><input type="checkbox" class="row-check"${checked ? ' checked' : ''} aria-label="تحديد السجل" /></td>
       <td class="code">${escapeHtml(rec.code || '—')}</td>
       <td>${escapeHtml(animalType(rec))}</td>
       <td class="num">${quantityOf(rec)}</td>
@@ -303,6 +344,14 @@ function renderRecords() {
           <button class="icon-btn danger" data-act="delete" title="حذف">🗑</button>
         </div>
       </td>`;
+    const box = tr.querySelector('.row-check');
+    box.addEventListener('click', (e) => e.stopPropagation());
+    box.addEventListener('change', () => {
+      if (box.checked) state.selected.add(key);
+      else state.selected.delete(key);
+      tr.classList.toggle('selected', box.checked);
+      updateSelectionUI(rows);
+    });
     tr.addEventListener('dblclick', () => startEdit(rec));
     tr.querySelector('[data-act="edit"]').addEventListener('click', (e) => { e.stopPropagation(); startEdit(rec); });
     tr.querySelector('[data-act="delete"]').addEventListener('click', async (e) => {
@@ -318,6 +367,7 @@ function renderRecords() {
     });
     body.appendChild(tr);
   });
+  updateSelectionUI(rows);
 }
 
 function escapeHtml(text) {
@@ -1693,6 +1743,7 @@ function wireEvents() {
     });
   });
 
+  el('btn-select-all').addEventListener('click', toggleSelectAll);
   el('chip-status').addEventListener('click', () => {
     const i = STATUS_CYCLE.indexOf(state.statusFilter);
     state.statusFilter = STATUS_CYCLE[(i + 1) % STATUS_CYCLE.length];
