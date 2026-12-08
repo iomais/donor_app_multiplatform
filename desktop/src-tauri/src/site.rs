@@ -332,9 +332,8 @@ impl SiteState {
     /// بيرجّع (عدد اللي اتحذف، هل اتوقف، عدد الأكواد اللي مالقاهاش على الموقع).
     pub async fn delete_codes(&self, codes: &[String]) -> Result<(usize, bool, usize), String> {
         let wanted: Vec<String> = codes.iter().map(|c| norm_code(c)).filter(|c| !c.is_empty()).collect();
-        if wanted.is_empty() {
-            return Err("مفيش سجلات مختارة للحذف.".into());
-        }
+        // مفيش تحديد؟ يبقى بيحذف كل اللي على الموقع، صف ورا صف (زي البايثون).
+        let all = wanted.is_empty();
         let mut deleted = 0usize;
         let mut stopped = false;
         let mut done_ids: Vec<i64> = Vec::new();
@@ -385,7 +384,7 @@ impl SiteState {
                         continue;
                     }
                     let key = norm_code(&code);
-                    if !wanted.iter().any(|w| *w == key) {
+                    if !all && !wanted.iter().any(|w| *w == key) {
                         continue;
                     }
                     if self.cancelled() {
@@ -421,7 +420,11 @@ impl SiteState {
                 break;
             }
         }
-        let missing = wanted.iter().filter(|w| !done_codes.contains(*w)).count();
+        let missing = if all {
+            0
+        } else {
+            wanted.iter().filter(|w| !done_codes.contains(*w)).count()
+        };
         Ok((deleted, stopped, missing))
     }
 

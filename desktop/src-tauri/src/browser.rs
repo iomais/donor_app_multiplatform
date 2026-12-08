@@ -356,9 +356,8 @@ impl Browser {
             .map(|c| crate::site::norm_code(c))
             .filter(|c| !c.is_empty())
             .collect();
-        if wanted.is_empty() {
-            return Err("مفيش سجلات مختارة للحذف.".into());
-        }
+        // مفيش تحديد؟ يبقى بيحذف كل اللي في الصفحة، صف ورا صف.
+        let all = wanted.is_empty();
         self.navigate(&format!("{}/sacrifices", site()))?;
         self.install()?;
         let mut deleted = 0usize;
@@ -380,7 +379,8 @@ impl Browser {
                 }
                 let code = crate::site::norm_code(row.get("code").and_then(|v| v.as_str()).unwrap_or(""));
                 let text = crate::site::norm_code(row.get("text").and_then(|v| v.as_str()).unwrap_or(""));
-                let hit = (!code.is_empty() && wanted.iter().any(|w| *w == code))
+                let hit = all
+                    || (!code.is_empty() && wanted.iter().any(|w| *w == code))
                     || wanted.iter().any(|w| !w.is_empty() && text.contains(w.as_str()));
                 if hit {
                     target = Some(id);

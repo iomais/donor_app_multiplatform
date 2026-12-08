@@ -1426,27 +1426,30 @@ async function uploadDelete() {
   // بيحذف السجلات المختارة بس: نفس تحديد «متفرقة» أو «من/إلى»
   const list = uploadTargets();
   const codes = list.map((r) => String(r.code || '').trim()).filter(Boolean);
-  if (!codes.length) return toast('مفيش سجلات مختارة للحذف.', true);
-  if (!confirm('حذف ' + codes.length + ' سجل مختار من الموقع؟ الحذف بيقارن كود كل سجل بالكود اللي على الموقع.')) return;
+  // مفيش تحديد؟ بيحذف كل اللي على الموقع، صف ورا صف
+  if (!codes.length && !confirm('مفيش سجلات مختارة، فالحذف هيمسح كل السجلات اللي على الموقع. تكمل؟')) return;
+  if (codes.length && !confirm('حذف ' + codes.length + ' سجل مختار من الموقع؟ الحذف بيقارن كود كل سجل بالكود اللي على الموقع.')) return;
   const eng = uploadEngine();
   const { user, pass } = siteCreds();
   if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
   upload.mode = 'delete';
   upload.stop = false;
   uploadRefreshButtons();
-  uploadLog('=== بدء حذف ' + codes.length + ' سجل من الموقع ===');
+  uploadLog(codes.length ? ('=== بدء حذف ' + codes.length + ' سجل من الموقع ===') : '=== بدء حذف كل سجلات الموقع ===');
   uploadLog(eng.useApi ? '(الحذف عن طريق API)' : ('(الحذف عن طريق المتصفح' + (eng.headless ? ' في الخلفية)' : ' ظاهر)')), 'dim');
   try {
     const res = await tauri.invoke('site_delete_codes', { user, pass, engine: eng.engine, headless: eng.headless, codes });
     if (!eng.useApi) { try { await tauri.invoke('site_browser_stop'); } catch (e) { /* ignore */ } }
     if (res.missing) uploadLog('⚠️ ' + res.missing + ' كود مش موجود على الموقع.', 'dim');
     if (res.stopped) {
-      uploadLog('الحذف اتوقف بعد ' + res.deleted + ' من ' + codes.length + '.', 'dim');
-      toast('الحذف اتوقف بعد ' + res.deleted + ' من ' + codes.length + '.', true);
+      uploadLog('الحذف اتوقف بعد ' + res.deleted + ' صف.', 'dim');
+      toast('الحذف اتوقف بعد ' + res.deleted + ' صف.', true);
       return;
     }
-    uploadLog('اتحذف ' + res.deleted + ' من ' + codes.length + ' سجل.', 'ok');
-    toast('اتحذف ' + res.deleted + ' من ' + codes.length + ' سجل.' + (res.missing ? ' (' + res.missing + ' مش موجود)' : ''));
+    uploadLog(codes.length ? ('اتحذف ' + res.deleted + ' من ' + codes.length + ' سجل.') : ('اتحذف ' + res.deleted + ' صف من الموقع.'), 'ok');
+    toast(codes.length
+      ? ('اتحذف ' + res.deleted + ' من ' + codes.length + ' سجل.' + (res.missing ? ' (' + res.missing + ' مش موجود)' : ''))
+      : ('اتحذف ' + res.deleted + ' صف من الموقع.'));
   } catch (err) {
     uploadLog('الحذف فشل: ' + err, 'bad');
     toast('الحذف فشل: ' + err, true);
