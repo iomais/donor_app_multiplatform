@@ -57,6 +57,9 @@ jobs:
 
       - name: بناء الـ APK
         run: |
+          # الرانر عنده 16 جيجا، والـ 700m اللي في gradle.properties مش كفاية لدمج dex
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Xss512k/' android/gradle.properties
+          grep '^org.gradle.jvmargs' android/gradle.properties
           flutter pub get
           flutter build apk --release --target-platform android-arm64 --no-pub
 
