@@ -451,10 +451,13 @@ async fn site_print_download(
     user: String,
     pass: String,
     headless: Option<bool>,
+    codes: Option<Vec<String>>,
 ) -> Result<Value, String> {
     // صفحة المعاينة بتتطبع من المتصفح نفسه (Page.printToPDF) وبنحفظ PDF
-    // حقيقي — مش بنحفظ نص الصفحة في ملف.
-    let (url, count) = site.print_url().await?;
+    // حقيقي — مش بنحفظ نص الصفحة في ملف. `codes` = المدى المختار في تاب
+    // الرفع، وفاضي = كل اليوم زي الأول.
+    let codes = codes.unwrap_or_default();
+    let (url, count) = site.print_url(&codes).await?;
     let arc = br.inner().clone();
     let headless = headless.unwrap_or(true);
     let bytes = tauri::async_runtime::spawn_blocking(move || {

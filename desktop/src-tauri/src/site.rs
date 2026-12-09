@@ -227,11 +227,15 @@ impl SiteState {
 
     /// ملف الطباعة من الموقع (نفس `/sacrifices/preview?ids[]=...`).
     /// لينك صفحة المعاينة + عدد الصفوف (الطباعة بتحصل في المتصفح).
-    pub async fn print_url(&self) -> Result<(String, usize), String> {
+    /// `codes` فاضية = كل اليوم، وغير كده السجلات المختارة بس.
+    pub async fn print_url(&self, codes: &[String]) -> Result<(String, usize), String> {
         let (user, pass) = self.creds()?;
-        self.run(&user, &pass, |client| client.print_preview_url()).await
+        let codes = codes.to_vec();
+        self.run(&user, &pass, move |client| client.print_preview_url_for(&codes))
+            .await
     }
 
+    #[allow(dead_code)]
     pub async fn print_preview(&self) -> Result<(Vec<u8>, bool, usize), String> {
         let (user, pass) = self.creds()?;
         self.run(&user, &pass, |client| client.print_download()).await

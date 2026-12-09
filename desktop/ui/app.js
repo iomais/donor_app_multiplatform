@@ -1778,6 +1778,20 @@ async function uploadDelete() {
   }
 }
 
+// أكواد السجلات اللي في المدى المختار (من/إلى أو المتفرقة).
+// مفيش اختيار خالص = فاضية، وده معناه كل اليوم زي الأول.
+function uploadRangeCodes() {
+  const codes = () => uploadTargets().map((rec) => String(rec.code || '').trim()).filter(Boolean);
+  if (el('upload-stray').value.trim()) return codes();
+  const live = uploadLive();
+  const n = live.length;
+  const from = el('upload-from').value ? Number(el('upload-from').value) : 1;
+  const to = el('upload-to').value ? Number(el('upload-to').value) : n;
+  // المدى كامل (من 1 لآخر سجل) = كل اليوم، زي سلوك الزر القديم
+  if (from === 1 && to === n) return [];
+  return codes();
+}
+
 // «تحميل PDF»: بنجيب ملف الطباعة بتاع الموقع نفسه (صفحة المعاينة) ونحفظه
 async function uploadDownloadPdf() {
   if (upload.mode !== 'idle') return toast('فيه عملية شغالة، استنى تخلص أو وقفها.', true);
@@ -1793,7 +1807,11 @@ async function uploadDownloadPdf() {
   uploadLog('=== بدء تحميل ملف الطباعة من الموقع ===');
   uploadLog('(طباعة PDF من المتصفح' + (eng.headless ? ' في الخلفية)' : ' ظاهر)'), 'dim');
   try {
-    const res = await tauri.invoke('site_print_download', { user, pass, headless: eng.headless });
+    const codes = uploadRangeCodes();
+    uploadLog(codes.length
+      ? '(السجلات المختارة: ' + codes.length + ')'
+      : '(كل سجلات اليوم على الموقع)', 'dim');
+    const res = await tauri.invoke('site_print_download', { user, pass, headless: eng.headless, codes });
     uploadLog('✅ تم حفظ الملف: ' + res.path + ' (' + res.count + ' ذبيحة)', 'ok');
     toast('تم حفظ ملف الطباعة.');
   } catch (err) {

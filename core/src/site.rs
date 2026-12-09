@@ -824,6 +824,31 @@ impl SiteClient {
     }
 
     // ------------------------------------------------ ملف الطباعة
+    /// لينك صفحة المعاينة اللي بتتطبع + عدد الصفوف (للطباعة من المتصفح).
+    /// `codes` فاضية = كل اللي في صفحة السجلات (سلوك اليوم كله)، وغير كده
+    /// بيطبع السجلات المختارة بس بالكود.
+    pub fn print_preview_url_for(&mut self, codes: &[String]) -> Result<(String, usize), String> {
+        let rows: Vec<SiteRow> = if codes.is_empty() {
+            self.page_rows()?.0
+        } else {
+            self.search_rows(codes)?
+        };
+        if rows.is_empty() {
+            return Err(if codes.is_empty() {
+                "مفيش ذبائح في الصفحة عشان تتحمّل.".to_string()
+            } else {
+                "مفيش سجلات من المدى المختار على الموقع.".to_string()
+            });
+        }
+        let query: Vec<String> = rows.iter().map(|r| format!("ids[]={}", r.id)).collect();
+        Ok((format!("{SITE}/sacrifices/preview?{}", query.join("&")), rows.len()))
+    }
+
+    /// نفس اللي فوق من غير تحديد (كل اليوم).
+    pub fn print_preview_url(&mut self) -> Result<(String, usize), String> {
+        self.print_preview_url_for(&[])
+    }
+
     /// تحميل المعاينة بنفس لينك البايثون: `ids[]` بس.
     pub fn print_download(&mut self) -> Result<(Vec<u8>, bool, usize), String> {
         let (rows, _token) = self.page_rows()?;
