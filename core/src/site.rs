@@ -133,6 +133,59 @@ impl SiteClient {
         self.cookies.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
     }
 
+    /// لقطة من الجلسة تتحفظ على الجهاز عشان التطبيق يفتح وهو داخل
+    /// (كوكيز + توكن، ومن غير كلمة السر).
+    pub fn session_snapshot(&self) -> Value {
+        json!({
+            "user": self.user,
+            "xsrf": self.xsrf,
+            "csrf": self.csrf,
+            "cookies": self.cookies.iter().map(|(k, v)| json!([k, v])).collect::<Vec<Value>>(),
+        })
+    }
+
+    /// استرجاع جلسة محفوظة بدل الدخول من الأول.
+    pub fn restore_session(&mut self, snap: &Value) -> bool {
+        let mut cookies: BTreeMap<String, String> = BTreeMap::new();
+        if let Some(arr) = snap.get("cookies").and_then(|c| c.as_array()) {
+            for pair in arr {
+                if let Some(p) = pair.as_array() {
+                    if p.len() == 2 {
+                        if let (Some(k), Some(v)) = (p[0].as_str(), p[1].as_str()) {
+                            if !k.is_empty() && !v.is_empty() {
+                                cookies.insert(k.to_string(), v.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if cookies.is_empty() {
+            return false;
+        }
+        self.cookies = cookies;
+        self.xsrf = snap.get("xsrf").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        self.csrf = snap.get("csrf").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        self.logged_in = true;
+        true
+    }
+
+    /// الجلسة المحفوظة لسه مقبولة من الموقع؟ (طلب خفيف على صفحة السجلات)
+    pub fn session_alive(&mut self) -> bool {
+        match self.get(&format!("{SITE}/sacrifices")) {
+            Ok(r) => !r.is_login() && r.status < 400,
+            Err(_) => false,
+        }
+    }
+
+    /// مسح الجلسة من الذاكرة (إلغاء الاتصال).
+    pub fn forget_session(&mut self) {
+        self.cookies.clear();
+        self.xsrf.clear();
+        self.csrf.clear();
+        self.logged_in = false;
+    }
+
     fn cookie_header(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         for (k, v) in self.cookies.iter() {

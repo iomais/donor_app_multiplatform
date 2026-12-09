@@ -26,19 +26,22 @@ const FILL_JS: &str = include_str!("browser_fill.js");
 pub struct BrowserState {
     inner: Mutex<Option<Browser>>,
     cancel: AtomicBool,
+    /// مجلد بيانات التطبيق: جواه بروفايل المتصفح اللي بيحفظ الدخول.
+    dir: PathBuf,
 }
 
 impl Default for BrowserState {
     fn default() -> Self {
-        Self::new()
+        Self::new(PathBuf::from("."))
     }
 }
 
 impl BrowserState {
-    pub fn new() -> Self {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
         Self {
             inner: Mutex::new(None),
             cancel: AtomicBool::new(false),
+            dir: dir.into(),
         }
     }
 
@@ -69,7 +72,10 @@ impl BrowserState {
         if let Some(mut old) = guard.take() {
             old.shutdown();
         }
-        let mut b = Browser::launch(headless)?;
+        // بروفايل ثابت في مجلد بيانات التطبيق: كوكيز الموقع بتفضل بعد ما
+        // التطبيق يتقفل ويتفتح تاني.
+        let profile = self.dir.join("browser-profile");
+        let mut b = Browser::launch_at(headless, Some(profile))?;
         let info = b.login(user, pass)?;
         let port = b.port;
         *guard = Some(b);
@@ -125,12 +131,24 @@ impl Browser {
         let _ = self.child.wait();
     }
 
+    #[allow(dead_code)]
     pub fn launch(headless: bool) -> Result<Browser, String> {
+        Self::launch_at(headless, None)
+    }
+
+    /// `profile` = مجلد بروفايل ثابت (بيحفظ الدخول)، ولو مفيش بيبقى مؤقت.
+    pub fn launch_at(headless: bool, profile: Option<PathBuf>) -> Result<Browser, String> {
         let exe = find_browser().ok_or(
             "مفيش كروم ولا إيدج على الجهاز. نصّب واحد منهم أو حدّد المسار في DONORS_BROWSER.",
         )?;
         let port = free_port()?;
-        let profile = std::env::temp_dir().join(format!("donors-browser-{port}"));
+        let profile = match profile {
+            Some(p) => {
+                let _ = std::fs::create_dir_all(&p);
+                p
+            }
+            None => std::env::temp_dir().join(format!("donors-browser-{port}")),
+        };
         let mut cmd = Command::new(&exe);
         cmd.arg(format!("--remote-debugging-port={port}"))
             .arg(format!("--user-data-dir={}", profile.to_string_lossy()))
@@ -331,6 +349,13 @@ impl Browser {
             .map(|(c, _)| crate::site::norm_code(&c))
             .collect();
         self.navigate(&format!("{}/sacrifices/create", site()))?;
+        // لو الموقع رجّعنا لصفحة الدخول (الجلسة خلصت) بنقول للواجهة تسجّل دخول
+        // بدل ما نحاول نعبّي صفحة الإنشاء
+        if let Ok(v) = self.eval("location.pathname") {
+            if v.as_str().map(|s| s.contains("/login")).unwrap_or(false) {
+                return Err("NEEDS_LOGIN:الجلسة خلصت والموقع طلب تسجيل دخول تاني.".to_string());
+            }
+        }
         self.install()?;
         let script = format!(
             "window.__donorsUpload({}, {})",

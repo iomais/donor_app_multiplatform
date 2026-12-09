@@ -1536,6 +1536,36 @@ function siteCreds() {
   };
 }
 
+// حالة الاتصال بالموقع: نص الحالة + زر إلغاء الاتصال
+function setSiteConnected(on) {
+  el('site-state').textContent = on ? 'متصل بالموقع.' : 'لسه مسجلش دخول.';
+  el('btn-site-logout').hidden = !on;
+}
+
+// عند فتح التطبيق: بنشوف الجلسة المحفوظة من غير ما نطلب دخول
+async function siteSessionCheck() {
+  if (demo) return;
+  try {
+    const r = await tauri.invoke('site_session');
+    setSiteConnected(!!(r && r.connected));
+  } catch (err) {
+    setSiteConnected(false);
+  }
+}
+
+// إلغاء الاتصال: بيمسح الجلسة المحفوظة
+async function siteLogout() {
+  if (demo) return toast('وضع المعاينة: مفيش اتصال بالموقع.', true);
+  try {
+    await tauri.invoke('site_logout');
+    setSiteConnected(false);
+    el('upload-login-state').textContent = '';
+    toast('اتلغى الاتصال بالموقع.');
+  } catch (err) {
+    toast('تعذر إلغاء الاتصال: ' + err, true);
+  }
+}
+
 async function siteLogin() {
   const { user, pass } = siteCreds();
   if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة السر الأول.', true);
@@ -1549,7 +1579,7 @@ async function siteLogin() {
   try {
     await tauri.invoke('save_options', { options: state.options });
     await tauri.invoke('site_login', { user, pass });
-    el('site-state').textContent = 'متصل بالموقع.';
+    setSiteConnected(true);
     uploadLog('تم الدخول للموقع.', 'ok');
   } catch (err) {
     el('site-state').textContent = 'الدخول فشل.';
@@ -1595,7 +1625,7 @@ async function uploadLogin() {
     await tauri.invoke('save_options', { options: state.options });
     await tauri.invoke('site_login', { user, pass });
     el('upload-login-state').textContent = 'متصل بالموقع.';
-    el('site-state').textContent = 'متصل بالموقع.';
+    setSiteConnected(true);
     el('site-user').value = user;
     el('site-pass').value = pass;
     el('upload-login').hidden = true;
@@ -2182,6 +2212,7 @@ function wireEvents() {
   el('btn-archive').addEventListener('click', archiveRecords);
   el('btn-upload-pdf').addEventListener('click', uploadCreatePdf);
   el('btn-site-login').addEventListener('click', siteLogin);
+  el('btn-site-logout').addEventListener('click', siteLogout);
   el('btn-upload-login').addEventListener('click', uploadLogin);
   el('use-api').addEventListener('change', uploadSyncChecks);
   el('run-background').addEventListener('change', () => {});
@@ -2380,6 +2411,7 @@ async function boot() {
   if (demo && location.hash === '#add') startEdit(DEMO_RECORDS[1]);
   else if (location.hash && location.hash.length > 1) setView(location.hash.slice(1));
   refreshInfo();
+  siteSessionCheck();
   if (demo) toast('وضع المعاينة: البيانات تجريبية، والتطبيق الحقيقي بيقرا من مجلد البيانات.');
 }
 

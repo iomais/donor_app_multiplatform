@@ -289,6 +289,20 @@ async fn site_login(
     Ok(json!({ "ok": true }))
 }
 
+/// حالة الاتصال بالموقع من الجلسة المحفوظة (من غير ما يطلب دخول تاني).
+#[tauri::command]
+async fn site_session(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
+    let connected = site.restore().await.unwrap_or(false);
+    Ok(json!({ "connected": connected }))
+}
+
+/// إلغاء الاتصال بالموقع ومسح الجلسة المحفوظة.
+#[tauri::command]
+fn site_logout(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
+    site.logout()?;
+    Ok(json!({ "ok": true }))
+}
+
 /// خيارات صفحة الإنشاء (فئات، أغراض، أنواع) — للمراجعة قبل الرفع.
 #[tauri::command]
 async fn site_options(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
@@ -710,8 +724,8 @@ fn main() {
                 gender_memory: Mutex::new(load_gender_memory()),
             });
             app.manage(listener::Listener::new());
-            app.manage(site::SiteState::new(dir));
-            app.manage(std::sync::Arc::new(browser::BrowserState::new()));
+            app.manage(site::SiteState::new(dir.clone()));
+            app.manage(std::sync::Arc::new(browser::BrowserState::new(dir)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -731,6 +745,8 @@ fn main() {
             replace_record_code,
             record_card,
             site_login,
+            site_session,
+            site_logout,
             site_options,
             site_upload_one,
             site_delete_codes,

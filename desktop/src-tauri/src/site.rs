@@ -13,6 +13,27 @@ use serde_json::Value;
 
 pub use donor_core::site::{norm_code, on_behalf_text, site_code_text, SITE};
 
+/// الجلسة المحفوظة: كوكيز + توكن، عشان التطبيق يفتح وهو داخل.
+const SESSION_FILE: &str = "site_session.json";
+
+fn session_path(dir: &PathBuf) -> PathBuf {
+    dir.join(SESSION_FILE)
+}
+
+fn read_session(dir: &PathBuf) -> Option<Value> {
+    let text = std::fs::read_to_string(session_path(dir)).ok()?;
+    serde_json::from_str::<Value>(&text).ok()
+}
+
+fn write_session(dir: &PathBuf, snap: &Value) {
+    let path = session_path(dir);
+    let tmp = path.with_extension("json.tmp");
+    let body = serde_json::to_vec_pretty(snap).unwrap_or_default();
+    if std::fs::write(&tmp, body).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
+
 /// جلسة واحدة: الحساب الحالي + عميل الموقع (لو اتعمل).
 struct Session {
     user: String,
@@ -86,12 +107,20 @@ impl SiteState {
         let session = self.session.clone();
         let cancel = self.cancel.clone();
         let gen = self.code_generator();
+        let dir = self.dir.clone();
         let user = user.to_string();
         let pass = pass.to_string();
         tauri::async_runtime::spawn_blocking(move || {
             let mut guard = session.lock().map_err(|e| e.to_string())?;
             if guard.client.is_none() || guard.user != user || guard.pass != pass {
                 let mut client = SiteClient::new(&user, &pass);
+                // جلسة محفوظة لنفس الحساب: بندخل بيها على طول
+                if let Some(snap) = read_session(&dir) {
+                    let same = snap.get("user").and_then(|x| x.as_str()).unwrap_or("") == user;
+                    if same {
+                        client.restore_session(&snap);
+                    }
+                }
                 client.set_cancel_flag(cancel);
                 client.set_code_generator(gen);
                 guard.user = user;
@@ -111,11 +140,55 @@ impl SiteState {
     /// دخول الموقع بحساب المستخدم.
     pub async fn login(&self, user: &str, pass: &str) -> Result<(), String> {
         self.reset_cancel();
-        self.run(user, pass, |client| {
+        let dir = self.dir.clone();
+        self.run(user, pass, move |client| {
             client.reset_cancel();
-            client.login()
+            client.login()?;
+            // بنحفظ الجلسة بعد الدخول عشان التطبيق يفتح وهو داخل
+            write_session(&dir, &client.session_snapshot());
+            Ok(())
         })
         .await
+    }
+
+    /// استرجاع الجلسة المحفوظة عند فتح التطبيق. بيرجّع true لو لسه شغالة.
+    pub async fn restore(&self) -> Result<bool, String> {
+        let snap = match read_session(&self.dir) {
+            Some(v) => v,
+            None => return Ok(false),
+        };
+        let user = snap.get("user").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        if user.is_empty() {
+            return Ok(false);
+        }
+        let dir = self.dir.clone();
+        let options = donor_core::Store::new(&dir)
+            .load_options()
+            .unwrap_or_else(|_| serde_json::json!({}));
+        let pass = options.get("site_pass").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        self.run(&user, &pass, move |client| {
+            if !client.restore_session(&snap) {
+                return Ok(false);
+            }
+            if client.session_alive() {
+                return Ok(true);
+            }
+            // الموقع رفض الجلسة: بنمسحها وبنطلب دخول تاني
+            client.forget_session();
+            let _ = std::fs::remove_file(session_path(&dir));
+            Ok(false)
+        })
+        .await
+    }
+
+    /// إلغاء الاتصال: مسح الجلسة المحفوظة والعميل.
+    pub fn logout(&self) -> Result<(), String> {
+        let mut guard = self.session.lock().map_err(|e| e.to_string())?;
+        guard.client = None;
+        guard.user = String::new();
+        guard.pass = String::new();
+        let _ = std::fs::remove_file(session_path(&self.dir));
+        Ok(())
     }
 
     /// خيارات صفحة الإنشاء (فئات، أغراض، أنواع) — للمراجعة قبل الرفع.
