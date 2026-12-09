@@ -274,20 +274,37 @@ impl Browser {
     }
 
     pub fn login(&mut self, user: &str, pass: &str) -> Result<String, String> {
-        self.navigate(&format!("{}/login", site()))?;
-        self.install()?;
-        let script = format!(
-            "window.__donorsLogin({}, {})",
-            serde_json::to_string(user).map_err(|e| e.to_string())?,
-            serde_json::to_string(pass).map_err(|e| e.to_string())?
-        );
-        let v = self.eval(&script)?;
-        if v.get("ok").and_then(|b| b.as_bool()) != Some(true) {
-            return Err(v
+        // صفحة الدخول (Inertia) بتبني الفورم بعد التحميل، والسكربت جوه الصفحة
+        // بيستنى الخانات. لو لسه مظهرتش بنعيد المحاولة بدل ما السجل يفشل.
+        let mut last = String::from("الدخول فشل.");
+        let mut v = Value::Null;
+        for attempt in 0..3 {
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_millis(1200));
+            }
+            self.navigate(&format!("{}/login", site()))?;
+            self.install()?;
+            let script = format!(
+                "window.__donorsLogin({}, {})",
+                serde_json::to_string(user).map_err(|e| e.to_string())?,
+                serde_json::to_string(pass).map_err(|e| e.to_string())?
+            );
+            v = self.eval(&script)?;
+            if v.get("ok").and_then(|b| b.as_bool()) == Some(true) {
+                break;
+            }
+            last = v
                 .get("error")
                 .and_then(|e| e.as_str())
                 .unwrap_or("الدخول فشل.")
-                .to_string());
+                .to_string();
+        }
+        if v.get("ok").and_then(|b| b.as_bool()) != Some(true) {
+            return Err(last);
+        }
+        // صفحة مش صفحة دخول = إحنا داخلين بالفعل
+        if v.get("already").and_then(|b| b.as_bool()) == Some(true) {
+            return Ok("داخل بالفعل.".to_string());
         }
         // نتأكد إننا خرجنا من صفحة الدخول
         let deadline = Instant::now() + Duration::from_secs(25);

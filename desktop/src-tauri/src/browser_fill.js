@@ -13,9 +13,35 @@ window.__donorsLogin = async function (user, pass) {
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  const email = document.querySelector('input[type="email"], input[name="email"], input[name="username"]');
-  const pwd = document.querySelector('input[type="password"], input[name="password"]');
-  if (!email || !pwd) return { ok: false, error: 'مفيش خانات دخول في الصفحة.' };
+  // صفحة الدخول الحالية (Inertia) بتبني الفورم بعد ما الصفحة تخلص تحميل،
+  // فبنستنى الخانات تظهر بدل ما نفشل من أول لقطة (كانت أول 4 سجلات بتفشل كده).
+  const findEmail = () => document.querySelector('input[type="email"], input[name="email"], input[name="username"]');
+  const findPwd = () => document.querySelector('input[type="password"], input[name="password"]');
+  // مكوّن الصفحة من props بتاعة Inertia (data-page) — زي ما توكن الـAPI بقى
+  // بيتقري من props بدل ما نخمّن من الشكل
+  const component = () => {
+    try {
+      const page = document.querySelector('[data-page]');
+      return page ? String(JSON.parse(page.getAttribute('data-page') || '{}').component || '') : '';
+    } catch (e) {
+      return '';
+    }
+  };
+  const onLoginPage = () => /\/login\b/i.test(location.pathname) || /login/i.test(component());
+  const deadline = Date.now() + 20000;
+  let email = findEmail();
+  let pwd = findPwd();
+  if (!email || !pwd) {
+    // مش صفحة دخول ومفيش خانات = إحنا داخلين بالفعل
+    if (!onLoginPage()) return { ok: true, already: true, url: location.href };
+    // صفحة دخول: الفورم بيتبني بعد التحميل، فبنستنى بدل ما نفشل
+    while ((!email || !pwd) && Date.now() < deadline) {
+      await sleep(250);
+      email = findEmail();
+      pwd = findPwd();
+    }
+  }
+  if (!email || !pwd) return { ok: false, error: 'صفحة الدخول مظهرتش فيها خانات إيميل وكلمة سر.' };
   setVal(email, user);
   setVal(pwd, pass);
   await sleep(120);
