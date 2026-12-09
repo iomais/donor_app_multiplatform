@@ -337,6 +337,29 @@ class UploadTabState extends State<UploadTab> {
     // تحميل = ملف الموقع الحقيقي: بنفتح صفحة معاينة الطباعة للموقع في WebView
     // بنفس جلسة الدخول، والطباعة/الحفظ PDF بتتم من زرار الطباعة جوه الشاشة
     // (معاينة طباعة أندرويد) — نفس تنسيق الموقع وخطوطه ولوجو الموقع بالظبط.
+    // المدى: «متفرقة» ليها الأولوية، وبعدها «من/إلى» لو مش المدى الكامل.
+    // مفيش مدى = ذبائح اليوم زي الأول.
+    final total = _records.length;
+    final a = int.tryParse(_start) ?? 1;
+    final b = int.tryParse(_end) ?? total;
+    final specified =
+        _scatter.trim().isNotEmpty || (total > 0 && (a != 1 || b != total));
+    var codes = <String>[];
+    if (specified) {
+      final jobs = _buildJobs();
+      if (jobs == null || !mounted) return;
+      codes = [
+        for (final j in jobs)
+          if (str_(j.$2["code"]).isNotEmpty) str_(j.$2["code"])
+      ];
+      if (codes.isEmpty) {
+        _snack("مفيش أكواد في المدى المختار.");
+        return;
+      }
+    }
+    _log(codes.isEmpty
+        ? "تحميل PDF: ذبائح اليوم (مفيش مدى مختار)"
+        : "تحميل PDF: ${codes.length} سجل من المدى المختار");
     final client = await _getClient();
     if (client == null || !mounted) return;
     // لازم جلسة دخول حقيقية قبل فتح صفحة الطباعة: الكوكيز بتتملى جوه login()
@@ -358,7 +381,8 @@ class UploadTabState extends State<UploadTab> {
     }
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => SitePrintScreen(cookies: client.sessionCookies),
+      builder: (_) =>
+          SitePrintScreen(cookies: client.sessionCookies, codes: codes),
     ));
   }
 
