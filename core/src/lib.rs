@@ -428,7 +428,7 @@ mod tests {
             "animals": [],
             "purposes": ["صدقة"],
             "categories": ["مسجد الرحمة", "دار الأيتام"],
-            "coops": ["مؤسسة الخير"],
+            "coops": ["جمعية المستخدم"],
             "titles": ["الحاج", "الحاجة"],
         }));
         let coops: Vec<&str> = merged["coops"]
@@ -437,7 +437,7 @@ mod tests {
             .iter()
             .filter_map(|v| v.as_str())
             .collect();
-        assert_eq!(coops[0], "مؤسسة الخير", "قيمة المستخدم بتفضل في مكانها");
+        assert_eq!(coops[0], "جمعية المستخدم", "قيمة المستخدم بتفضل في مكانها");
         for want in lists::COOP_OPTIONS.iter().filter(|s| !s.is_empty()) {
             assert!(coops.contains(want), "ناقص من المتعاونين: {want}");
         }
