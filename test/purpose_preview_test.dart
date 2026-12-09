@@ -6,7 +6,11 @@ import 'package:donor_app/engine/engine.dart';
 import 'package:donor_app/add_tab.dart';
 
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() async {
+    await loadFonts();
+    // القوائم بقت من الكور المشترك (donor_lists_api) مش نسخة في الدارت.
+    expect(loadCoreLists(), true, reason: 'مكتبة libdonor_ffi.so لازم تكون متاحة');
+  });
   testWidgets('purpose list hides udhiyah in dhabaih mode', (tester) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1.0;
