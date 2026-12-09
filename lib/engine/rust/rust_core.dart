@@ -44,7 +44,7 @@ class RustParseResult {
 
 class RustCore {
   RustCore._(this._parse, this._parseTxt, this._free, this._version,
-      [this._parse2, this._codes]);
+      [this._parse2, this._codes, this._lists]);
 
   final _ParseDart _parse;
   /// نفس التحليل بس ومعاه إعدادات المستخدم (lists.json). بيبقى null لو
@@ -53,6 +53,8 @@ class RustCore {
   final _ParseDart _parseTxt;
   /// التكويد المشترك (donor_codes_api) — null لو المكتبة قديمة.
   final _ParseDart? _codes;
+  /// القوائم المشتركة (donor_lists_api) — null لو المكتبة قديمة.
+  final _VerDart? _lists;
   final _FreeDart _free;
   final _VerDart _version;
 
@@ -82,6 +84,22 @@ class RustCore {
   }
   static String? get loadError => _loadError;
 
+  bool get hasListsApi => _lists != null;
+
+  /// القوائم المشتركة كلها JSON (نفس اللي سطح المكتب بياخده من الكور).
+  /// بيرجّع null لو المكتبة اللي على الجهاز قديمة.
+  String? listsApi() {
+    final fn = _lists;
+    if (fn == null) return null;
+    final ptr = fn();
+    if (ptr == Pointer<Utf8>.fromAddress(0)) return null;
+    try {
+      return ptr.toDartString();
+    } finally {
+      _free(ptr);
+    }
+  }
+
   /// بيحمّل المكتبة مرة واحدة. بيرجّع null لو مش موجودة (ساعتها التطبيق
   /// بيرجع لمحرك Dart بدل ما يقع).
   static RustCore? tryLoad() {
@@ -101,6 +119,12 @@ class RustCore {
       } catch (_) {
         codes = null;
       }
+      _VerDart? lists;
+      try {
+        lists = lib.lookupFunction<_VerC, _VerDart>('donor_lists_api');
+      } catch (_) {
+        lists = null;
+      }
       _instance = RustCore._(
         lib.lookupFunction<_ParseC, _ParseDart>('donor_parse_whatsapp'),
         lib.lookupFunction<_ParseC, _ParseDart>('donor_parse_txt'),
@@ -108,6 +132,7 @@ class RustCore {
         lib.lookupFunction<_VerC, _VerDart>('donor_core_version'),
         parse2,
         codes,
+        lists,
       );
       _loadError = null;
       return _instance;

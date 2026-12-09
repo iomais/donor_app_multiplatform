@@ -437,7 +437,7 @@ function donorRow(donor = {}) {
   row.className = 'donor-row';
   row.innerHTML = `
     <label class="field tiny"><span>الصك</span><input data-f="sook" value="${escapeHtml(donor.sook || '')}" inputmode="numeric" /></label>
-    <label class="field"><span>اللقب</span><input data-f="title2" value="${escapeHtml(donor.title2 || '')}" /></label>
+    <label class="field"><span>اللقب</span><input data-f="title2" list="titles2" value="${escapeHtml(donor.title2 || '')}" /></label>
     <label class="field"><span>الاسم</span><input data-f="name" value="${escapeHtml(donor.name || '')}" /></label>
     <label class="field tiny"><span>النوع</span>
       <select data-f="gender">
@@ -477,6 +477,8 @@ function renderSelects() {
   fill('categories', options.categories || []);
   fill('coops', options.coops || []);
   fill('titles', options.titles || []);
+  fill('titles2', options.title2 || []);
+  fill('intentions', options.intentions || []);
 }
 
 function formRecord() {

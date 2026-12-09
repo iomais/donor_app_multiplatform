@@ -144,7 +144,7 @@ void ensureOptionsFile() {
       final all = data["agent_settings"] is Map
           ? Map<String, dynamic>.from(data["agent_settings"] as Map)
           : <String, dynamic>{};
-      AGENT_DEFAULTS.forEach((name, d) {
+      AGENTS.forEach((name, d) {
         final st = all[name] is Map
             ? Map<String, dynamic>.from(all[name] as Map)
             : <String, dynamic>{};
@@ -188,13 +188,13 @@ Map<String, dynamic> _readOptionsData() {
 AgentDefault? agentDefaultFor(String name) {
   final n = name.trim();
   if (n.isEmpty) return null;
-  final exact = AGENT_DEFAULTS[n];
+  final exact = AGENTS[n];
   if (exact != null) return exact;
   final k = _normAr(n);
   if (k.contains(_normAr(CATEGORY_NOOR_KEYWORD))) {
-    return AGENT_DEFAULTS["ذبائح نور البخاري"];
+    return AGENTS["ذبائح نور البخاري"];
   }
-  for (final e in AGENT_DEFAULTS.entries) {
+  for (final e in AGENTS.entries) {
     if (_normAr(e.key) == k) return e.value;
   }
   return null;
@@ -977,7 +977,7 @@ List<String> listAgentNames() {
     final all = _readOptionsData()["agent_settings"];
     if (all is Map) out.addAll(all.keys.map((k) => k.toString()));
   } catch (_) {}
-  for (final k in AGENT_DEFAULTS.keys) {
+  for (final k in AGENTS.keys) {
     if (!out.contains(k)) out.add(k);
   }
   return out;

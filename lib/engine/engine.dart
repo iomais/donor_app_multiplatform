@@ -13,6 +13,14 @@ export 'state.dart';
 /// بيتنادى مرة عند بداية التطبيق. بيرجّع true لو الكور اتحمّل.
 bool initEngine() => RustCore.tryLoad() != null;
 
+/// بيحمّل القوائم المشتركة من الكور (مصدر واحد للقوائم على السطحين).
+bool loadCoreLists() {
+  final core = RustCore.tryLoad();
+  final raw = core?.listsApi();
+  if (raw == null || raw.isEmpty) return false;
+  return applyCoreLists(raw);
+}
+
 /// الكور محمّل؟ (الواجهة بتستخدمه في شيب الحالة لو حبينا).
 bool get coreLoaded => RustCore.instance != null;
 

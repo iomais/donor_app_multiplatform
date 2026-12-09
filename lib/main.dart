@@ -136,6 +136,7 @@ class _MainScreenState extends State<MainScreen> {
   Future<void> _init() async {
     final dir = await getApplicationDocumentsDirectory();
     setAppDir(dir.path);
+    loadCoreLists();
     loadRules();
     loadMemory();
     ensureOptionsFile();

@@ -46,6 +46,12 @@ fn json_record(r: &donor_core::parse::all::Record) -> serde_json::Value {
     })
 }
 
+/// كل قوائم التطبيق (وكلاء وأكوادهم، تعاون، أنواع، أغراض، نيّات، ألقاب) -> JSON
+#[no_mangle]
+pub extern "C" fn donor_lists_api() -> *mut c_char {
+    into_c(donor_core::lists::all().to_string())
+}
+
 /// نص واتساب كامل -> {"records":[...], "excluded":[...], "ignored":N}
 #[no_mangle]
 pub extern "C" fn donor_parse_whatsapp(ptr: *const c_char) -> *mut c_char {

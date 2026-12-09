@@ -10,31 +10,6 @@ import 'engine/rust/rust_core.dart';
 const String kUploadSite = "https://app.ommah-waheda.org";
 // بيانات الدخول بتتدخل من شاشة تسجيل الدخول وتتخزن مشفرة على الجهاز (CredsStore).
 
-const Map<String, String> kUploadCategoryMap = {
-  "مؤسسة أمة_واحدة": "ذبائح امه واحده",
-};
-
-const Map<String, String> kPurposeNameToId = {
-  "أضحية": "1", "udhiyah": "1", "1": "1",
-  "صدقة": "2", "sadaqah": "2", "2": "2",
-  "عقيقة": "3", "aqiqah": "3", "3": "3",
-  "نذر": "4", "nazr": "4", "4": "4",
-};
-
-// أكواد قايمة "النوع" في فورم الموقع — نفس خرايط السكريبت القديم بالحرف:
-// خروف 1، جدي 2، ماعز 2، بقرة 3، جمل 4. (الخرايط اللي بترجع من صفحة
-// /sacrifices/create بتغلب دي لو موجودة.)
-const Map<String, String> kAnimalNameToId = {
-  "خروف": "1", "جدي": "2", "ماعز": "2", "بقرة": "3", "عجل": "3", "جمل": "4",
-};
-
-/// كود نوع الحيوان في الموقع من اسمه (الافتراضي خروف).
-String animalTypeId(String name, [Map<String, String>? dynamicIds]) {
-  final a = name.trim();
-  if (dynamicIds != null && dynamicIds.containsKey(a)) return dynamicIds[a]!;
-  return kAnimalNameToId[a] ?? "1";
-}
-
 /// نتيجة محاولة الدخول — عشان الشاشة توضح سبب الفشل بالظبط.
 enum LoginResult { success, wrongCredentials, networkError, serverError }
 
@@ -59,8 +34,8 @@ class OmmahApiClient {
 
   bool loggedIn = false;
   Map<String, String> categoryIds = {};
-  Map<String, String> animalIds = Map.of(kAnimalNameToId);
-  Map<String, String> purposeIds = Map.of(kPurposeNameToId);
+  Map<String, String> animalIds = Map.of(ANIMAL_IDS);
+  Map<String, String> purposeIds = Map.of(PURPOSE_IDS);
   String defaultCode = "";
   String createActionUrl = "$kUploadSite/sacrifices";
 

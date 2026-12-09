@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 pub mod card;
 pub mod codes;
+pub mod lists;
 pub mod parse;
 pub mod site;
 pub mod tables;
@@ -146,7 +147,7 @@ impl Store {
         if path.exists() {
             let raw = fs::read_to_string(&path).map_err(|e| format!("تعذر قراءة الخيارات: {e}"))?;
             if let Ok(v) = serde_json::from_str::<Value>(&raw) {
-                return Ok(v);
+                return Ok(merge_defaults(v));
             }
         }
         let defaults = default_options();
@@ -259,15 +260,42 @@ pub fn stamp_compact() -> String {
     chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string()
 }
 
+/// القوائم الافتراضية — كلها من `lists` (المنقولة من السكريبت القديم).
 pub fn default_options() -> Value {
     json!({
-        "animals": ["خروف", "ماعز", "بقرة"],
-        "purposes": ["صدقة", "عقيقة", "نذر", "أضحية", "أخرى"],
-        "categories": ["مسجد الرحمة", "دار الأيتام"],
-        "coops": ["مؤسسة الخير"],
-        "titles": ["الحاج", "الحاجة"],
+        "animals": lists::ANIMAL_TYPES,
+        "purposes": lists::PURPOSE_TYPES,
+        "categories": lists::CATEGORIES,
+        "coops": lists::COOP_OPTIONS,
+        "titles": lists::TITLES,
+        "title2": lists::TITLE2,
+        "intentions": lists::INTENTIONS,
+        "professions": lists::PROFESSIONS,
+        "agents": lists::AGENT_CODES
+            .iter()
+            .map(|(n, c)| json!({"name": n, "code": c}))
+            .collect::<Vec<_>>(),
         "max_sook": 7
     })
+}
+
+/// بيكمّل أي مفتاح ناقص أو فاضي في خيارات المستخدم بالقوائم الافتراضية.
+fn merge_defaults(mut value: Value) -> Value {
+    let defaults = default_options();
+    if let (Some(obj), Some(def)) = (value.as_object_mut(), defaults.as_object()) {
+        for (key, def_val) in def.iter() {
+            let empty = match obj.get(key) {
+                None | Some(Value::Null) => true,
+                Some(Value::Array(items)) => items.is_empty(),
+                Some(Value::String(s)) => s.trim().is_empty(),
+                _ => false,
+            };
+            if empty {
+                obj.insert(key.clone(), def_val.clone());
+            }
+        }
+    }
+    value
 }
 
 #[cfg(test)]

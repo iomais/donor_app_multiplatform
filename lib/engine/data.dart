@@ -13,49 +13,103 @@ const String DHABAIH_DEFAULT_CATEGORY = "ذبائح امه واحده";
 const String DHABAIH_DEFAULT_ANIMAL = "خروف";
 const String DHABAIH_DEFAULT_PURPOSE = "صدقة";
 
-final Map<String, List<String>> DEFAULTS = {
-  "adahi_categories": [
-    "اضاحى أمه واحده", "أبقار أمه واحده", "أضاحي النبيلة", "أضاحي عمر",
-    "ش/احمد العيسوي", "د/محمد خشبة", "اضاحي ش/ايهاب", "اضاحي ش/هادي",
-    "اضاحي محمود ماهر", "أضاحى أحمد نبيل",
-    "أضاحى دكتور على", "أضاحى الجبالى", "الشيخ محمد خضير",
-    "اضاحي الحاجه / فاطمه عبد المجيد",
-    "اضاحي ابو حمزه", "اضاحي ام / اسلام", "اضاحي ش/ محمد الموافى",
-    "اضاحي/ ش تامر شكرى", "اضاحي م/ محمد دوا", "اضاحي م/ أحمد سلطان",
-    "اضاحي مدحت", "اضاحي ا/ حنان صفوت", "أضاحى طارق الغتيت",
-    "اضاحي ا. نورا عبد المعبود", "أضاحي د.محمد سعد فودة", "اضاحي م/ رباب",
-    "اضاحي ا/ محمد على اكتوبر", "اضاحي ا/ سعاد الحداد", "اضاحي التيسير"
-  ],
-  "categories": ["ذبائح امه واحده", "ذبائح يوم عرفه", "ذبائح نور البخاري", "ذبائح ش/ايهاب"],
-  "coop_options": [
-    "",
-    'فريق "ومما رزقناهم ينفقون"',
-    'الشيخ "محمد خضير"',
-    'جروب "قوافل الخير"',
-    'مبادرة "فاستبقوا الخيرات"',
-    'جمعية "تواصل الخيرية" بقرية شها - المنصورة',
-    'جمعية "صنائع المعروف" بالسمارة',
-    'مؤسسة "طيب الاثر"',
-    '"مجمع الصحابة" بشها',
-    'فريق "قطار الخير"',
-  ],
-  "intentions": [
-    "الشفاء", "الفداء", "الشكر", "البركة", "الهداية", "سعة الرزق",
-    "تفريج الهم", "فك الكرب", "تيسير الأمور", "قضاء الحاجة",
-    "التوفيق والسداد", "دفع البلاء", "إفطار صائم",
-  ],
-  "titles": [
-    "المغفور له", "المغفور لها", "المغفور لهما", "المغفور لهم", "الشيخ",
-    "الأم الغالية", "الأب الغالي", "الوالد", "الوالد الغالي", "الابن الغالي",
-    "الطيب", "الطيبة", "عائلة", "أسرة", "المولود", "المولودة", "السيد", "السيدة",
-  ],
-  "professions": [
-    "الأستاذ", "الأستاذة", "الحاج", "الحاجة", "الدكتور", "الدكتورة",
-    "المهندس", "المهندسة", "الطفل", "الطفلة", "الكابتن",
-  ],
-};
-
 const Set<String> BLANK_FIRST_KEYS = {"coop_options", "intentions"};
+
+// ---------------------------------------------------------------------
+// قوائم التطبيق — المصدر الوحيد هو كور الراست (`donor_lists_api`، المنقول من
+// السكريبت القديم). مفيش نسخة دارت من القوائم هنا: بتمتلي عند بدء التطبيق.
+// ---------------------------------------------------------------------
+
+/// القوائم (adahi_categories, categories, coop_options, intentions, titles, professions).
+final Map<String, List<String>> DEFAULTS = <String, List<String>>{};
+
+/// الوكلاء: الكود + أرقام التواصل + التعاون الافتراضي.
+final Map<String, AgentDefault> AGENTS = <String, AgentDefault>{};
+
+/// الألقاب الثانية (بتستخدمها initT2).
+List<String> TITLE2_LIST = <String>[];
+
+/// خرايط أرقام الموقع: اسم النوع/الغاية -> رقمه (من نفس السكريبت القديم).
+final Map<String, String> ANIMAL_IDS = <String, String>{};
+final Map<String, String> PURPOSE_IDS = <String, String>{};
+
+/// بيملّي القوائم من الكور. بيرجع false لو المكتبة قديمة أو الرد غير صالح.
+bool applyCoreLists(String raw) {
+  try {
+    final data = jsonDecode(raw);
+    if (data is! Map) return false;
+    List<String> strs(Object? v) =>
+        ((v as List?) ?? const []).map((e) => e.toString()).toList();
+
+    final codes = <String, String>{};
+    final agents = data["agents"];
+    if (agents is List) {
+      for (final a in agents) {
+        if (a is! Map) continue;
+        final name = (a["name"] ?? "").toString().trim();
+        final code = (a["code"] ?? "").toString().trim();
+        if (name.isNotEmpty && code.isNotEmpty) codes[name] = code;
+      }
+    }
+    // مفتاح القايمة في الدارت -> اسم القايمة في الكور.
+    // "categories" هنا هي قايمة الفئات الأربعة (category_options)، مش قايمة
+    // الـ34 المستخدمة في التحليل.
+    for (final pair in [
+      ("adahi_categories", "adahi_categories"),
+      ("categories", "category_options"),
+      ("coop_options", "coop_options"),
+      ("intentions", "intentions"),
+      ("titles", "titles"),
+      ("professions", "professions"),
+    ]) {
+      final list = strs(data[pair.$2]);
+      if (list.isNotEmpty) DEFAULTS[pair.$1] = list;
+    }
+
+    for (final pair in [
+      (data["animals"], ANIMAL_IDS),
+      (data["purposes"], PURPOSE_IDS),
+    ]) {
+      final src = pair.$1;
+      final dst = pair.$2;
+      if (src is List) {
+        for (final e in src) {
+          if (e is! Map) continue;
+          final name = (e["name"] ?? "").toString().trim();
+          final code = (e["code"] ?? "").toString().trim();
+          if (name.isNotEmpty && code.isNotEmpty) dst[name] = code;
+        }
+      }
+    }
+
+    final t2 = strs(data["title2"]);
+    if (t2.isNotEmpty) {
+      TITLE2_LIST = t2;
+      _T2_FULL.clear();
+      _T2_BARE.clear();
+    }
+
+    final next = <String, AgentDefault>{};
+    final phones = data["agent_phones"];
+    if (phones is List) {
+      for (final a in phones) {
+        if (a is! Map) continue;
+        final name = (a["name"] ?? "").toString().trim();
+        final code = codes[name];
+        if (name.isEmpty || code == null) continue;
+        next[name] = AgentDefault(code, strs(a["phones"]), (a["coop"] ?? "").toString());
+      }
+    }
+    if (next.isNotEmpty) {
+      AGENTS
+        ..clear()
+        ..addAll(next);
+    }
+    return DEFAULTS.isNotEmpty && AGENTS.isNotEmpty;
+  } catch (_) {
+    return false;
+  }
+}
 
 // قواعد حروف/أرقام الكود (بتتكتب في code_rules.json في بيانات التطبيق وتتعدل منه)
 const Map<String, dynamic> CODE_RULES_DEFAULT = {
@@ -81,40 +135,9 @@ const String DEFAULT_CATEGORY = "ذبائح امه واحده";
 const String NOOR_AGENT = "ذبائح نور البخاري";
 const List<String> CATEGORY_ALIAS_TEXTS = ["مؤسسة نور البخاري", "مؤسسة نُور البُخاري"];
 
-final List<String> CATEGORIES = [
-  "ذبائح يوم عرفه", "ذبائح امه واحده", "ذبائح ش/ايهاب", "ذبائح نور البخاري",
-  "اضاحى أمه واحده", "أبقار أمه واحده", "أضاحي النبيلة", "أضاحي عمر",
-  "ش/احمد العيسوي", "د/محمد خشبة", "اضاحي ش/ايهاب", "اضاحي ش/هادي",
-  "اضاحي محمود ماهر", "أضاحى أحمد نبيل",
-  "أضاحى دكتور على", "أضاحى الجبالى", "الشيخ محمد خضير",
-  "اضاحي الحاجه / فاطمه عبد المجيد",
-  "اضاحي ابو حمزه", "اضاحي ام / اسلام", "اضاحي ش/ محمد الموافى",
-  "اضاحي/ ش تامر شكرى", "اضاحي م/ محمد دوا", "اضاحي م/ أحمد سلطان",
-  "اضاحي مدحت", "اضاحي ا/ حنان صفوت", "أضاحى طارق الغتيت",
-  "اضاحي ا. نورا عبد المعبود", "أضاحي د.محمد سعد فودة", "اضاحي م/ رباب",
-  "اضاحي ا/ محمد على اكتوبر", "اضاحي ا/ سعاد الحداد", "اضاحي التيسير",
-];
-
 const Map<String, Map<String, String>> PHONE_RULES = {
   "01096795555": {"category": "ذبائح ش/ايهاب", "coop": 'جروب "قوافل الخير"'},
 };
-
-final List<(String, String)> COOP_OPTIONS = [
-  ("ومما رزقناهم", 'فريق "ومما رزقناهم ينفقون"'),
-  ("محمد خضير", 'الشيخ "محمد خضير"'),
-  ("قوافل الخير", 'جروب "قوافل الخير"'),
-  ("صنائع المعروف", 'جمعية "صنائع المعروف" بالسمارة'),
-  ("تواصل الخيريه", 'جمعية "تواصل الخيرية" بقرية شها - المنصورة'),
-  ("طيب الاثر", 'مؤسسة "طيب الأثر" للأعمال الخيرية'),
-  ("فاستبقوا الخيرات", 'مبادرة "فاستبقوا الخيرات"'),
-  ("مجمع الصحابه", '"مجمع الصحابة" بشها'),
-  ("قطار الخير", 'فريق "قطار الخير"'),
-];
-
-const List<String> TITLE2_LIST = [
-  "الحاج", "الحاجة", "الأستاذ", "الأستاذة", "الدكتور", "الدكتورة",
-  "المهندس", "المهندسة", "الكابتن", "الطفل", "الطفلة",
-];
 
 const Set<String> LOCATION_TOKENS = {
   "مصر", "المنصوره", "القاهره", "الجيزه", "الاسكندريه", "الدقهليه",
@@ -685,38 +708,3 @@ class AgentDefault {
   const AgentDefault(this.code, [this.phones = const [], this.coop = ""]);
 }
 
-const Map<String, AgentDefault> AGENT_DEFAULTS = {
-  "ذبائح امه واحده": AgentDefault("UW"),
-  "اضاحى أمه واحده": AgentDefault("UA"),
-  "أبقار أمه واحده": AgentDefault("UQ"),
-  "ذبائح نور البخاري": AgentDefault("NB", ["01559881414"]),
-  "ذبائح ش/ايهاب": AgentDefault("EH", ["01096795555"], COOP_QAWAFEL_FULL),
-  "اضاحي ش/ايهاب": AgentDefault("YO", ["01096795555"], COOP_QAWAFEL_FULL),
-  "ذبائح يوم عرفه": AgentDefault(ARAFA_AGENT_CODE),
-  "أضاحي النبيلة": AgentDefault("KR"),
-  "أضاحي عمر": AgentDefault("OR"),
-  "ش/احمد العيسوي": AgentDefault("IS"),
-  "د/محمد خشبة": AgentDefault("DT"),
-  "اضاحي ش/هادي": AgentDefault("HD"),
-  "اضاحي محمود ماهر": AgentDefault("ZA"),
-  "أضاحى أحمد نبيل": AgentDefault("NA"),
-  "أضاحى دكتور على": AgentDefault("AL"),
-  "أضاحى الجبالى": AgentDefault("SB"),
-  "الشيخ محمد خضير": AgentDefault("KH"),
-  "اضاحي الحاجه / فاطمه عبد المجيد": AgentDefault("FT"),
-  "اضاحي ابو حمزه": AgentDefault("TA"),
-  "اضاحي ام / اسلام": AgentDefault("OM"),
-  "اضاحي ش/ محمد الموافى": AgentDefault("MF"),
-  "اضاحي/ ش تامر شكرى": AgentDefault("SH"),
-  "اضاحي م/ محمد دوا": AgentDefault("DA"),
-  "اضاحي م/ أحمد سلطان": AgentDefault("ST"),
-  "اضاحي مدحت": AgentDefault("ME"),
-  "اضاحي ا/ حنان صفوت": AgentDefault("HN"),
-  "أضاحى طارق الغتيت": AgentDefault("GH"),
-  "اضاحي ا. نورا عبد المعبود": AgentDefault("NR"),
-  "أضاحي د.محمد سعد فودة": AgentDefault("FD"),
-  "اضاحي م/ رباب": AgentDefault("RB"),
-  "اضاحي ا/ محمد على اكتوبر": AgentDefault("OK"),
-  "اضاحي ا/ سعاد الحداد": AgentDefault("SD"),
-  "اضاحي التيسير": AgentDefault("TY"),
-};

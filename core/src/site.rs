@@ -18,29 +18,6 @@ const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (
 /// خريطة الفئة اللي في البايثون.
 const CATEGORY_MAP: &[(&str, &str)] = &[("مؤسسة أمة_واحدة", "ذبائح امه واحده")];
 
-/// أرقام الأنواع زي البايثون بالحرف.
-fn animal_map() -> BTreeMap<String, String> {
-    let mut m = BTreeMap::new();
-    for (k, v) in [("خروف", "1"), ("جدي", "2"), ("ماعز", "2"), ("بقرة", "3"), ("جمل", "4")] {
-        m.insert(k.to_string(), v.to_string());
-    }
-    m
-}
-
-/// أرقام الأغراض زي البايثون بالحرف.
-fn purpose_map() -> BTreeMap<String, String> {
-    let mut m = BTreeMap::new();
-    for (k, v) in [
-        ("أضحية", "1"), ("udhiyah", "1"), ("1", "1"),
-        ("صدقة", "2"), ("sadaqah", "2"), ("2", "2"),
-        ("عقيقة", "3"), ("aqiqah", "3"), ("3", "3"),
-        ("نذر", "4"), ("nazr", "4"), ("4", "4"),
-    ] {
-        m.insert(k.to_string(), v.to_string());
-    }
-    m
-}
-
 /// رد الموقع بعد متابعة التحويلات.
 #[derive(Clone, Debug, Default)]
 pub struct Resp {
@@ -121,8 +98,8 @@ impl SiteClient {
             csrf: String::new(),
             create_url: format!("{SITE}/sacrifices"),
             category_ids: BTreeMap::new(),
-            animal_ids: animal_map(),
-            purpose_ids: purpose_map(),
+            animal_ids: seeded(crate::lists::ANIMALS),
+            purpose_ids: seeded(crate::lists::PURPOSES),
             default_code: String::new(),
             logged_in: false,
             code_gen: None,
@@ -462,6 +439,9 @@ impl SiteClient {
         if let Some(v) = self.animal_ids.get(a) {
             return v.clone();
         }
+        if let Some(v) = crate::lists::animal_id(a) {
+            return v.to_string();
+        }
         "1".to_string()
     }
 
@@ -469,6 +449,9 @@ impl SiteClient {
         let p = purpose.trim();
         if let Some(v) = self.purpose_ids.get(p) {
             return v.clone();
+        }
+        if let Some(v) = crate::lists::purpose_id(p) {
+            return v.to_string();
         }
         "1".to_string()
     }
@@ -808,6 +791,14 @@ impl SiteClient {
 }
 
 // ------------------------------------------------------------- مساعدات
+
+fn seeded(items: &[(&str, &str)]) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    for (k, v) in items.iter() {
+        m.insert(k.to_string(), v.to_string());
+    }
+    m
+}
 
 fn str_of(v: &Value, key: &str) -> String {
     match v.get(key) {
