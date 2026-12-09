@@ -118,6 +118,14 @@ class AddTabState extends State<AddTab> {
     if (_mode == mode) return;
     setState(() {
       _mode = mode;
+      // في وضع أضاحي النية مش بتتسجل — بنفضّي الخانة
+      if (mode == kModeAdahi) _intention = '';
+      // في وضع الذبائح الصك مقفول وبيتحفظ فاضي — بنصفّر القيمة عشان اللي على الشاشة = اللي هيتسجل
+      if (mode == kModeDhabaih) {
+        for (final d in _donors) {
+          d.sook = "";
+        }
+      }
       if (_editIndex == null) _applyModeDefaults();
     });
   }
@@ -277,7 +285,8 @@ class AddTabState extends State<AddTab> {
       "quantity": quantity.toString(),
       "animal": _animal,
       "purpose": _purpose,
-      "intention": _intention.trim(),
+      // في وضع أضاحي النية بتتسجل فاضية (زي الصك في وضع الذبائح)
+      "intention": _mode == kModeAdahi ? "" : _intention.trim(),
       "title1": _title1.trim(),
       "donors": donorsData,
       "body_text": _bodyText.trim(),
@@ -502,24 +511,49 @@ class AddTabState extends State<AddTab> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          // النية واللقب الأول في صف واحد بنفس العرض (زي الديسكتوب)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _combo("النية", _intention,
-                                    readOptions("intentions"),
-                                    (v) => setState(() => _intention = v),
-                                    editable: true),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _combo("اللقب الأول", _title1,
-                                    readOptions("titles"),
-                                    (v) => setState(() => _title1 = v),
-                                    editable: true),
-                              ),
-                            ],
-                          ),
+                          // النية واللقب في صف واحد بنفس العرض (زي الديسكتوب).
+                          // النية بتختفي في وضع الأضاحي بنفس حركة خانة الصك:
+                          // تضييق العرض مع قصّ المحتوى (خروج/دخول من اليمين)،
+                          // واللقب بيتمدد مكانها.
+                          LayoutBuilder(builder: (context, box) {
+                            final half = ((box.maxWidth - 8) / 2)
+                                .clamp(0.0, double.infinity)
+                                .toDouble();
+                            final showIntention = _mode != kModeAdahi;
+                            return Row(
+                              children: [
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 300),
+                                  curve: Curves.easeOutCubic,
+                                  width: showIntention ? half : 0,
+                                  child: ClipRect(
+                                    clipper: _HorizontalClip(),
+                                    child: OverflowBox(
+                                      alignment: Alignment.centerRight,
+                                      minWidth: half,
+                                      maxWidth: half,
+                                      child: _combo("النية", _intention,
+                                          readOptions("intentions"),
+                                          (v) =>
+                                              setState(() => _intention = v),
+                                          editable: true),
+                                    ),
+                                  ),
+                                ),
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 300),
+                                  curve: Curves.easeOutCubic,
+                                  width: showIntention ? 8 : 0,
+                                ),
+                                Expanded(
+                                  child: _combo("اللقب", _title1,
+                                      readOptions("titles"),
+                                      (v) => setState(() => _title1 = v),
+                                      editable: true),
+                                ),
+                              ],
+                            );
+                          }),
                         ],
                       ),
                     ),
@@ -679,13 +713,18 @@ class AddTabState extends State<AddTab> {
                               // الحد الأقصى = 7 ناقص مجموع صكوك باقي المتبرعين،
                               // بعد الحد يرجع 0، لمسة مطولة = تصفير في أي وقت
                               child: GestureDetector(
-                                onTap: () => setState(() {
-                                  final max =
-                                      (7 - _sookTotal(exceptIndex: i)).clamp(0, 7);
-                                  final v = (_parseIntAr(d.sook) ?? 0) + 1;
-                                  d.sook = (v > max ? 0 : v).toString();
-                                }),
+                                // في وضع الذبائح الصك مقفول: القيمة تفضل 0 ومينفعش تتعدل
+                                onTap: () {
+                                  if (_mode != kModeAdahi) return;
+                                  setState(() {
+                                    final max =
+                                        (7 - _sookTotal(exceptIndex: i)).clamp(0, 7);
+                                    final v = (_parseIntAr(d.sook) ?? 0) + 1;
+                                    d.sook = (v > max ? 0 : v).toString();
+                                  });
+                                },
                                 onLongPress: () {
+                                  if (_mode != kModeAdahi) return;
                                   setState(() => d.sook = "0");
                                   _buzzZero();
                                 },
@@ -711,7 +750,7 @@ class AddTabState extends State<AddTab> {
                 ),
                 Expanded(
                   child: _EditableCombo(
-                    label: "اللقب الثاني",
+                    label: "التمييز",
                     value: d.title2,
                     options: readOptions("professions"),
                     onChanged: (v) => d.title2 = v,

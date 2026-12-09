@@ -32,7 +32,7 @@ const state = {
   editing: null,
   selected: new Set(),
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false },
+  listen: { mode: 'approve', running: false, status: 'offline', qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -592,8 +592,11 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('mousedown', (e) => {
   const pop = combo.el;
   if (!pop || pop.hidden) return;
-  const it = e.target.closest ? e.target.closest('.combo-pop .it') : null;
-  if (it) {
+  // أي ضغطة جوه القائمة نفسها (سكرول بار أو حشو) مش سبب للقفل —
+  // كده سحب السكرول بار بالماوس مش بيقفل القائمة
+  if (e.target === pop || pop.contains(e.target)) {
+    const it = e.target.closest ? e.target.closest('.combo-pop .it') : null;
+    if (!it) return;
     e.preventDefault();
     comboPick([...pop.children].indexOf(it));
     return;
@@ -646,7 +649,9 @@ function donorRow(donor = {}) {
   });
   const sookEl = row.querySelector('[data-f="sook"]');
   let sookTimer = null; let sookLong = false;
+  // في وضع الذبائح الصك مقفول: القيمة تفضل 0 ومينفعش تتعدل
   sookEl.addEventListener('pointerdown', () => {
+    if (sookLocked()) return;
     sookLong = false;
     sookTimer = setTimeout(() => { sookLong = true; sookEl.value = '0'; sookChanged(); }, 600);
   });
@@ -654,6 +659,7 @@ function donorRow(donor = {}) {
   sookEl.addEventListener('pointerup', sookCancel);
   sookEl.addEventListener('pointerleave', sookCancel);
   sookEl.addEventListener('click', () => {
+    if (sookLocked()) return;
     if (sookLong) { sookLong = false; return; }
     const max = Math.max(0, Math.min(7, 7 - sookTotal(row)));
     const v = (parseInt(sookEl.value, 10) || 0) + 1;
@@ -669,22 +675,25 @@ function renderDonors(donors) {
   list.innerHTML = '';
   const rows = Array.isArray(donors) && donors.length ? donors : [{}];
   rows.forEach((d) => list.appendChild(donorRow(d)));
+  applySookLock();
 }
 
 function renderSelects() {
   const options = state.options || DEMO_OPTIONS;
   const animalSelect = el('animal-select');
   const purposeSelect = el('purpose-select');
-  animalSelect.innerHTML = options.animals.map((a) => `<option>${a}</option>`).join('');
+  const animals = Array.isArray(options.animals) ? options.animals : [];
+  animalSelect.innerHTML = animals.map((a) => `<option>${escapeHtml(a)}</option>`).join('');
   purposeSelect.innerHTML = modePurposes(purposeSelect.value).map((p) => `<option>${escapeHtml(p)}</option>`).join('');
   const fill = (id, values) => {
-    el(id).innerHTML = values.map((v) => `<option value="${escapeHtml(v)}">`).join('');
+    const list = Array.isArray(values) ? values : [];
+    el(id).innerHTML = list.map((v) => `<option value="${escapeHtml(v)}">`).join('');
   };
   fill('categories', modeCategories());
-  fill('coops', options.coops || []);
-  fill('titles', options.titles || []);
-  fill('titles2', options.title2 || []);
-  fill('intentions', options.intentions || []);
+  fill('coops', options.coops);
+  fill('titles', options.titles);
+  fill('titles2', options.title2);
+  fill('intentions', options.intentions);
 }
 
 
@@ -708,6 +717,24 @@ function modePurposes(current) {
   const base = (o.purposes || []).filter((p) => p !== 'أضحية');
   if (current === 'أضحية') base.splice(Math.max(0, base.length - 1), 0, 'أضحية');
   return base;
+}
+
+// الصك بيتقفل في وضع الذبائح: القيمة 0 ومينفعش تتعدل، وفي أضاحي شغال عادي
+function sookLocked() {
+  return state.mode !== MODE_ADAHI;
+}
+
+function applySookLock() {
+  const locked = sookLocked();
+  [...el('donors-list').children].forEach((row) => {
+    const input = row.querySelector('[data-f="sook"]');
+    if (!input) return;
+    if (locked) input.value = '0';
+    const field = input.closest('.sook-field');
+    if (field) field.classList.toggle('locked', locked);
+    input.setAttribute('aria-disabled', locked ? 'true' : 'false');
+  });
+  sookChanged();
 }
 
 function sookTotal(exceptRow) {
@@ -737,6 +764,7 @@ function applyModeUi(currentPurpose) {
   dl.innerHTML = modeCategories().map((v) => `<option value="${escapeHtml(v)}">`).join('');
   const ps = modePurposes(currentPurpose);
   form.purpose.innerHTML = ps.map((p) => `<option>${escapeHtml(p)}</option>`).join('');
+  applySookLock();
   sookChanged();
 }
 
@@ -762,6 +790,8 @@ function applyModeDefaults() {
 function setMode(mode) {
   if (state.mode === mode) return;
   state.mode = mode;
+  // في وضع أضاحي النية مش بتتسجل — بنفضّي الخانة عشان اللي على الشاشة = اللي هيتسجل
+  if (mode === MODE_ADAHI) el('record-form').intention.value = '';
   if (state.editing) applyModeUi(el('record-form').purpose.value);
   else applyModeDefaults();
   renderPreview();
@@ -789,7 +819,8 @@ function formRecord() {
     quantity: form.quantity.value.trim() || '1',
     animal: form.animal.value,
     purpose: form.purpose.value,
-    intention: form.intention.value.trim(),
+    // في وضع أضاحي النية بتتسجل فاضية (زي الصك في وضع الذبائح)
+    intention: state.mode === MODE_ADAHI ? '' : form.intention.value.trim(),
     title1: form.title1.value.trim(),
     donors,
     body_text: form.body_text.value.trim(),
@@ -2351,9 +2382,12 @@ function renderListen() {
   const sel = el('listen-group-select');
   sel.disabled = !(st.groups || []).length;
   // نص زر البدء ثابت («بدء الاستماع»)، اللي بيتغيّر شكله وحالة الشيب
+  // «شغال» = بيسمع فعلًا، أو لسه بيبدأ (ضغط المستخدم دلوقتي) — الزر بيفضل مليان ومقفول
   const startBtn = el('btn-listen-start');
-  startBtn.classList.toggle('listening', listening);
-  startBtn.disabled = !sel.value;
+  const active = listening || !!st.pendingStart;
+  startBtn.classList.toggle('listening', active);
+  startBtn.disabled = active || !sel.value;
+  startBtn.setAttribute('aria-busy', active ? 'true' : 'false');
   el('btn-listen-pause').disabled = !listening;
   el('btn-listen-logout').disabled = !st.running && !online;
   const chip = el('listen-status');
@@ -2373,6 +2407,8 @@ function listenPayload(p) {
     st.qr = p.png ? 'data:image/png;base64,' + p.png : '';
     st.status = 'connecting';
   } else if (p.ev === 'status') {
+    // أي حالة جاية من المستمع بتبقى هي الحقيقة، وبتلغي انتظار الضغط
+    st.pendingStart = false;
     if (p.state === 'connected') {
       st.status = 'connected';
       st.qr = '';
@@ -2632,6 +2668,9 @@ function wireEvents() {
       }
     }
   });
+  // اختيار مجموعة من الكومبو لازم يحدّث حالة الزر فورًا (كان بيفضل مقفول
+  // من غير ما المستخدم يعرف ليه)
+  el('listen-group-select').addEventListener('change', () => renderListen());
   el('btn-listen-start').addEventListener('click', async () => {
     const st = state.listen;
     const online = st.status === 'connected' || st.status === 'listening';
@@ -2655,15 +2694,24 @@ function wireEvents() {
     // الخطوة التانية: اختيار المجموعة بعد ما بقى في اتصال
     const group = (el('listen-group-select').value || '').trim();
     if (!group) return toast('اختار المجموعة الأول.', true);
+    // الزر بيدخل حالة «شغال» فورًا مع الضغط (مش مستنيين رد المستمع)،
+    // ولو المستمع رفض بيرجع زي ما كان
+    const before = st.status;
+    st.status = 'listening';
+    st.pendingStart = true;
+    renderListen();
     try {
       await tauri.invoke('listen_set_group', { group });
-      st.status = 'listening';
       st.groupSent = true;
       const picked = (st.groups || []).find((x) => x.id === group);
       await rememberGroup(group, picked ? picked.name : '');
       renderListen();
       toast('المستمع شغال على المجموعة.');
     } catch (err) {
+      st.pendingStart = false;
+      st.status = before;
+      st.groupSent = false;
+      renderListen();
       toast('تعذر بدء الاستماع: ' + err, true);
     }
   });
@@ -2671,6 +2719,7 @@ function wireEvents() {
     if (!demo) {
       try { await tauri.invoke('listen_pause'); } catch (err) { console.error(err); }
     }
+    state.listen.pendingStart = false;
     state.listen.status = 'connected';
     renderListen();
     toast('الاستماع متوقف مؤقتًا.');

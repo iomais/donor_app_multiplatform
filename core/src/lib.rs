@@ -313,10 +313,49 @@ pub fn default_options() -> Value {
     })
 }
 
+/// مفاتيح القوائم. القوائم دي اتكتبت مرة في options.json بقيم مؤقتة في نسخة قديمة
+/// من التطبيق (مؤسسة الخير / مسجد الرحمة / الحاج)، وبعد كده بقى الناقص بس هو اللي
+/// بيتكمّل — فالقوائم فضلت قصيرة على أجهزة كتير. دلوقتي أي قيمة افتراضية ناقصة
+/// بتتضاف، من غير ما نمسح أي قيمة المستخدم ضافها.
+const LIST_KEYS: &[&str] = &[
+    "animals",
+    "purposes",
+    "categories",
+    "category_options",
+    "adahi_categories",
+    "coops",
+    "titles",
+    "title2",
+    "intentions",
+    "professions",
+];
+
+/// قيم مؤقتة كتبتها نسخة قديمة من التطبيق في options.json (مش قيم المستخدم).
+/// المستخدم وافق إنها تتشال — بالاسم بالظبط، ومن غير أي قيمة تانية.
+const STALE_PLACEHOLDERS: &[(&str, &[&str])] = &[
+    ("titles", &["الحاج", "الحاجة"]),
+    ("coops", &["مؤسسة الخير"]),
+    ("categories", &["مسجد الرحمة", "دار الأيتام"]),
+];
+
 /// بيكمّل أي مفتاح ناقص أو فاضي في خيارات المستخدم بالقوائم الافتراضية.
+/// وللقوائم: القيم الافتراضية الناقصة بتتضاف في الآخر، وترتيب المستخدم بيفضل زي ما هو.
 fn merge_defaults(mut value: Value) -> Value {
     let defaults = default_options();
-    if let (Some(obj), Some(def)) = (value.as_object_mut(), defaults.as_object()) {
+    if !value.is_object() {
+        return value;
+    }
+    let def = defaults.as_object().cloned().unwrap_or_default();
+    if let Some(obj) = value.as_object_mut() {
+        // نشيل القيم المؤقتة القديمة الأول (بالقيمة بالظبط)، وبعدها نكمّل الناقص
+        for (key, stale) in STALE_PLACEHOLDERS {
+            if let Some(Value::Array(items)) = obj.get_mut(*key) {
+                items.retain(|v| match v.as_str() {
+                    Some(s) => !stale.contains(&s),
+                    None => true,
+                });
+            }
+        }
         for (key, def_val) in def.iter() {
             let empty = match obj.get(key) {
                 None | Some(Value::Null) => true,
@@ -326,6 +365,30 @@ fn merge_defaults(mut value: Value) -> Value {
             };
             if empty {
                 obj.insert(key.clone(), def_val.clone());
+                continue;
+            }
+            if LIST_KEYS.contains(&key.as_str()) {
+                if let (Some(Value::Array(have)), Value::Array(want)) = (obj.get_mut(key), def_val) {
+                    for item in want {
+                        if !have.iter().any(|x| x == item) {
+                            have.push(item.clone());
+                        }
+                    }
+                }
+            }
+        }
+        // الوكيل قائمة {"name","code"} — بنضمّ الناقص بالاسم
+        if let Some(Value::Array(want)) = def.get("agents") {
+            if let Some(Value::Array(have)) = obj.get_mut("agents") {
+                for item in want {
+                    let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    let dup = have
+                        .iter()
+                        .any(|x| x.get("name").and_then(|v| v.as_str()) == Some(name));
+                    if !dup {
+                        have.push(item.clone());
+                    }
+                }
             }
         }
     }
@@ -356,6 +419,90 @@ mod tests {
         let recs = vec![json!({"code": "1004"}), json!({"code": "x"})];
         assert_eq!(next_code(&recs), "1005");
         assert_eq!(next_code(&[]), "1001");
+    }
+
+    #[test]
+    fn short_saved_lists_get_the_missing_defaults() {
+        // نفس شكل options.json القديم على أجهزة المستخدمين
+        let merged = merge_defaults(json!({
+            "animals": [],
+            "purposes": ["صدقة"],
+            "categories": ["مسجد الرحمة", "دار الأيتام"],
+            "coops": ["مؤسسة الخير"],
+            "titles": ["الحاج", "الحاجة"],
+        }));
+        let coops: Vec<&str> = merged["coops"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(coops[0], "مؤسسة الخير", "قيمة المستخدم بتفضل في مكانها");
+        for want in lists::COOP_OPTIONS.iter().filter(|s| !s.is_empty()) {
+            assert!(coops.contains(want), "ناقص من المتعاونين: {want}");
+        }
+        let titles: Vec<&str> = merged["titles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        for want in lists::TITLES {
+            assert!(titles.contains(want), "ناقص من الألقاب: {want}");
+        }
+        let purposes: Vec<&str> = merged["purposes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(purposes[0], "صدقة");
+        assert_eq!(purposes.len(), lists::PURPOSE_TYPES.len());
+        assert_eq!(
+            merged["animals"].as_array().unwrap().len(),
+            lists::ANIMAL_TYPES.len()
+        );
+        assert_eq!(
+            merged["intentions"].as_array().unwrap().len(),
+            lists::INTENTIONS.len()
+        );
+        assert_eq!(
+            merged["agents"].as_array().unwrap().len(),
+            lists::AGENT_CODES.len()
+        );
+    }
+
+    #[test]
+    fn stale_placeholders_are_dropped_and_nothing_else() {
+        let merged = merge_defaults(json!({
+            "titles": ["الحاج", "الحاجة", "الكابتن"],
+            "coops": ["مؤسسة الخير", "جمعية كذا"],
+            "categories": ["مسجد الرحمة", "دار الأيتام", "مسجد النور"],
+        }));
+        let strs = |key: &str| -> Vec<String> {
+            merged[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        };
+        let titles = strs("titles");
+        assert!(!titles.contains(&"الحاج".to_string()));
+        assert!(!titles.contains(&"الحاجة".to_string()));
+        assert!(titles.contains(&"الكابتن".to_string()), "قيمة المستخدم تفضل");
+        assert_eq!(titles.len(), lists::TITLES.len() + 1);
+
+        let coops = strs("coops");
+        assert!(!coops.contains(&"مؤسسة الخير".to_string()));
+        assert_eq!(coops[0], "جمعية كذا");
+        assert_eq!(coops.len(), lists::COOP_OPTIONS.len() + 1);
+
+        let cats = strs("categories");
+        assert!(!cats.contains(&"مسجد الرحمة".to_string()));
+        assert!(!cats.contains(&"دار الأيتام".to_string()));
+        assert!(cats.contains(&"مسجد النور".to_string()));
+        assert_eq!(cats.len(), lists::CATEGORIES.len() + 1);
     }
 
     #[test]
