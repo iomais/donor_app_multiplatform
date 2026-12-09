@@ -1433,6 +1433,12 @@ function uploadRenderLog() {
   box.scrollTop = box.scrollHeight;
 }
 
+// مسح السجل اللي على الشاشة بس — مش بيوقف ولا بيأثر على عملية شغالة
+function uploadClearLog() {
+  upload.log = [];
+  uploadRenderLog();
+}
+
 function uploadLive() {
   return state.records.filter((rec) => statusOf(rec) !== 'محذوف');
 }
@@ -2214,6 +2220,7 @@ function wireEvents() {
   el('btn-site-login').addEventListener('click', siteLogin);
   el('btn-site-logout').addEventListener('click', siteLogout);
   el('btn-upload-login').addEventListener('click', uploadLogin);
+  el('btn-upload-log-clear').addEventListener('click', uploadClearLog);
   el('use-api').addEventListener('change', uploadSyncChecks);
   el('run-background').addEventListener('change', () => {});
   uploadSyncChecks();

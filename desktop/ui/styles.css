@@ -573,3 +573,6 @@ button.danger:hover { border-color: #d9a9a9; background: #fff8f8; }
 .upload-login-note { flex: 1 1 100%; margin: 0; color: #8a5a00; font-size: 13px; }
 .upload-login .field { margin: 0; flex: 1 1 200px; min-width: 150px; }
 .upload-login input { width: 100%; }
+
+/* زرار مسح سجل الرفع فوق الصندوق الأسود */
+.upload-log-head { display: flex; justify-content: flex-end; margin: 4px 0 6px; }
