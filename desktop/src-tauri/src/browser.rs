@@ -300,7 +300,8 @@ impl Browser {
                 .to_string();
         }
         if v.get("ok").and_then(|b| b.as_bool()) != Some(true) {
-            return Err(last);
+            // البادئة دي بتخلي الواجهة توقف الرفع كله وتفتح خانات الدخول
+            return Err(format!("NEEDS_LOGIN:{last}"));
         }
         // صفحة مش صفحة دخول = إحنا داخلين بالفعل
         if v.get("already").and_then(|b| b.as_bool()) == Some(true) {
@@ -318,7 +319,7 @@ impl Browser {
                 }
             }
         }
-        Err("المتصفح لسه على صفحة الدخول — الحساب أو كلمة السر مش مقبولين.".into())
+        Err("NEEDS_LOGIN:المتصفح لسه على صفحة الدخول — الحساب أو كلمة السر مش مقبولين.".into())
     }
 
     pub fn upload(&mut self, record: &Value, on_behalf: &str, first: bool, cancel: &AtomicBool) -> Result<Value, String> {

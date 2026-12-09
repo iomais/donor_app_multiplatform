@@ -338,7 +338,16 @@ async fn site_upload_one(
                     "reason": if ok { Value::Null } else { v.get("message").cloned().unwrap_or(json!("رفض الموقع السجل.")) },
                     "detail": v }))
             }
-            Err(e) => Ok(json!({ "ok": false, "reason": e })),
+            Err(e) => {
+                // مفيش تسجيل دخول: الواجهة بتوقف الرفع كله وتوري خانات الدخول
+                let needs_login = e.starts_with("NEEDS_LOGIN:");
+                let reason = if needs_login {
+                    e["NEEDS_LOGIN:".len()..].trim().to_string()
+                } else {
+                    e
+                };
+                Ok(json!({ "ok": false, "reason": reason, "needs_login": needs_login }))
+            }
         };
     }
     if site.cancelled() {

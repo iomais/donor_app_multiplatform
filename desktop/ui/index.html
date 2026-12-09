@@ -248,6 +248,15 @@
             <button id="btn-upload-pdf" class="secondary">إنشاء PDF</button>
             <span id="upload-progress" class="muted small-note">جاهز.</span>
           </div>
+          <div id="upload-login" class="upload-login" hidden>
+            <p class="upload-login-note">مفيش تسجيل دخول للموقع. سجّل الدخول هنا وبعدها اضغط «بدء الرفع» تاني.</p>
+            <div class="field"><label for="upload-user">اسم المستخدم</label><input id="upload-user" type="text" autocomplete="off" dir="ltr"></div>
+            <div class="field"><label for="upload-pass">كلمة السر</label><input id="upload-pass" type="password" autocomplete="off" dir="ltr"></div>
+            <div class="row-end">
+              <button id="btn-upload-login" class="primary">دخول الموقع</button>
+              <span id="upload-login-state" class="muted small-note"></span>
+            </div>
+          </div>
           <p class="muted small-note">«حذف من الموقع» و«إنشاء PDF» بيشتغلوا على السجلات المختارة (من/إلى أو المتفرقة)، والحذف بيقارن كود كل سجل بالكود اللي على الموقع. لو مفيش تحديد، الحذف بيمسح كل اللي على الموقع. «تحميل PDF» بيجيب ملف الطباعة بتاع الموقع نفسه. ولو الرفع من المتصفح، الموقع بيولّد الكود بنفسه والتطبيق بيحطه في السجل مكان الكود القديم.</p>
           <div id="upload-log" class="upload-log"><div class="empty small">سجل الرفع هيظهر هنا.</div></div>
         </div>
