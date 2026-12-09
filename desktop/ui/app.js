@@ -32,7 +32,7 @@ const state = {
   editing: null,
   selected: new Set(),
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false },
+  listen: { mode: 'approve', running: false, status: 'offline', qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [] },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -187,6 +187,32 @@ async function loadAll() {
   }
   state.records = await tauri.invoke('list_records');
   state.options = await tauri.invoke('load_options');
+}
+
+// نسخ مسار البيانات كامل للكليبورد، والأيقونة تبقى علامة صح لثانية
+async function copyDataDir() {
+  const btn = el('btn-copy-dir');
+  const text = el('data-dir').textContent.trim();
+  if (!text || text === '…') return toast('المسار لسه ما اتحمّلش.', true);
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch (err) {
+    // احتياطي لو الكليبورد API مش متاح
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+  }
+  if (!ok) return toast('تعذر نسخ المسار.', true);
+  btn.classList.add('copied');
+  btn.title = 'اتنسخ';
+  clearTimeout(copyDataDir._t);
+  copyDataDir._t = setTimeout(() => { btn.classList.remove('copied'); btn.title = 'نسخ المسار'; }, 1000);
 }
 
 async function refreshInfo() {
@@ -628,24 +654,39 @@ window.addEventListener('resize', () => { if (combo.el && !combo.el.hidden) comb
 function donorRow(donor = {}) {
   const row = document.createElement('div');
   row.className = 'donor-row';
+  // النوع في السجل بيتخزن «ذكر»/«أنثى» (زي المحلل والموقع)، وبنقرا كمان m/f القديمة
+  const gRaw = String(donor.gender || '').trim();
+  const female = gRaw === 'أنثى' || gRaw === 'f';
   row.innerHTML = `
     <label class="field tiny sook-field"><span>الصك</span><input data-f="sook" readonly value="${escapeHtml(donor.sook || '0')}" /></label>
-    <label class="field"><span>اللقب</span><input data-f="title2" data-list="titles2" value="${escapeHtml(donor.title2 || '')}" /></label>
+    <label class="field"><span>التمييز</span><input data-f="title2" data-list="titles2" value="${escapeHtml(donor.title2 || '')}" /></label>
     <label class="field"><span>الاسم</span><input data-f="name" value="${escapeHtml(donor.name || '')}" /></label>
-    <label class="field tiny"><span>النوع</span>
-      <select data-f="gender">
-        <option value="m"${donor.gender === 'f' ? '' : ' selected'}>ذكر</option>
-        <option value="f"${donor.gender === 'f' ? ' selected' : ''}>أنثى</option>
-      </select>
-    </label>
+    <div class="field tiny">
+      <span>النوع</span>
+      <div class="gender-toggle" role="group" aria-label="النوع">
+        <button type="button" data-g="ذكر"${female ? '' : ' class="on"'}>ذكر</button>
+        <button type="button" data-g="أنثى"${female ? ' class="on"' : ''}>أنثى</button>
+      </div>
+      <input type="hidden" data-f="gender" value="${female ? 'أنثى' : 'ذكر'}">
+    </div>
     <button type="button" class="icon-btn danger" title="حذف المتبرع">✕</button>`;
-  row.querySelector('button').addEventListener('click', () => {
+  row.querySelector('.icon-btn.danger').addEventListener('click', () => {
     if (el('donors-list').children.length === 1) {
       toast('لازم متبرع واحد على الأقل.', true);
       return;
     }
     row.remove();
     sookChanged();
+  });
+  // النوع: توجل صغير (ذكر/أنثى) بيكتب في نفس حقل البيانات data-f="gender"
+  const genderSel = row.querySelector('[data-f="gender"]');
+  const genderBtns = [...row.querySelectorAll('.gender-toggle button')];
+  genderBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      genderSel.value = b.dataset.g;
+      genderBtns.forEach((x) => x.classList.toggle('on', x === b));
+      genderSel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
   });
   const sookEl = row.querySelector('[data-f="sook"]');
   let sookTimer = null; let sookLong = false;
@@ -732,9 +773,22 @@ function applySookLock() {
     if (locked) input.value = '0';
     const field = input.closest('.sook-field');
     if (field) field.classList.toggle('locked', locked);
+    input.disabled = locked;
     input.setAttribute('aria-disabled', locked ? 'true' : 'false');
   });
   sookChanged();
+}
+
+// النية بتتقفل في وضع أضاحي: disabled فعلاً (مفيش تركيز ولا كتابة)، والمحفوظ فاضي من formRecord
+function applyIntentionLock() {
+  const input = el('record-form').intention;
+  if (!input) return;
+  const locked = state.mode === MODE_ADAHI;
+  if (locked) input.value = '';
+  input.disabled = locked;
+  const field = input.closest('.field');
+  if (field) field.classList.toggle('locked', locked);
+  if (locked && typeof comboClose === 'function') comboClose();
 }
 
 function sookTotal(exceptRow) {
@@ -765,6 +819,7 @@ function applyModeUi(currentPurpose) {
   const ps = modePurposes(currentPurpose);
   form.purpose.innerHTML = ps.map((p) => `<option>${escapeHtml(p)}</option>`).join('');
   applySookLock();
+  applyIntentionLock();
   sookChanged();
 }
 
@@ -848,6 +903,8 @@ function renderPreview() {
 
 function startEdit(rec) {
   state.editing = rec;
+  el('btn-save').textContent = 'تحديث';
+  el('btn-save').classList.add('is-update');
   state.mode = String(rec.purpose || '').trim() === 'أضحية' ? MODE_ADAHI : MODE_DHABAIH;
   const form = el('record-form');
   applyModeUi(rec.purpose || '');
@@ -857,19 +914,24 @@ function startEdit(rec) {
   form.animal.value = rec.animal || (state.options?.animals?.[0] ?? 'خروف');
   form.purpose.value = rec.purpose || (state.options?.purposes?.[0] ?? 'صدقة');
   form.intention.value = rec.intention || '';
+  applyIntentionLock();
   form.title1.value = rec.title1 || '';
   form.body_text.value = rec.body_text || '';
   renderDonors(rec.donors);
   sookChanged();
-  el('add-title').textContent = 'تعديل السجل ' + (rec.code || '');
+  const addTitle = el('add-title');
+  if (addTitle) addTitle.textContent = 'تعديل السجل ' + (rec.code || '');
   setView('add');
   renderPreview();
 }
 
 function clearForm() {
   state.editing = null;
+  el('btn-save').textContent = 'حفظ';
+  el('btn-save').classList.remove('is-update');
   el('record-form').reset();
-  el('add-title').textContent = 'إضافة ذبيحة';
+  const addTitle = el('add-title');
+  if (addTitle) addTitle.textContent = 'إضافة ذبيحة';
   renderDonors([]);
   applyModeDefaults();
   renderPreview();
@@ -884,6 +946,23 @@ async function saveRecord() {
   const sookSum = rec.donors.reduce((a, d) => a + (/^[0-9]+$/.test(d.sook) ? parseInt(d.sook, 10) : 0), 0);
   if (sookSum > 7) return toast('مجموع أرقام الصكوك للمتبرعين يتجاوز الحد الأقصى (7 صكوك). راجع وعدّل أرقام الصكوك.', true);
 
+  if (rec.code) {
+    const prevRec = (state.records || []).find((r) => r.code === rec.code);
+    if (prevRec) {
+      const snapshot = JSON.parse(JSON.stringify(prevRec));
+      approveUndoPush({
+        kind: 'record-edit', label: 'تعديل سجل ' + rec.code,
+        undo: async () => {
+          if (demo) {
+            const i = state.records.findIndex((r) => r.code === snapshot.code);
+            if (i >= 0) state.records[i] = snapshot;
+          } else {
+            state.records = await tauri.invoke('save_record', { record: snapshot });
+          }
+        },
+      });
+    }
+  }
   if (demo) {
     if (rec.code) {
       const i = state.records.findIndex((r) => r.code === rec.code);
@@ -956,6 +1035,7 @@ async function setupSave() {
   }
   state.parsed = [];
   el('setup-text').value = '';
+  setupResetTracking();
   renderSetupPreview();
   toast('تم حفظ ' + saved + ' سجل في تبويب اعتماد.');
   setView('approve');
@@ -964,6 +1044,7 @@ async function setupSave() {
 async function setupLoadFile(file) {
   const text = await file.text();
   el('setup-text').value = text;
+  setupResetTracking();
   setupParse();
 }
 
@@ -991,6 +1072,18 @@ function refreshApproveUndo() {
 async function approveUndoLast() {
   const step = approveUndo.pop();
   if (!step) return;
+  // خطوة بتعرف ترجّع نفسها (تعديل رسالة / تغيير نوع / تعديل سجل)
+  if (typeof step.undo === 'function') {
+    try {
+      await step.undo();
+    } catch (err) {
+      toast('تعذر التراجع: ' + err, true);
+    }
+    renderApprove();
+    refreshApproveUndo();
+    toast('اتراجعت آخر خطوة (' + step.label + ').');
+    return;
+  }
   // كروت الرسائل اللي اتعمدت في الخطوة دي بترجع للانتظار زي ما كانت
   if (step.messages && step.messages.length) {
     step.messages.slice().sort((a, b) => a.idx - b.idx).forEach((it) => {
@@ -1039,7 +1132,8 @@ function renderApprove() {
   const list = pendingRecords();
   const grid = el('approve-grid');
   el('approve-count').textContent = list.length ? list.length + ' بطاقة' : '';
-  el('approve-empty').hidden = list.length > 0;
+  const msgShown = state.listen.mode === 'approve' && state.listen.feed.length > 0;
+  el('approve-empty').hidden = list.length > 0 || msgShown;
   grid.innerHTML = '';
   refreshApproveUndo();
   list.forEach((rec) => {
@@ -1388,7 +1482,9 @@ function setDonorGender(msg, idx, value) {
   const donor = main && main.donors ? main.donors[idx] : null;
   if (!donor) return;
   const key = nameKey(donor.name);
+  const snap = [];
   const apply = (d) => {
+    snap.push([d, d.gender, d.hint]);
     d.gender = value;
     d.hint = value;
   };
@@ -1405,6 +1501,10 @@ function setDonorGender(msg, idx, value) {
       });
     });
   });
+  approveUndoPush({
+    kind: 'gender', label: 'تغيير النوع',
+    undo: () => { snap.slice().reverse().forEach(([d, g, h]) => { d.gender = g; d.hint = h; }); },
+  });
   renderApprove();
   if (!demo) {
     tauri
@@ -1419,10 +1519,19 @@ async function setRecordDonorGender(rec, idx, value) {
   const donor = rec && rec.donors ? rec.donors[idx] : null;
   if (!donor) return;
   const key = nameKey(donor.name);
+  const snap = [];
   const apply = (d) => {
+    snap.push([d, d.gender, d.hint]);
     d.gender = value;
     d.hint = value;
   };
+  approveUndoPush({
+    kind: 'gender', label: 'تغيير النوع',
+    undo: async () => {
+      snap.slice().reverse().forEach(([d, g, h]) => { d.gender = g; d.hint = h; });
+      if (!demo) state.records = await tauri.invoke('save_record', { record: rec });
+    },
+  });
   (state.records || []).forEach((r) => {
     if (!r || !Array.isArray(r.donors)) return;
     r.donors.forEach((d) => {
@@ -1454,7 +1563,12 @@ async function setRecordDonorGender(rec, idx, value) {
 
 // حذف رسالة من قائمة الانتظار نهائيًا: مش بتعمل سجل ومش بترجع تاني
 function deleteMessage(msg) {
+  const idx = Math.max(0, state.listen.feed.indexOf(msg));
   state.listen.feed = state.listen.feed.filter((x) => x !== msg);
+  approveUndoPush({
+    kind: 'message-delete', label: 'حذف رسالة',
+    items: [], messages: [{ msg, idx }],
+  });
   renderApprove();
   toast('اتشالت من الانتظار.');
 }
@@ -1462,6 +1576,15 @@ function deleteMessage(msg) {
 // تعديل نص رسالة فشل تحليلها، وبعد الحفظ بنحاول نحللها تاني
 async function saveEditedMessage(msg) {
   const text = (msg.draft !== undefined ? msg.draft : msg.text) || '';
+  // لقطة قبل التعديل عشان زر التراجع
+  const prev = {
+    text: msg.text, raw: msg.raw, draft: msg.draft, failed: msg.failed,
+    reasons: msg.reasons, coop: msg.coop, rec: msg.rec, recs: msg.recs,
+  };
+  approveUndoPush({
+    kind: 'message-edit', label: 'تعديل رسالة',
+    undo: () => { Object.assign(msg, prev, { editing: false }); },
+  });
   msg.text = text;
   msg.raw = text;
   msg.editing = false;
@@ -1635,6 +1758,8 @@ async function approveMessage(msg) {
   const list = (msg.recs && msg.recs.length) ? msg.recs : [];
   if (!list.length) return toast('الرسالة دي مش متحللة لسجل.', true);
   let saved = 0;
+  const beforeCodes = new Set((state.records || []).map((r) => r.code || ''));
+  const feedIdx = Math.max(0, state.listen.feed.indexOf(msg));
   try {
     for (const rec of list) {
       const copy = Object.assign({}, rec);
@@ -1647,6 +1772,11 @@ async function approveMessage(msg) {
     return toast('تعذر الحفظ: ' + err, true);
   }
   state.listen.feed = state.listen.feed.filter((x) => x !== msg);
+  approveUndoPush({
+    kind: 'approve', label: 'اعتماد رسالة',
+    items: [], messages: [{ msg, idx: feedIdx }],
+    createdCodes: (state.records || []).filter((r) => !beforeCodes.has(r.code || '')).map((r) => r.code || ''),
+  });
   renderApprove();
   toast('اتعمد ' + saved + ' سجل، ونزل في السجل.');
 }
@@ -1808,8 +1938,7 @@ function uploadRenderSelects() {
     if (!sel) return;
     const current = sel.value;
     sel.innerHTML = '<option value="">' + blank + '</option>' +
-      live.map((rec, i) => '<option value="' + (i + 1) + '">' + (i + 1) + ' — ' +
-        escapeHtml(String(rec.code)) + '</option>').join('');
+      live.map((rec, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('');
     if (current && Number(current) >= 1 && Number(current) <= live.length) sel.value = current;
   });
 }
@@ -2276,11 +2405,115 @@ function renderListenGroups() {
   renderListen();
 }
 
+// طابع وقت بشكل ملف تصدير واتس اب: 2026-12-09 17:04:45 -> 2026-12-09, 5:04:45 PM
+function exportStamp(t) {
+  const s = String(t || '').trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
+  if (!m) return s;
+  const h24 = Number(m[2]);
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return m[1] + ', ' + h12 + ':' + m[3] + ':' + m[4] + ' ' + (h24 >= 12 ? 'PM' : 'AM');
+}
+
+// وضع «تهيئة» + الاستماع شغال: كل رسالة واردة بتتحط في كارت «النص» في تبويب تهيئة
+// لحظة وصولها بنفس شكل سطر ملف التصدير: [التاريخ, الوقت] المرسل: النص
+// (النص زي ما هو، من غير أي فاصل أو سطر زيادة بين الرسايل)
 function listenAppendToSetup(m) {
   const box = el('setup-text');
   if (!box) return;
-  const line = '[' + (m.time || '') + '] ' + (m.name || m.number || '') + ': ' + (m.text || '');
-  box.value = box.value ? box.value + '\n' + line : line;
+  const raw = String((m && m.text) != null ? m.text : '');
+  if (!raw.trim()) return;
+  setupResync();                       // نزامن مكان السطور مع أي تعديل يدوي قبل الإضافة
+  const who = String((m && (m.name || m.number)) || '').trim();
+  const line = '[' + exportStamp(m && m.time) + '] ' + (who ? who + ': ' : '') + raw;
+  const cur = String(box.value || '').replace(/\s+$/, '');
+  const start = cur ? cur.length + 1 : 0;
+  box.value = cur ? cur + '\n' + line : line;
+  const st = state.listen;
+  if (!Array.isArray(st.setupLines)) st.setupLines = [];
+  // بنفتكر مكان السطر (بدايته وطوله) مربوط بالـ id بتاع الرسالة، مش نصه
+  st.setupLines.push({ id: String((m && m.id) || ''), start: start, len: line.length });
+  if (st.setupLines.length > 500) st.setupLines.shift();
+  st.setupLast = box.value;
+}
+
+// تعديل المستخدم بإيده في الخانة بيغيّر أطوال النص، فبنزحزح مكان كل سطر
+// على الأساس أول/آخر حرف اتغيّر — كده التتبّع بالـ id والمكان، مش بالنص
+function setupResync() {
+  const st = state.listen;
+  const box = el('setup-text');
+  if (!box) return;
+  const next = String(box.value || '');
+  const prev = typeof st.setupLast === 'string' ? st.setupLast : next;
+  st.setupLast = next;
+  if (!Array.isArray(st.setupLines) || !st.setupLines.length || prev === next) return;
+  const minLen = Math.min(prev.length, next.length);
+  let p = 0;
+  while (p < minLen && prev[p] === next[p]) p += 1;
+  let tail = 0;
+  while (tail < minLen - p && prev[prev.length - 1 - tail] === next[next.length - 1 - tail]) tail += 1;
+  const oldEnd = prev.length - tail;
+  const delta = next.length - prev.length;
+  const insLen = (next.length - tail) - p;
+  // الإضافة/الحذف بالظبط عند أول السطر بتحرّكه، وعند آخر السطر بتتحسب جوّاه
+  const mapStart = (x) => (x < p ? x : (x >= oldEnd ? x + delta : p));
+  const mapEnd = (x) => (x < p ? x : (x >= oldEnd ? x + delta : p + insLen));
+  st.setupLines = st.setupLines.map((e) => {
+    const at = mapStart(e.start);
+    return { id: e.id, start: at, len: Math.max(0, mapEnd(e.start + e.len) - at) };
+  });
+}
+
+// ردّ على رسالة في الجروب نصه «حذف»: بنشيل بلوكها من كارت النص في تبويب «تهيئة»
+// بالمكان المسجّل بتاعها (حتى لو المستخدم عدّل نصها بإيده).
+function setupDropLine(id) {
+  const key = String(id || '');
+  const box = el('setup-text');
+  const st = state.listen;
+  if (!key || !box || !Array.isArray(st.setupLines)) return false;
+  setupResync();
+  let idx = -1;
+  for (let i = st.setupLines.length - 1; i >= 0; i--) {
+    if (st.setupLines[i].id === key) { idx = i; break; }
+  }
+  if (idx === -1) return false;
+  const entry = st.setupLines[idx];
+  st.setupLines.splice(idx, 1);
+  const value = String(box.value || '');
+  let start = Math.max(0, Math.min(entry.start, value.length));
+  let end = Math.max(start, Math.min(entry.start + entry.len, value.length));
+  if (start > 0 && value[start - 1] === '\n') start -= 1;
+  else if (value[end] === '\n') end += 1;
+  box.value = value.slice(0, start) + value.slice(end);
+  const cut = end - start;
+  st.setupLines = st.setupLines.map((e) => (e.start > end ? { id: e.id, start: e.start - cut, len: e.len } : e));
+  st.setupLast = box.value;
+  return true;
+}
+
+// تصفير تتبّع سطور الاستماع (مسح الخانة أو تحميل ملف أو حفظ السجلات)
+function setupResetTracking() {
+  const st = state.listen;
+  st.setupLines = [];
+  const box = el('setup-text');
+  st.setupLast = box ? String(box.value || '') : '';
+}
+
+// نفس سلوك سكريبت البايثون: الرسالة المترد عليها بتتشال من البرنامج (من قايمة
+// الاستماع/كروت الاعتماد اللي لسه ماتعمدتش) وبيتسجل إنها اتستبعدت.
+function listenRemoveMessage(id) {
+  const key = String(id || '');
+  if (!key) return false;
+  const st = state.listen;
+  const hit = st.feed.filter((m) => m && String(m.id || '') === key).length;
+  if (hit) {
+    st.feed = st.feed.filter((m) => !(m && String(m.id || '') === key));
+    if (state.view === 'approve') renderApprove();
+  }
+  const lineGone = setupDropLine(key);
+  st.excluded.push({ id: key, at: new Date().toISOString(), feed: hit, line: lineGone });
+  if (hit || lineGone) toast('اتشالت رسالة بأمر «حذف».');
+  return hit > 0 || lineGone;
 }
 
 async function refreshListenerState() {
@@ -2442,7 +2675,7 @@ function listenPayload(p) {
       queueMessage(p);
     }
   } else if (p.ev === 'delete') {
-    st.excluded.push('طلب حذف للرسالة: ' + (p.id || ''));
+    listenRemoveMessage(p.id);
   } else if (p.ev === 'error') {
     toast(p.message || 'خطأ في المستمع', true);
   } else if (p.ev === 'exit') {
@@ -2622,13 +2855,16 @@ function wireEvents() {
     if (file) uploadFilePicked(file);
     e.target.value = '';
   });
+  el('btn-copy-dir').addEventListener('click', copyDataDir);
   el('btn-approve-all').addEventListener('click', approveAll);
   el('btn-approve-undo').addEventListener('click', approveUndoLast);
+  el('setup-text').addEventListener('input', setupResync);
   el('btn-setup-parse').addEventListener('click', setupParse);
   el('btn-setup-save').addEventListener('click', setupSave);
   el('btn-setup-clear').addEventListener('click', () => {
     el('setup-text').value = '';
     state.parsed = [];
+    setupResetTracking();
     renderSetupPreview();
   });
   el('btn-setup-file').addEventListener('click', () => el('setup-file').click());

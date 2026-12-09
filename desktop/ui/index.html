@@ -9,11 +9,6 @@
 <body>
   <div class="app">
     <aside class="rail">
-      <div class="brand">
-        <div class="brand-mark">أ</div>
-        <div class="brand-name">أمة واحدة</div>
-        <div class="brand-sub">سطح المكتب</div>
-      </div>
       <nav class="rail-nav">
         <button class="rail-btn" data-view="listen"><span class="ico">◎</span><span>استماع</span></button>
         <button class="rail-btn" data-view="approve"><span class="ico">✓</span><span>اعتماد</span></button>
@@ -66,7 +61,7 @@
 
       <section id="view-add" class="view" hidden>
         <header class="view-head">
-          <h1 id="add-title">إضافة ذبيحة</h1>
+          <h1 class="add-head-title">بيانات الذبيحة</h1>
           <span class="mode-label">الوضع</span>
           <div class="mode-toggle" id="mode-toggle" role="group" aria-label="الوضع">
             <button type="button" data-mode="dhabaih" class="on"><span class="chk">✓</span>ذبائح</button>
@@ -91,7 +86,7 @@
             <div class="field-row">
               <label class="field small">
                 <span>العدد</span>
-                <input name="quantity" value="1" inputmode="numeric" />
+                <input name="quantity" type="number" min="1" max="999" step="1" value="1" inputmode="numeric" />
               </label>
               <label class="field">
                 <span>النوع</span>
@@ -119,7 +114,7 @@
                 <button type="button" id="btn-add-donor" class="secondary small">+ إضافة متبرع</button>
               </div>
               <div class="donor-cols" aria-hidden="true">
-                <span class="sook-field">الصك</span><span>اللقب</span><span>الاسم</span><span>النوع</span><span></span>
+                <span class="sook-field">الصك</span><span>التمييز</span><span>الاسم</span><span>النوع</span><span></span>
               </div>
               <div id="donors-list"></div>
             </div>
@@ -209,12 +204,8 @@
       </section>
 
       <section id="view-upload" class="view" hidden>
-        <header class="view-head"><h1>رفع</h1></header>
-
         <div class="setup-grid single">
           <div class="card" id="upload-records-card">
-            <h2>السجلات</h2>
-
             <div class="records-row">
               <div class="field btn"><label>&nbsp;</label><button id="btn-upload-file" class="secondary">اختيار ملف</button></div>
               <div class="field path"><label for="upload-file-path">الملف المختار</label>
@@ -230,16 +221,13 @@
               <div class="field small"><label for="upload-to">إلى</label><select id="upload-to"></select></div>
               <div class="field wide"><label for="upload-stray">متفرقة</label><input id="upload-stray" type="text" placeholder="مثال: 3, 7, 12" dir="ltr"></div>
             </div>
-            <p class="muted small-note">الأرقام دي ترتيب السجل في الملف المحمّل (1 لأول سجل)، مش كود الطباعة.</p>
           </div>
         </div>
 
         <div class="card">
-          <h2>الرفع</h2>
           <div class="checks">
             <label class="check"><input type="checkbox" id="use-api" checked> استخدم API</label>
             <label class="check"><input type="checkbox" id="run-background"> العمل في الخلفية</label>
-            <span class="muted small-note">شيل علامة «استخدم API» لو عايز الرفع يمشي من المتصفح نفسه. «العمل في الخلفية» بيفتح المتصفح من غير ما يبان.</span>
           </div>
           <div class="row-end">
             <button id="btn-upload-start" class="primary">بدء الرفع</button>
@@ -258,7 +246,6 @@
               <span id="upload-login-state" class="muted small-note"></span>
             </div>
           </div>
-          <p class="muted small-note">«حذف من الموقع» و«إنشاء PDF» بيشتغلوا على السجلات المختارة (من/إلى أو المتفرقة)، والحذف بيقارن كود كل سجل بالكود اللي على الموقع. لو مفيش تحديد، الحذف بيمسح كل اللي على الموقع. «تحميل PDF» بيجيب ملف الطباعة بتاع الموقع نفسه. ولو الرفع من المتصفح، الموقع بيولّد الكود بنفسه والتطبيق بيحطه في السجل مكان الكود القديم.</p>
           <div class="upload-log-wrap">
             <button id="btn-upload-log-clear" class="upload-log-clear" type="button" title="مسح السجل (اللي على الشاشة بس)" aria-label="مسح السجل">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -292,7 +279,13 @@
           <div class="card">
             <h2>مكان البيانات</h2>
             <p class="muted">كل السجلات محفوظة على جهازك في المجلد ده:</p>
-            <code id="data-dir">…</code>
+            <div class="copy-row">
+              <code id="data-dir">…</code>
+              <button type="button" id="btn-copy-dir" class="icon-copy" title="نسخ المسار" aria-label="نسخ المسار">
+                <svg class="ic-copy" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"/><path fill="currentColor" d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/></svg>
+                <svg class="ic-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg>
+              </button>
+            </div>
             <div class="kv">
               <div><span>عدد السجلات</span><strong id="setup-count">0</strong></div>
               <div><span>الإصدار</span><strong id="setup-version">—</strong></div>
