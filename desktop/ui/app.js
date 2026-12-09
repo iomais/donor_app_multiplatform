@@ -2834,3 +2834,4 @@ boot().catch((err) => {
   console.error(err);
   toast('خطأ في التحميل: ' + err, true);
 });
+// build: desktop rebuild trigger
