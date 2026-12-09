@@ -187,6 +187,16 @@ impl SiteClient {
         }
     }
 
+    /// التوكن من الصفحة، ولو مش موجود نستخدم كوكي XSRF-TOKEN
+    /// (نفس احتياطي `_extract_token` في البايثون).
+    fn page_token(&self, html: &str) -> String {
+        let tok = token_from_html(html);
+        if !tok.is_empty() {
+            return tok;
+        }
+        self.xsrf.trim().to_string()
+    }
+
     // ------------------------------------------------ HTTP
     fn call(
         &mut self,
@@ -336,7 +346,7 @@ impl SiteClient {
             return Err(format!("صفحة الإنشاء رجّعت {}.", res.status));
         }
         let html = res.text();
-        let token = token_from_html(&html);
+        let token = self.page_token(&html);
         if !token.is_empty() {
             self.csrf = token;
         }
@@ -470,7 +480,7 @@ impl SiteClient {
         if page.status >= 400 {
             return Err(format!("صفحة الدخول رجّعت {}.", page.status));
         }
-        let token = token_from_html(&page.text());
+        let token = self.page_token(&page.text());
         if !token.is_empty() {
             self.csrf = token;
         }
@@ -491,7 +501,7 @@ impl SiteClient {
                 false,
                 15,
             )?;
-            let tok = token_from_html(&res.text());
+            let tok = self.page_token(&res.text());
             if !tok.is_empty() {
                 self.csrf = tok;
             }
@@ -633,7 +643,7 @@ impl SiteClient {
             return Err("الجلسة انتهت، ادخل الموقع تاني.".to_string());
         }
         let html = res.text();
-        let token = token_from_html(&html);
+        let token = self.page_token(&html);
         if !token.is_empty() {
             self.csrf = token.clone();
         }
@@ -1289,6 +1299,17 @@ mod tests {
         assert_eq!(rows[0].id, 91);
         assert_eq!(rows[1].code, "AG-0912-08");
         assert_eq!(rows[0].names, "أحمد، سارة");
+    }
+
+    #[test]
+    fn token_falls_back_to_xsrf_cookie() {
+        let mut c = SiteClient::new("u", "p");
+        c.store_set_cookie("XSRF-TOKEN=abc%3Ddef; path=/; secure");
+        assert_eq!(c.page_token("<html></html>"), "abc=def");
+        assert_eq!(
+            c.page_token("<meta name=\"csrf-token\" content=\"PAGE\">"),
+            "PAGE"
+        );
     }
 
     #[test]
