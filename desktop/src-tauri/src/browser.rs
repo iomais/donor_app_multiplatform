@@ -83,11 +83,25 @@ impl BrowserState {
             if headless { "في الخلفية" } else { "ظاهر" }))
     }
 
+    /// يفتح معاينة ذبائح اليوم على الموقع بالمتصفح ويرجّع عددهم.
+    pub fn open_preview(&self, codes: &[String]) -> Result<(String, usize), String> {
+        let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
+        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        b.open_preview(codes)
+    }
+
     /// طباعة صفحة PDF بالمتصفح (لازم يكون شغال ومسجل دخول).
     pub fn print_pdf(&self, url: &str) -> Result<Vec<u8>, String> {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
         let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
         b.print_pdf(url)
+    }
+
+    /// طباعة الصفحة المفتوحة دلوقتي PDF.
+    pub fn print_current_pdf(&self) -> Result<Vec<u8>, String> {
+        let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
+        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        b.print_current_pdf()
     }
 
     pub fn upload(&self, record: &Value, on_behalf: &str, first: bool) -> Result<Value, String> {
@@ -347,17 +361,57 @@ impl Browser {
         Err("NEEDS_LOGIN:المتصفح لسه على صفحة الدخول — الحساب أو كلمة السر مش مقبولين.".into())
     }
 
+    /// يفتح صفحة السجلات (بتفتح على ذبائح اليوم)، يعلّم «تحديد الكل»،
+    /// ويروح لمعاينة الطباعة بالسجلات دي. بيرجّع (لينك المعاينة، العدد).
+    pub fn open_preview(&mut self, codes: &[String]) -> Result<(String, usize), String> {
+        self.navigate(&format!("{}/sacrifices", site()))?;
+        if let Ok(v) = self.eval("location.pathname") {
+            if v.as_str().map(|s| s.contains("/login")).unwrap_or(false) {
+                return Err("NEEDS_LOGIN:الجلسة خلصت والموقع طلب تسجيل دخول تاني.".to_string());
+            }
+        }
+        self.install()?;
+        let script = format!(
+            "window.__donorsTodayPreview({})",
+            serde_json::to_string(codes).map_err(|e| e.to_string())?
+        );
+        let v = self.eval(&script)?;
+        let codes: Vec<String> = v
+            .get("codes")
+            .and_then(|c| c.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default();
+        if codes.is_empty() {
+            return Err("مفيش ذبائح لليوم على الموقع.".to_string());
+        }
+        let query: Vec<String> = codes
+            .iter()
+            .map(|c| format!("codes[]={}", donor_core::site::pct(c)))
+            .collect();
+        let url = format!("{}/sacrifices/preview?{}", site(), query.join("&"));
+        self.navigate(&url)?;
+        Ok((url, codes.len()))
+    }
+
     /// طباعة صفحة من الموقع PDF عن طريق المتصفح نفسه (Page.printToPDF)،
     /// مش حفظ نص الصفحة في ملف.
+    #[allow(dead_code)]
     pub fn print_pdf(&mut self, url: &str) -> Result<Vec<u8>, String> {
         self.navigate(url)?;
-        // نستنى الصور والخطوط تخلص قبل الطباعة
-        std::thread::sleep(Duration::from_millis(900));
+        self.print_current_pdf()
+    }
+
+    /// طباعة الصفحة اللي مفتوحة دلوقتي PDF من غير ما تتنقل تاني.
+    pub fn print_current_pdf(&mut self) -> Result<Vec<u8>, String> {
+        // صفحة المعاينة بتتبني بالجافاسكريبت، فبنستنى الصور والخطوط تخلص
+        std::thread::sleep(Duration::from_millis(2500));
         let v = self.call(
             "Page.printToPDF",
             json!({
                 "printBackground": true,
                 "preferCSSPageSize": true,
+                "paperWidth": 8.27,
+                "paperHeight": 11.69,
                 "marginTop": 0.2,
                 "marginBottom": 0.2,
                 "marginLeft": 0.2,

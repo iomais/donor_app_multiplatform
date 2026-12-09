@@ -228,6 +228,7 @@ impl SiteState {
     /// ملف الطباعة من الموقع (نفس `/sacrifices/preview?ids[]=...`).
     /// لينك صفحة المعاينة + عدد الصفوف (الطباعة بتحصل في المتصفح).
     /// `codes` فاضية = كل اليوم، وغير كده السجلات المختارة بس.
+    #[allow(dead_code)]
     pub async fn print_url(&self, codes: &[String]) -> Result<(String, usize), String> {
         let (user, pass) = self.creds()?;
         let codes = codes.to_vec();

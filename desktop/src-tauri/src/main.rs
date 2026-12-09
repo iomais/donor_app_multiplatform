@@ -434,7 +434,7 @@ fn site_browser_stop(br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>
 /// تحميل PDF: بنفتح صفحة السجلات في المتصفح الافتراضي، والطباعة من نظام
 /// التشغيل هي اللي بتطلع الـ PDF. مفيش مسار تاني.
 #[tauri::command]
-fn site_open_preview() -> Result<String, String> {
+fn site_open_today_preview() -> Result<String, String> {
     let url = format!("{}/sacrifices", site::SITE);
     open_path(&url);
     Ok(url)
@@ -457,15 +457,21 @@ async fn site_print_download(
     // حقيقي — مش بنحفظ نص الصفحة في ملف. `codes` = المدى المختار في تاب
     // الرفع، وفاضي = كل اليوم زي الأول.
     let codes = codes.unwrap_or_default();
-    let (url, count) = site.print_url(&codes).await?;
     let arc = br.inner().clone();
-    let headless = headless.unwrap_or(true);
-    let bytes = tauri::async_runtime::spawn_blocking(move || {
-        arc.ensure(headless, &user, &pass)?;
-        arc.print_pdf(&url)
+    let arc2 = arc.clone();
+    // نافذة ظاهرة زي برنامج البايثون: بيشوف المعاينة بعينه قبل الحفظ
+    let _ = headless;
+    // المتصفح بيفتح صفحة السجلات، بيعلّم صفوف المدى المختار (أو «تحديد الكل»
+    // لذبائح اليوم لو مفيش مدى)، وبعدها بيفتح معاينة الطباعة ويطبعها PDF.
+    let (url, count) = tauri::async_runtime::spawn_blocking(move || {
+        arc.ensure(false, &user, &pass)?;
+        arc.open_preview(&codes)
     })
     .await
     .map_err(|e| e.to_string())??;
+    let bytes = tauri::async_runtime::spawn_blocking(move || arc2.print_current_pdf())
+        .await
+        .map_err(|e| e.to_string())??;
     let dir = {
         let store = state.store.lock().map_err(|e| e.to_string())?;
         store.dir().to_path_buf()
@@ -476,6 +482,7 @@ async fn site_print_download(
         "path": path.to_string_lossy().to_string(),
         "count": count,
         "pdf": true,
+        "preview_url": url,
     }))
 }
 
@@ -764,7 +771,7 @@ fn main() {
             site_delete_codes,
             site_browser_stop,
             site_cancel,
-            site_open_preview,
+            site_open_today_preview,
             site_print_download,
             listener::listen_connect,
             listener::listen_set_group,

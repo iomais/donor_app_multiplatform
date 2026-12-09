@@ -200,3 +200,90 @@ window.__donorsDeleteOne = async function (id) {
     return { ok: false, error: String(e) };
   }
 };
+
+// صفحة السجلات بتفتح على ذبائح اليوم (date_from = date_to = النهارده)،
+// فبنجمع أكواد اللي في الصفحة (وكل صفحاتها) ونعلّم «تحديد الكل» لو موجود،
+// ونرجّع الأكواد عشان نفتح بها معاينة الطباعة — نفس اللي بيتعمل بالإيد.
+window.__donorsTodayPreview = async function (wanted) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const want = (Array.isArray(wanted) ? wanted : []).map((x) => String(x || '').trim()).filter(Boolean);
+  let codes = [];
+  let last = 1;
+  let version = '';
+  try {
+    const el = document.getElementById('app');
+    const pg = JSON.parse((el && el.dataset.page) || '{}');
+    const s = pg.props ? pg.props.sacrifices : null;
+    if (s && Array.isArray(s.data)) codes = s.data.map((x) => String(x.code || '')).filter(Boolean);
+    last = (s && s.meta && s.meta.last_page) || 1;
+    version = pg.version || '';
+  } catch (e) {
+    codes = [];
+  }
+  for (let p = 2; p <= last; p += 1) {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('page', p);
+      const r = await fetch(u.toString(), {
+        headers: {
+          'X-Inertia': 'true',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-Inertia-Version': version,
+        },
+      });
+      const j = await r.json();
+      const d = (j.props && j.props.sacrifices && j.props.sacrifices.data) || [];
+      codes = codes.concat(d.map((x) => String(x.code || '')).filter(Boolean));
+    } catch (e) {
+      break;
+    }
+  }
+  // الكود على الموقع فيه علامات اتجاه مخفية (LRI/PDI/LRM)، فبنقارن بعد تنضيفها
+  const norm = (v) =>
+    String(v || '')
+      .replace(/[\u200e\u200f\u2066-\u2069\u202a-\u202e]/g, '')
+      .replace(/\s+/g, '')
+      .toUpperCase();
+
+  if (want.length) {
+    // مدى محدد: بنعلّم صفوف الأكواد دي بس، ونسيب أي صف تاني فاضي
+    let matched = 0;
+    try {
+      const wantSet = {};
+      want.forEach((c) => {
+        wantSet[norm(c)] = true;
+      });
+      document.querySelectorAll('tbody tr, table tr').forEach((tr) => {
+        const box = tr.querySelector('input[type="checkbox"]');
+        if (!box) return;
+        const txt = norm(tr.innerText);
+        const hit = Object.keys(wantSet).some((w) => w && txt.indexOf(w) >= 0);
+        if (box.checked !== hit) box.click();
+        if (hit) matched += 1;
+      });
+      await sleep(250);
+    } catch (e) {
+      // لو الجدول مختلف، الأكواد نفسها كفاية للمعاينة
+    }
+    // نبعث كود الموقع نفسه لو الكود بتاعنا موجود في الصفحة
+    const byNorm = {};
+    codes.forEach((c) => {
+      byNorm[norm(c)] = c;
+    });
+    const out = want.map((c) => byNorm[norm(c)] || c);
+    return { codes: out, count: out.length, matched: matched, url: location.href, picked: 'range' };
+  }
+  // مفيش مدى: «تحديد الكل» لذبائح اليوم
+  try {
+    const all =
+      document.querySelector('thead input[type="checkbox"]') ||
+      document.querySelector('input[type="checkbox"]');
+    if (all && !all.checked) {
+      all.click();
+      await sleep(250);
+    }
+  } catch (e) {
+    // مفيش تحديد كل — الأكواد كفاية
+  }
+  return { codes, count: codes.length, matched: codes.length, url: location.href, picked: 'today' };
+};

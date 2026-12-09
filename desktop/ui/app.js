@@ -1805,12 +1805,12 @@ async function uploadDownloadPdf() {
   uploadRefreshButtons();
   const eng = uploadEngine();
   uploadLog('=== بدء تحميل ملف الطباعة من الموقع ===');
-  uploadLog('(طباعة PDF من المتصفح' + (eng.headless ? ' في الخلفية)' : ' ظاهر)'), 'dim');
+  uploadLog('(هتفتح صفحة الذبائح في المتصفح — هتشوف المعاينة بنفسك)', 'dim');
   try {
     const codes = uploadRangeCodes();
     uploadLog(codes.length
-      ? '(السجلات المختارة: ' + codes.length + ')'
-      : '(كل سجلات اليوم على الموقع)', 'dim');
+      ? '(هيعلّم على الموقع صفوف المدى المختار بس: ' + codes.length + ')'
+      : '(مفيش مدى: هيعلّم «تحديد الكل» لذبائح اليوم على الموقع)', 'dim');
     const res = await tauri.invoke('site_print_download', { user, pass, headless: eng.headless, codes });
     uploadLog('✅ تم حفظ الملف: ' + res.path + ' (' + res.count + ' ذبيحة)', 'ok');
     toast('تم حفظ ملف الطباعة.');
