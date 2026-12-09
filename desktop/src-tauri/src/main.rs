@@ -161,6 +161,8 @@ fn replace_record_code(
         return Err(format!("مفيش سجل بكود {old_code}."));
     }
     store.save(&records)?;
+    // العداد المحلي بيتعلم بكود الموقع (رقمه ووكيله) عشان ميتولّدش تاني
+    codes::commit_code_serial(&store.codes(), &new_code);
     Ok(records)
 }
 
@@ -309,12 +311,32 @@ async fn site_options(site: tauri::State<'_, site::SiteState>) -> Result<Value, 
     site.load_create_page().await
 }
 
+/// سطر لكل اسم مكرر، جانب البيانات (زي duplicate_names.txt في السكريبت القديم).
+fn write_duplicate_log(state: &tauri::State<'_, AppState>, names: &str, date: &str, record: &Value) {
+    let path = match state.store.lock() {
+        Ok(store) => store.dir().join("duplicate_names.txt"),
+        Err(_) => return,
+    };
+    let code = record
+        .get("code")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let line = format!("الأسماء: {} | التاريخ: {} | السجل: {}\n", names, date, code);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        use std::io::Write;
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
 /// رفع سجل واحد. بيرجّع الكود لما ينجح، والسبب لما يفشل.
 /// engine = "browser" بيمشي بمحرك المتصفح (CDP)، وغير كده الـAPI العادي.
 #[tauri::command]
 async fn site_upload_one(
     site: tauri::State<'_, site::SiteState>,
     br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>,
+    state: tauri::State<'_, AppState>,
     record: Value,
     user: String,
     pass: String,
@@ -337,6 +359,23 @@ async fn site_upload_one(
         return match out {
             Ok(v) => {
                 let ok = v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false);
+                // زي البايثون: كل اسم مكرر بيتسجل في duplicate_names.txt
+                let dup = v.get("duplicate_accepted").and_then(|b| b.as_bool()).unwrap_or(false);
+                if ok && dup {
+                    let date = v
+                        .get("duplicate_date")
+                        .and_then(|d| d.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let names = v
+                        .get("duplicate_names")
+                        .and_then(|d| d.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    write_duplicate_log(&state, &names, &date, &record);
+                }
                 let site_code = v.get("site_code").cloned().unwrap_or(Value::Null);
                 let has_site_code = site_code
                     .as_str()

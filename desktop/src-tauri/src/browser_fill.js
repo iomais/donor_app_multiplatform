@@ -72,13 +72,18 @@ window.__donorsUpload = async function (rec, onBehalf) {
     return true;
   };
   const byName = (n) => document.querySelector('[name="' + n + '"]');
+  // مقارنة النص زي div:has-text في Playwright: من غير محارف اتجاه وفروق مسافات
+  const normText = (s) => String(s == null ? '' : s)
+    .replace(/[\u200e\u200f\u2066-\u2069\u202a-\u202e\u061c]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   const pickSelect = (el, wanted) => {
     if (!el || !wanted) return false;
-    const want = String(wanted).trim();
+    const want = normText(wanted);
     const opts = Array.from(el.options || []);
-    const hit = opts.find((o) => (o.textContent || '').trim() === want)
-      || opts.find((o) => (o.textContent || '').includes(want))
-      || opts.find((o) => String(o.value) === want);
+    const hit = opts.find((o) => normText(o.textContent) === want)
+      || opts.find((o) => normText(o.textContent).includes(want))
+      || opts.find((o) => normText(o.value) === want);
     if (!hit) return false;
     setVal(el, hit.value);
     return true;
@@ -102,25 +107,106 @@ window.__donorsUpload = async function (rec, onBehalf) {
   setField(['on_behalf'], onBehalf || '', false);
   if (rec.body_text && rec.body_text !== '??') setField(['prayer'], rec.body_text, false);
 
-  // صفوف المُهدين: نضغط زر الإضافة لحد ما العدد يوصل
+  // عدد صفوف المتبرعين من أسماء الراديو الحقيقية على الموقع: donors.0.gender
+  const rowCount = () => {
+    const idx = new Set();
+    document.querySelectorAll('input[type="radio"][name^="donors."]').forEach((el) => {
+      const m = /^donors\.(\d+)\.gender$/.exec(el.name || '');
+      if (m) idx.add(Number(m[1]));
+    });
+    return idx.size ? Math.max(...idx) + 1 : 0;
+  };
+  // زر «إضافة» بتاع المتبرعين: آخر button.btn.btn-sm نصه فيه إضافة (زي البايثون)
+  const findAddBtn = () => {
+    const list = Array.from(document.querySelectorAll('button.btn.btn-sm'))
+      .filter((b) => (b.textContent || '').includes('إضافة'));
+    return list.length ? list[list.length - 1] : null;
+  };
+  // الحقول اللي مالهاش name على الموقع: بنوصلها بالـplaceholder ورقم المتبرع
+  const nthInput = (ph, i) => {
+    const list = Array.from(document.querySelectorAll('input[placeholder="' + ph + '"]'));
+    return list[i] || null;
+  };
+  const waitFor = async (fn, ms) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const v = fn();
+      if (v) return v;
+      await sleep(150);
+    }
+    return fn();
+  };
+  // النوع: ذكر = 1 وأنثى = 2. الفاضي بيعتبر ذكر زي البايثون (default).
+  const genderValue = (d) => {
+    const g = String(d && d.gender != null ? d.gender : '').trim();
+    return (g === '' || g === 'ذكر' || g === 'm' || g === 'male') ? '1' : '2';
+  };
+  const pickGender = async (i, val) => {
+    if (!val) return false;
+    const sel = 'input[type="radio"][name="donors.' + i + '.gender"][value="' + val + '"]';
+    const el = await waitFor(() => document.querySelector(sel), 2000);
+    if (!el) return false;
+    el.click();
+    await sleep(120);
+    return el.checked === true;
+  };
+  // الصكوك: الـselect المخفي اللي فيه خيار «الصكوك»، رقمه = رقم المتبرع.
+  // زي البايثون: نضغط الزر اللي جنبه ونختار النص، ولو مظبطش نضبط القيمة مباشرة.
+  const pickSook = async (i, value) => {
+    const want = String(value == null ? '' : value).trim();
+    if (!want || want === '0') return true;
+    const selects = Array.from(document.querySelectorAll('select.sr-only')).filter((s) =>
+      Array.from(s.options || []).some((o) => (o.textContent || '').includes('الصكوك')));
+    const el = selects[i];
+    if (!el) return false;
+    try {
+      const sib = el.nextElementSibling;
+      const btn = sib && sib.tagName === 'BUTTON' ? sib
+        : (el.parentElement ? el.parentElement.querySelector('button') : null);
+      if (btn) {
+        btn.click();
+        await sleep(300);
+        const same = Array.from(document.querySelectorAll('div,span,li,button,a'))
+          .filter((n) => normText(n.textContent) === want && n.offsetParent !== null);
+        const opt = same.length ? same[same.length - 1] : null;
+        if (opt) {
+          opt.click();
+          await sleep(150);
+        }
+      }
+    } catch (e) {
+      // بنكمل بالطريقة البديلة تحت
+    }
+    if (String(el.value) !== want) setVal(el, want);
+    return String(el.value) === want;
+  };
+
   const donors = Array.isArray(rec.donors) ? rec.donors : [];
-  const rowCount = () => document.querySelectorAll('[name^="donors["]').length
-    ? Math.max(...Array.from(document.querySelectorAll('[name^="donors["]')).map((e) => {
-      const m = /donors\[(\d+)\]/.exec(e.name); return m ? Number(m[1]) + 1 : 0;
-    })) : 0;
-  const addBtn = Array.from(document.querySelectorAll('button, a')).find((b) => {
-    const t = (b.textContent || '').trim();
-    return t === '+' || t.includes('إضافة') || t.includes('اضافة') || (b.getAttribute('title') || '').includes('إضافة');
-  });
   let guard = 0;
-  while (rowCount() < donors.length && addBtn && guard < 20) { addBtn.click(); await sleep(150); guard += 1; }
-  donors.forEach((d, i) => {
-    setField(['donors[' + i + '][name]'], d.name || '', false);
-    setField(['donors[' + i + '][discrimination]'], d.title2 || '', false);
-    const g = String(d.gender || '').trim();
-    setField(['donors[' + i + '][gender]'], (g === 'ذكر' || g === 'm' || g === 'male') ? '1' : '2', false);
-    if (d.sook) setField(['donors[' + i + '][quota]'], d.sook, false);
-  });
+  while (rowCount() < donors.length && guard < 20) {
+    const addBtn = findAddBtn();
+    if (!addBtn) break;
+    addBtn.click();
+    await sleep(250);
+    guard += 1;
+  }
+  if (rowCount() < donors.length) missing.push('donor rows');
+  for (let i = 0; i < donors.length; i += 1) {
+    const d = donors[i] || {};
+    if (d.title2) {
+      const t2 = nthInput('التمييز', i);
+      if (t2) setVal(t2, d.title2);
+      else missing.push('donors[' + i + '].title2');
+    }
+    const nm = nthInput('الإسم', i);
+    if (nm) setVal(nm, d.name || '');
+    else missing.push('donors[' + i + '].name');
+    const gv = genderValue(d);
+    if (!(await pickGender(i, gv))) missing.push('donors[' + i + '].gender');
+    if (d.sook) {
+      if (!(await pickSook(i, d.sook))) missing.push('donors[' + i + '].quota');
+    }
+  }
 
   const codeEl = byName('code');
   const form = (byName('category_id') || byName('category') || codeEl || document.body).closest('form');
@@ -143,6 +229,19 @@ window.__donorsCodeNote = function () {
   );
 };
 
+// حالة خانة الكود: رسالة التوليد التلقائي، أو خانة كود جاهزة بقيمة من الموقع.
+// الموقع مش بيولّد تلقائي لكل التصنيفات، فالاتنين معناهم إن الفورم جاهز للحفظ.
+window.__donorsCodeState = function () {
+  const el = document.querySelector('[name="code"]');
+  const value = el ? String(el.value || '').trim() : '';
+  return {
+    note: window.__donorsCodeNote ? window.__donorsCodeNote() : false,
+    input: !!el,
+    value,
+    ready: (window.__donorsCodeNote ? window.__donorsCodeNote() : false) || (!!el && value !== ''),
+  };
+};
+
 // الإرسال: بنضغط زرار الحفظ بعد ما الشرط يتحقق.
 window.__donorsSubmit = function () {
   const byName = (n) => document.querySelector('[name="' + n + '"]');
@@ -157,6 +256,50 @@ window.__donorsSubmit = function () {
   } else if (submit) submit.click();
   else return { ok: false, submitted: false, message: 'مفيش زرار إرسال في صفحة الإنشاء.' };
   return { ok: true, submitted: true };
+};
+
+// أخطاء الموقع من props بتاعة Inertia (errors) + رسايل الفلاش + أي نص خطأ ظاهر
+// في الفورم. ده المصدر الحقيقي لسبب الرفض بدل التخمين من نص الصفحة.
+window.__donorsErrors = function () {
+  const out = { errors: {}, flash: {}, fields: [], shown: [], url: location.href };
+  const el = document.querySelector('[data-page]') || document.getElementById('app');
+  if (!el) return out;
+  let page = null;
+  try {
+    page = JSON.parse(el.getAttribute('data-page') || '{}');
+  } catch (e) {
+    return out;
+  }
+  const props = (page && page.props) || {};
+  const errs = props.errors || {};
+  if (errs && typeof errs === 'object') {
+    Object.keys(errs).forEach((k) => {
+      const v = errs[k];
+      const msg = Array.isArray(v) ? v.join(' / ') : String(v == null ? '' : v);
+      if (!String(msg).trim()) return;
+      out.errors[k] = String(msg).trim();
+      out.fields.push(k);
+    });
+  }
+  const flash = props.flash || {};
+  if (flash && typeof flash === 'object') {
+    ['error', 'errors', 'danger', 'warning', 'success', 'message', 'status'].forEach((k) => {
+      if (!flash[k]) return;
+      const v = flash[k];
+      const msg = Array.isArray(v) ? v.join(' / ') : String(v);
+      if (msg.trim()) out.flash[k] = msg.trim();
+    });
+  }
+  // رسايل الخطأ المرسومة جوه الفورم (لو الصفحة مابتحطش errors في الـprops)
+  const seen = {};
+  Array.from(document.querySelectorAll('.text-red-500, .text-red-600, .text-danger, [class*="error"]')).forEach((n) => {
+    const t = (n.innerText || '').trim();
+    if (!t || t.length > 300 || seen[t]) return;
+    seen[t] = true;
+    out.shown.push(t);
+  });
+  out.shown = out.shown.slice(0, 8);
+  return out;
 };
 
 // صفوف صفحة السجلات: الـ id والكود ونص الصف (للمقارنة بالكود).

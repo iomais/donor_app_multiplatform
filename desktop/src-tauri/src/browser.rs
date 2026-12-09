@@ -473,27 +473,48 @@ impl Browser {
             }
         }
         self.install()?;
+        // خريطة التصنيف نفسها اللي البايثون بيطبقها قبل ما يدور على الخيار
+        let rec = mapped_category(record);
         let script = format!(
             "window.__donorsUpload({}, {})",
-            serde_json::to_string(record).map_err(|e| e.to_string())?,
+            serde_json::to_string(&rec).map_err(|e| e.to_string())?,
             serde_json::to_string(on_behalf).map_err(|e| e.to_string())?
         );
         let v = self.eval(&script)?;
         if v.get("filled").and_then(|b| b.as_bool()) != Some(true) {
             return Ok(v);
         }
-        // زي السكريبت القديم: أول سجل بيدوس حفظ على طول، والباقي بيستنى رسالة
-        // «سيتم توليد الكود تلقائياً» من غير مهلة، و«إيقاف» بيقطع الانتظار.
+        // زي السكريبت القديم: أول سجل بيدوس حفظ على طول، والباقي بيستنى «سيتم
+        // توليد الكود تلقائياً». بس الموقع مش بيولّد تلقائي لكل التصنيفات: في
+        // تصنيفات بتسيب خانة كود جاهزة بقيمة من عنده، ودي كمان معناها إن الفورم
+        // جاهز. لو الحالتين مظهرّوش في 15 ثانية السجل بيتخطى بدل ما نعلّق.
+        let mut prefill_code = String::new();
         if !first {
-            loop {
+            let wait_until = Instant::now() + Duration::from_secs(15);
+            let mut seen = false;
+            while Instant::now() < wait_until {
                 if cancel.load(Ordering::SeqCst) {
                     return Ok(json!({ "ok": false, "submitted": false, "message": "اتوقف قبل الحفظ." }));
                 }
-                let note = self.eval("window.__donorsCodeNote()")?;
-                if note.as_bool() == Some(true) {
-                    break;
+                if let Ok(st) = self.eval("window.__donorsCodeState ? window.__donorsCodeState() : {}") {
+                    let ready = st.get("ready").and_then(|b| b.as_bool()).unwrap_or(false);
+                    let value = st.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    if ready {
+                        if !value.is_empty() {
+                            prefill_code = value;
+                        }
+                        seen = true;
+                        break;
+                    }
                 }
                 std::thread::sleep(Duration::from_millis(500));
+            }
+            if !seen {
+                return Ok(json!({
+                    "ok": false,
+                    "submitted": false,
+                    "message": "لا رسالة «سيتم توليد الكود تلقائياً» ولا خانة كود جاهزة خلال 15 ثانية، فالسجل ده اتخطى."
+                }));
             }
         }
         let sub = self.eval("window.__donorsSubmit()")?;
@@ -505,17 +526,24 @@ impl Browser {
         let mut settled = false;
         let mut accepted_duplicate = false;
         let mut tries = 0u32;
-        // لو الموقع عرض تنبيه «اسم مكرر» بنوافق عليه مرة واحدة (زي السكريبت القديم)
+        // لو الموقع عرض تنبيه «اسم مكرر» بنوافق عليه (زي السكريبت القديم: آخر
+        // زر نصه موافق/نعم/تأكيد)، وبنسجّل التاريخ اللي الموقع بيظهره.
         let confirm_js = r#"(() => {
-  const btns = Array.from(document.querySelectorAll('button'));
-  const b = btns.find((x) => {
+  const want = /موافق|نعم|تأكيد|^ok$|^yes$/i;
+  const btns = Array.from(document.querySelectorAll('button')).filter((x) => {
     const t = (x.textContent || '').trim();
-    return /^(موافق|نعم|تأكيد|OK|Yes)$/i.test(t) && x.offsetParent !== null;
+    return t && want.test(t) && x.offsetParent !== null;
   });
+  const b = btns.length ? btns[btns.length - 1] : null;
   if (!b) return 0;
   b.click();
   return 1;
 })()"#;
+        let date_js = r#"(() => {
+  const s = document.querySelector('span.text-teal-500');
+  return s ? String(s.innerText || '').trim() : '';
+})()"#;
+        let mut duplicate_date = String::new();
         while Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(400));
             tries += 1;
@@ -526,7 +554,10 @@ impl Browser {
                     break;
                 }
             }
-            if tries >= 8 && !accepted_duplicate {
+            if tries >= 2 && !accepted_duplicate {
+                if let Ok(d) = self.eval(date_js) {
+                    duplicate_date = d.as_str().unwrap_or("").trim().to_string();
+                }
                 if let Ok(v) = self.eval(confirm_js) {
                     if v.as_i64() == Some(1) {
                         accepted_duplicate = true;
@@ -538,24 +569,65 @@ impl Browser {
             .eval("(document.body && document.body.innerText || '').slice(0, 600)")
             .unwrap_or(Value::Null);
         let txt = text.as_str().unwrap_or("");
-        let bad = regex::Regex::new("(?i)خطأ|error|مطلوب|required|invalid")
-            .map(|r| r.is_match(txt))
-            .unwrap_or(false)
-            && !regex::Regex::new("نجاح|تم ")
-                .map(|r| r.is_match(txt))
-                .unwrap_or(false);
-        // كود الموقع للسجل ده (المتصفح هو اللي بيولّده) — بعد ما نقرا نص الصفحة
-        let site_code = if settled && !bad {
-            self.match_new_code(&before, record)
+        // سبب الرفض الحقيقي: props.errors بتاعة Inertia (وكمان رسايل الفلاش ونص
+        // الخطأ الظاهر). بنقراه في الحالتين — الصفحة اللي ماتنقّلتش والصفحة اللي رجعت.
+        let site_err = self.site_errors();
+        let err_text = errors_text(&site_err);
+        let rejected: Vec<String> = site_err
+            .get("fields")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default();
+        // الرفض الحقيقي هو props.errors أو رسالة فلاش خطأ من الموقع نفسه.
+        // مفيش مسح لنص الصفحة: كلمة زي «مطلوب» في أي حتة مش دليل على رفض.
+        let bad = !err_text.is_empty();
+        let message = if bad {
+            format!("الموقع رفض السجل: {err_text}")
+        } else if !settled {
+            "الصفحة مردّتش بعد الإرسال، بس مفيش رسالة رفض من الموقع.".to_string()
         } else {
-            None
+            String::new()
         };
+        // كود الموقع الرسمي: بيتقري من صفحة السجلات بعد الحفظ (مصدر الحقيقة)،
+        // ومنضف بـnorm_code. لو الـdiff مش واضح، بنستخدم الكود اللي الموقع كان
+        // كاتبه في الخانة بنفسه (مش كود من عندنا).
+        let site_code = if bad {
+            None
+        } else {
+            self.match_new_code(&before, record)
+                .or_else(|| {
+                    if prefill_code.is_empty() {
+                        None
+                    } else {
+                        Some(prefill_code.clone())
+                    }
+                })
+                .map(|c| crate::site::norm_code(&c))
+                .filter(|c| !c.is_empty())
+        };
+        let names_str = record
+            .get("donors")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|d| d.get("name").and_then(|n| n.as_str()))
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<String>>()
+                    .join(" و")
+            })
+            .unwrap_or_default();
         Ok(json!({
-            "ok": settled && !bad,
-            "message": if settled { "" } else { "الصفحة مردّتش بعد الإرسال." },
-            "page_text": txt,
+            "ok": !bad,
+            "settled": settled,
+            "message": message,
+            "page_text": excerpt(txt, 300),
+            "errors": site_err,
+            "rejected_fields": rejected,
             "missing": v.get("missing").cloned().unwrap_or(Value::Null),
             "duplicate_accepted": accepted_duplicate,
+            "duplicate_date": duplicate_date,
+            "duplicate_names": names_str,
             "site_code": site_code.map(Value::String).unwrap_or(Value::Null),
         }))
     }
@@ -581,46 +653,18 @@ impl Browser {
         Ok(out)
     }
 
-    /// كود السجل من صفحة السجل نفسه (لو الموقع فتحها بعد الحفظ).
-    fn code_from_page(&mut self) -> Result<Option<String>, String> {
-        let raw = self.eval(
-            "(() => { const el = document.getElementById('app'); return el ? (el.getAttribute('data-page') || '') : ''; })()",
-        )?;
-        let s = raw.as_str().unwrap_or("");
-        if s.is_empty() {
-            return Ok(None);
-        }
-        let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
-        let props = v.get("props").cloned().unwrap_or(Value::Null);
-        for key in ["sacrifice", "record", "data"] {
-            if let Some(code) = props
-                .get(key)
-                .and_then(|o| o.get("code"))
-                .and_then(|c| c.as_str())
-            {
-                let code = code.trim().to_string();
-                if !code.is_empty() {
-                    return Ok(Some(code));
-                }
-            }
-        }
-        Ok(None)
+    /// أخطاء الصفحة الحالية: props.errors + رسايل الفلاش + نص الخطأ الظاهر في
+    /// الفورم (السكربت محقون من جديد لأن التنقل بيمسحه).
+    fn site_errors(&mut self) -> Value {
+        let _ = self.install();
+        self.eval("window.__donorsErrors ? window.__donorsErrors() : {}")
+            .unwrap_or(Value::Null)
     }
 
-    /// كود الموقع للسجل اللي لسه اترفع: من صفحة السجل لو اتفتحت، وإلا الفرق بين
-    /// أكواد صفحة السجلات قبل وبعد. لو مش واضح بيرجّع None (مبنخمّنش).
+    /// كود الموقع للسجل اللي لسه اترفع: الفرق بين أكواد صفحة السجلات قبل وبعد
+    /// الحفظ. بيتقري من صفحة السجلات بس، لأن صفحة الإنشاء فيها كود معاينة مش
+    /// كود السجل. لو مش واضح بيرجّع None (مبنخمّنش).
     fn match_new_code(&mut self, before: &[String], record: &Value) -> Option<String> {
-        let is_show = self
-            .eval("location.href")
-            .ok()
-            .and_then(|v| v.as_str().map(|s| s.to_string()))
-            .map(|u| regex::Regex::new(r"/sacrifices/\d+").map(|r| r.is_match(&u)).unwrap_or(false))
-            .unwrap_or(false);
-        if is_show {
-            if let Ok(Some(code)) = self.code_from_page() {
-                return Some(code);
-            }
-        }
         let rows = self.list_rows().ok()?;
         let fresh: Vec<(String, String)> = rows
             .into_iter()
@@ -728,6 +772,76 @@ impl Browser {
 }
 
 // ------------------------------------------------------------- مساعدات
+
+/// خريطة التصنيف نفسها اللي البايثون بيطبقها قبل البحث عن الخيار
+/// (UPLOAD_CATEGORY_MAP). مسار الـAPI بيطبقها جوه resolve_category_id،
+/// ومسار المتصفح بيحتاجها هنا قبل ما السكربت يدور على نص الخيار.
+fn mapped_category(record: &Value) -> Value {
+    let mut rec = record.clone();
+    let cat = rec
+        .get("category")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if cat.is_empty() {
+        return rec;
+    }
+    let mapped = donor_core::tables::UPLOAD_CATEGORY_MAP
+        .iter()
+        .find(|(k, _)| *k == cat)
+        .map(|(_, v)| v.to_string())
+        .unwrap_or(cat);
+    if let Some(obj) = rec.as_object_mut() {
+        obj.insert("category".into(), Value::String(mapped));
+    }
+    rec
+}
+
+/// نص أخطاء الموقع بالعربي: «الحقل: الرسالة» من props.errors، وبعدها رسايل
+/// الفلاش، ولو مفيش حاجة منهم نستخدم نص الخطأ الظاهر في الفورم.
+fn errors_text(err: &Value) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(map) = err.get("errors").and_then(|v| v.as_object()) {
+        for (field, msg) in map {
+            let m = msg.as_str().unwrap_or("").trim().to_string();
+            if m.is_empty() {
+                continue;
+            }
+            parts.push(format!("{field}: {m}"));
+        }
+    }
+    if let Some(map) = err.get("flash").and_then(|v| v.as_object()) {
+        for (_key, msg) in map {
+            let m = msg.as_str().unwrap_or("").trim().to_string();
+            if m.is_empty() || parts.iter().any(|p| p.contains(&m)) {
+                continue;
+            }
+            parts.push(m);
+        }
+    }
+    if parts.is_empty() {
+        if let Some(list) = err.get("shown").and_then(|v| v.as_array()) {
+            for msg in list {
+                let m = msg.as_str().unwrap_or("").trim().to_string();
+                if !m.is_empty() && !parts.iter().any(|p| p.contains(&m)) {
+                    parts.push(m);
+                }
+            }
+        }
+    }
+    parts.join(" | ")
+}
+
+/// أول `max` حرف من نص الصفحة في سطر واحد (للسجل، مش للتخزين).
+fn excerpt(text: &str, max: usize) -> String {
+    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one_line.chars().count() <= max {
+        one_line
+    } else {
+        let cut: String = one_line.chars().take(max).collect();
+        format!("{cut}…")
+    }
+}
 
 fn find_browser() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("DONORS_BROWSER") {

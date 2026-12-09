@@ -1138,8 +1138,8 @@ function renderApprove() {
   refreshApproveUndo();
   list.forEach((rec) => {
     const card = document.createElement('article');
-    const missing = donorGenderMissing(rec);
-    card.className = 'approve-card' + (missing ? ' needs-gender' : '');
+    const missing = recordMissingFields(rec);
+    card.className = 'approve-card' + (missing.length ? ' needs-gender' : '');
     card.dataset.code = rec.code || '';
     const lines = cardLines(rec);
     let donorIdx = -1;
@@ -1158,9 +1158,9 @@ function renderApprove() {
         <span class="paper-date">${dateLabel(rec.timestamp)}</span>
       </div>
       <div class="approve-body">${body}</div>
-      ${missing ? '<p class="approve-warn">حدد نوع المتبرع (ذكر/أنثى) قبل الاعتماد.</p>' : ''}
+      ${missing.length ? '<p class="approve-warn">مش هينفع يتعمد، ناقص: ' + escapeHtml(missing.join('، ')) + '</p>' : ''}
       <div class="approve-actions">
-        <button class="primary small" data-act="approve">اعتماد</button>
+        <button class="primary small" data-act="approve"${missing.length ? ' disabled title="ناقص: ' + escapeHtml(missing.join('، ')) + '"' : ''}>اعتماد</button>
         <button class="secondary small" data-act="drop">حذف</button>
       </div>`;
     card.querySelector('[data-act="approve"]').addEventListener('click', () => approveRecord(rec));
@@ -1261,6 +1261,40 @@ function donorGenderMissing(rec) {
   return donors.some((d) => !genderOf(d));
 }
 
+// الحقول اللي بتمنع الاعتماد: التصنيف، نوع الذبيحة، الغرض، العدد، اسم كل متبرع
+// ونوعه. الباقي (التعاون، الدعاء، التمييز، الصك، طباعة الدعاء) اختياري ومش
+// بيمنع الاعتماد.
+function recordMissingFields(rec) {
+  const r = rec || {};
+  const out = [];
+  if (!String(r.category || '').trim()) out.push('التصنيف');
+  if (!String(r.animal || '').trim()) out.push('نوع الذبيحة');
+  if (!String(r.purpose || '').trim()) out.push('الغرض');
+  const qty = parseInt(String(r.quantity == null ? '' : r.quantity).replace(/[^\d-]/g, ''), 10);
+  if (!Number.isFinite(qty) || qty < 1) out.push('العدد');
+  const donors = Array.isArray(r.donors) ? r.donors : [];
+  if (!donors.length) out.push('المتبرعين');
+  donors.forEach((d, i) => {
+    const who = donors.length > 1 ? 'المتبرع ' + (i + 1) : 'المتبرع';
+    if (!String((d && d.name) || '').trim()) out.push('اسم ' + who);
+    if (!genderOf(d)) out.push('نوع ' + who);
+  });
+  return out;
+}
+
+// نفس الحاجة لكارت الرسالة: كل السجلات اللي جوّاها
+function messageMissingFields(msg) {
+  const list = (msg && msg.recs && msg.recs.length) ? msg.recs : (msg && msg.rec ? [msg.rec] : []);
+  const out = [];
+  list.forEach((rec, i) => {
+    const miss = recordMissingFields(rec);
+    if (!miss.length) return;
+    const prefix = list.length > 1 ? 'السجل ' + (i + 1) + ': ' : '';
+    miss.forEach((x) => out.push(prefix + x));
+  });
+  return out;
+}
+
 // مفتاح صغير (ذكر / أنثى) في آخر سطر المتبرع، على قد السطر
 function genderToggle(d, idx) {
   const g = genderOf(d);
@@ -1356,6 +1390,7 @@ function renderApproveMessages() {
     // أول سطر: رقم التسلسل، بعدين الوكيل اللي التحليل طلعه، بعدين | والمتعاون
     // مفيش أي اسم من واتس اب (Pushname) على الكارت
     const rec = m.rec || {};
+    const msgMiss = messageMissingFields(m);
     const agent = (rec.category || '').trim();
     const coop = (rec.coop || '').trim();
     const agentPart = agent ? '<strong>' + escapeHtml(agent) + '</strong>' : '';
@@ -1429,10 +1464,11 @@ function renderApproveMessages() {
       <p class="msg-title-line">${escapeHtml(titleLine(m.rec || {}))}</p>
       ${donorsBlock(m.rec || {})}
       ${notesBlock(m.rec || {})}
+      ${msgMiss.length ? '<p class="approve-warn">مش هينفع يتعمد، ناقص: ' + escapeHtml(msgMiss.join('، ')) + '</p>' : ''}
       <div class="msg-actions">
         <span class="msg-slaughter">${escapeHtml(slaughterText(m.rec || {}))}</span>
         <span class="msg-actions-btns">
-          <button class="primary small" data-act="approve">اعتماد</button>
+          <button class="primary small" data-act="approve"${msgMiss.length ? ' disabled title="ناقص: ' + escapeHtml(msgMiss.join('، ')) + '"' : ''}>اعتماد</button>
           <button class="secondary small" data-act="edit">تعديل</button>
           <button class="secondary small danger" data-act="delete">حذف</button>
         </span>
@@ -1749,6 +1785,9 @@ function slaughterFutureDay(msg) {
 
 async function approveMessage(msg) {
   if (demo) return toast('وضع المعاينة: الاعتماد بيشتغل داخل التطبيق على ويندوز.', true);
+  // مفيش اعتماد لرسالة فيها سجل ناقص بيانات
+  const miss = messageMissingFields(msg);
+  if (miss.length) return toast('مش هينفع يتعمد، ناقص: ' + miss.join('، '), true);
   // توصية الذبح فيها يوم لسه ما جاش: نسأل قبل الاعتماد
   const later = slaughterFutureDay(msg);
   if (later) {
@@ -1782,10 +1821,11 @@ async function approveMessage(msg) {
 }
 
 async function approveRecord(rec) {
-  if (donorGenderMissing(rec)) {
+  const miss = recordMissingFields(rec);
+  if (miss.length) {
     const card = document.querySelector('.approve-card[data-code="' + (rec.code || '') + '"]');
     if (card) card.classList.add('needs-gender');
-    return toast('حدد نوع المتبرع (ذكر/أنثى) قبل الاعتماد.', true);
+    return toast('مش هينفع يتعمد، ناقص: ' + miss.join('، '), true);
   }
   approveUndoPush({
     kind: 'approve', label: 'اعتماد ' + (rec.code || 'بطاقة'),
@@ -1822,19 +1862,19 @@ function pendingMessages() {
 }
 
 // «اعتماد الكل» بيعمل على الكروت اللي على الشاشة: كروت الرسائل + كروت
-// السجلات اللي حالتها «مراجعة». الناقص نوعه بيتخطى في الحالتين.
+// السجلات اللي حالتها «مراجعة». الناقص بياناته بيتخطى في الحالتين.
 async function approveAll() {
   const msgs = pendingMessages();
   const recs = pendingRecords();
   if (!msgs.length && !recs.length) return toast('مفيش بطاقات بانتظار الاعتماد.', true);
-  const msgReady = msgs.filter((m) => !donorGenderMissing(m.rec));
-  const recReady = recs.filter((rec) => !donorGenderMissing(rec));
+  const msgReady = msgs.filter((m) => !messageMissingFields(m).length);
+  const recReady = recs.filter((rec) => !recordMissingFields(rec).length);
   const blocked = (msgs.length - msgReady.length) + (recs.length - recReady.length);
   const total = msgReady.length + recReady.length;
-  if (!total) return toast('مفيش بطاقة جاهزة: كل البطاقات ناقصة نوع المتبرع.', true);
+  if (!total) return toast('مفيش بطاقة جاهزة: كل البطاقات ناقصة بيانات.', true);
   const future = msgReady.filter((m) => slaughterFutureDay(m)).length;
   const notes = [];
-  if (blocked) notes.push(blocked + ' بطاقة ناقصة النوع هتتخطى');
+  if (blocked) notes.push(blocked + ' بطاقة ناقصة بيانات هتتخطى');
   if (future) notes.push(future + ' رسالة فيها يوم ذبح لسه ما جاش');
   const question = 'اعتماد ' + total + ' بطاقة؟' +
     (notes.length ? '\n(' + notes.join('، ') + ')' : '');
@@ -1880,7 +1920,7 @@ async function approveAll() {
   approveUndoPush(step);
   renderApprove();
   toast(blocked
-    ? 'اتعمد ' + total + '، و' + blocked + ' ناقصة النوع اتخطّت.'
+    ? 'اتعمد ' + total + '، و' + blocked + ' ناقصة بيانات اتخطّت.'
     : 'تم اعتماد ' + total + ' بطاقة.');
 }
 
@@ -2125,6 +2165,24 @@ async function uploadLogin() {
   }
 }
 
+// كلام الموقع من الرد: رسايل الفلاش (نجاح/تنبيه) لو موجودة
+function uploadSiteSaid(res) {
+  const det = (res && res.detail) || {};
+  const err = det.errors || {};
+  const flash = err.flash || {};
+  const said = Object.keys(flash).map((k) => String(flash[k] || '').trim()).filter(Boolean);
+  return said.join(' | ');
+}
+
+// تفاصيل رفض الموقع: اسم الحقل اللي اترفض + نص الصفحة زي ما رجع
+function uploadSiteDetail(res, rec) {
+  const det = (res && res.detail) || {};
+  const fields = Array.isArray(det.rejected_fields) ? det.rejected_fields.filter(Boolean) : [];
+  if (fields.length) uploadLog('الحقول اللي الموقع رفضها: ' + fields.join(' , '), 'bad');
+  const text = det.page_text ? String(det.page_text).trim() : '';
+  if (text) uploadLog('نص الصفحة من الموقع: ' + text.slice(0, 200), 'dim');
+}
+
 async function uploadStart() {
   if (upload.mode !== 'idle') return;
   const list = uploadTargets();
@@ -2177,9 +2235,13 @@ async function uploadStart() {
         state.records = await tauri.invoke('set_status', { code, status: 'مرفوع' });
         ok += 1;
         uploadLog('تم رفع سجل ' + numberOf(rec) + ' (كود ' + code + ').', 'ok');
+        // كلام الموقع نفسه لو قال حاجة (نجاح/تنبيه) — عشان يبان في السجل
+        const said = uploadSiteSaid(res);
+        if (said) uploadLog('الموقع قال: ' + said, 'dim');
       } else {
         bad += 1;
         uploadLog('فشل سجل ' + numberOf(rec) + ' (كود ' + rec.code + '): ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');
+        uploadSiteDetail(res, rec);
         // مفيش تسجيل دخول: بنوقف الرفع كله من أول محاولة بدل ما نلف على السجلات
         if (res && res.needs_login) { needLogin = true; break; }
       }

@@ -1139,8 +1139,9 @@ fn gender_code(donor: &Value) -> String {
     match donor.get("gender") {
         None | Some(Value::Null) => "1".to_string(),
         Some(v) => {
-            let g = v.as_str().unwrap_or("");
-            if g == "ذكر" {
+            let g = v.as_str().unwrap_or("").trim();
+            // الفاضي = ذكر زي البايثون (default)، ونفس قاعدة مسار المتصفح
+            if g.is_empty() || g == "ذكر" || g == "m" || g == "male" {
                 "1".to_string()
             } else {
                 "2".to_string()
