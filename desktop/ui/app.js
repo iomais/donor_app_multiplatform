@@ -637,6 +637,53 @@ async function setupLoadFile(file) {
 }
 
 // ---------- اعتماد ----------
+// سجل خطوات تاب الاعتماد (اعتماد/حذف/اعتماد الكل) عشان زر التراجع
+const approveUndo = [];
+const APPROVE_UNDO_MAX = 25;
+
+function approveUndoPush(step) {
+  approveUndo.push(step);
+  if (approveUndo.length > APPROVE_UNDO_MAX) approveUndo.shift();
+  refreshApproveUndo();
+}
+
+function refreshApproveUndo() {
+  const btn = el('btn-approve-undo');
+  if (!btn) return;
+  btn.disabled = approveUndo.length === 0;
+  btn.title = approveUndo.length
+    ? 'تراجع عن آخر خطوة (' + approveUndo[approveUndo.length - 1].label + ')'
+    : 'مفيش خطوة تترجع';
+}
+
+// خطوة واحدة للخلف: بترجع حالة السجلات اللي اتغيرت في آخر خطوة
+async function approveUndoLast() {
+  const step = approveUndo.pop();
+  if (!step) return;
+  for (const item of step.items) {
+    if (demo) {
+      const rec = state.records.find((r) => (r.code || '') === item.code);
+      if (rec) {
+        rec.status = item.prevStatus;
+        if (item.prevDeleted) rec.deleted = true; else delete rec.deleted;
+      }
+      continue;
+    }
+    if (step.kind === 'delete') {
+      state.records = await tauri.invoke('restore_record', { code: item.code });
+      if (item.prevStatus && item.prevStatus !== statusOf(
+        state.records.find((r) => (r.code || '') === item.code) || {})) {
+        state.records = await tauri.invoke('set_status', { code: item.code, status: item.prevStatus });
+      }
+    } else {
+      state.records = await tauri.invoke('set_status', { code: item.code, status: item.prevStatus });
+    }
+  }
+  renderApprove();
+  refreshApproveUndo();
+  toast('اتراجعت آخر خطوة (' + step.label + ').');
+}
+
 function renderApprove() {
   renderApproveMessages();
   const list = pendingRecords();
@@ -644,23 +691,44 @@ function renderApprove() {
   el('approve-count').textContent = list.length ? list.length + ' بطاقة' : '';
   el('approve-empty').hidden = list.length > 0;
   grid.innerHTML = '';
+  refreshApproveUndo();
   list.forEach((rec) => {
     const card = document.createElement('article');
-    card.className = 'approve-card';
+    const missing = donorGenderMissing(rec);
+    card.className = 'approve-card' + (missing ? ' needs-gender' : '');
+    card.dataset.code = rec.code || '';
     const lines = cardLines(rec);
+    let donorIdx = -1;
+    const body = lines.map((l) => {
+      if (l.cls !== 'donor') {
+        return `<div class="paper-line ${l.cls}">${escapeHtml(l.text)}</div>`;
+      }
+      // سطر المتبرع: بنحط جنبه مفتاح النوع (ذكر/أنثى) زي كروت الرسائل
+      donorIdx += 1;
+      const d = (rec.donors || [])[donorIdx] || {};
+      return `<div class="paper-line donor">${escapeHtml(l.text)}${genderToggle(d, donorIdx)}</div>`;
+    }).join('');
     card.innerHTML = `
       <div class="approve-head">
         <span class="approve-code">${escapeHtml(rec.code || 'بدون كود')}</span>
         <span class="paper-date">${dateLabel(rec.timestamp)}</span>
       </div>
-      <div class="approve-body">${lines.map((l) =>
-        `<div class="paper-line ${l.cls}">${escapeHtml(l.text)}</div>`).join('')}</div>
+      <div class="approve-body">${body}</div>
+      ${missing ? '<p class="approve-warn">حدد نوع المتبرع (ذكر/أنثى) قبل الاعتماد.</p>' : ''}
       <div class="approve-actions">
         <button class="primary small" data-act="approve">اعتماد</button>
         <button class="secondary small" data-act="drop">حذف</button>
       </div>`;
     card.querySelector('[data-act="approve"]').addEventListener('click', () => approveRecord(rec));
     card.querySelector('[data-act="drop"]').addEventListener('click', () => dropRecord(rec));
+    card.querySelectorAll('.msg-gender').forEach((box) => {
+      box.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-g]');
+        if (!btn) return;
+        e.stopPropagation();
+        setRecordDonorGender(rec, Number(box.getAttribute('data-donor')), btn.getAttribute('data-g'));
+      });
+    });
     grid.appendChild(card);
   });
 }
@@ -740,6 +808,12 @@ function genderOf(d) {
   if (g === 'أنثى' || g === 'f') return 'أنثى';
   if (g === 'ذكر' || g === 'm') return 'ذكر';
   return '';
+}
+
+// كارت فيه متبرع من غير نوع (ذكر/أنثى) مينفعش يتعمد
+function donorGenderMissing(rec) {
+  const donors = Array.isArray(rec && rec.donors) ? rec.donors : [];
+  return donors.some((d) => !genderOf(d));
 }
 
 // مفتاح صغير (ذكر / أنثى) في آخر سطر المتبرع، على قد السطر
@@ -969,6 +1043,45 @@ function setDonorGender(msg, idx, value) {
   }
 }
 
+// تغيير نوع المتبرع من كارت الاعتماد: بيعدّل السجل نفسه (وبيحفظه)،
+// وبيحدّث أي سجل أو رسالة بنفس الاسم زي مفتاح الرسائل.
+async function setRecordDonorGender(rec, idx, value) {
+  const donor = rec && rec.donors ? rec.donors[idx] : null;
+  if (!donor) return;
+  const key = nameKey(donor.name);
+  const apply = (d) => {
+    d.gender = value;
+    d.hint = value;
+  };
+  (state.records || []).forEach((r) => {
+    if (!r || !Array.isArray(r.donors)) return;
+    r.donors.forEach((d) => {
+      if (key && nameKey(d.name) === key) apply(d);
+    });
+  });
+  state.listen.feed.forEach((m) => {
+    [m.rec].concat(m.recs || []).forEach((r) => {
+      if (!r || !Array.isArray(r.donors)) return;
+      r.donors.forEach((d) => {
+        if (key && nameKey(d.name) === key) apply(d);
+      });
+    });
+  });
+  apply(donor);
+  renderApprove();
+  if (!demo) {
+    try {
+      state.records = await tauri.invoke('save_record', { record: rec });
+      renderApprove();
+    } catch (err) {
+      toast('اتغيّر على الكارت، بس مش اتحفظ: ' + err, true);
+    }
+    tauri
+      .invoke('remember_gender', { name: donor.name, gender: value })
+      .catch((err) => toast('اتغيّر على الكارت، بس مش اتكتب في ملف الأسماء: ' + err, true));
+  }
+}
+
 // حذف رسالة من قائمة الانتظار نهائيًا: مش بتعمل سجل ومش بترجع تاني
 function deleteMessage(msg) {
   state.listen.feed = state.listen.feed.filter((x) => x !== msg);
@@ -1166,6 +1279,15 @@ async function approveMessage(msg) {
 }
 
 async function approveRecord(rec) {
+  if (donorGenderMissing(rec)) {
+    const card = document.querySelector('.approve-card[data-code="' + (rec.code || '') + '"]');
+    if (card) card.classList.add('needs-gender');
+    return toast('حدد نوع المتبرع (ذكر/أنثى) قبل الاعتماد.', true);
+  }
+  approveUndoPush({
+    kind: 'approve', label: 'اعتماد ' + (rec.code || 'بطاقة'),
+    items: [{ code: rec.code || '', prevStatus: statusOf(rec), prevDeleted: rec.deleted === true }],
+  });
   if (demo) {
     rec.status = 'معتمد';
   } else {
@@ -1176,6 +1298,10 @@ async function approveRecord(rec) {
 }
 
 async function dropRecord(rec) {
+  approveUndoPush({
+    kind: 'delete', label: 'حذف ' + (rec.code || 'بطاقة'),
+    items: [{ code: rec.code || '', prevStatus: statusOf(rec), prevDeleted: rec.deleted === true }],
+  });
   if (demo) {
     rec.deleted = true;
   } else {
@@ -1188,13 +1314,30 @@ async function dropRecord(rec) {
 async function approveAll() {
   const list = pendingRecords();
   if (!list.length) return toast('مفيش بطاقات بانتظار الاعتماد.', true);
-  if (!confirm('اعتماد ' + list.length + ' بطاقة؟')) return;
-  for (const rec of list) {
+  // البطاقات الناقصة نوعها بتتخطى (مش بتتعمد)، والباقي بيكمل
+  const ready = list.filter((rec) => !donorGenderMissing(rec));
+  const blocked = list.length - ready.length;
+  renderApprove();
+  if (!ready.length) {
+    return toast('مفيش بطاقة جاهزة: كل البطاقات ناقصة نوع المتبرع.', true);
+  }
+  const question = 'اعتماد ' + ready.length + ' بطاقة؟' +
+    (blocked ? '\n(' + blocked + ' بطاقة ناقصة النوع هتتخطى)' : '');
+  if (!confirm(question)) return;
+  approveUndoPush({
+    kind: 'bulk', label: 'اعتماد الكل (' + ready.length + ')',
+    items: ready.map((rec) => ({
+      code: rec.code || '', prevStatus: statusOf(rec), prevDeleted: rec.deleted === true,
+    })),
+  });
+  for (const rec of ready) {
     if (demo) rec.status = 'معتمد';
     else state.records = await tauri.invoke('set_status', { code: rec.code, status: 'معتمد' });
   }
   renderApprove();
-  toast('تم اعتماد ' + list.length + ' بطاقة.');
+  toast(blocked
+    ? 'اتعمد ' + ready.length + '، و' + blocked + ' ناقصة النوع اتخطّت.'
+    : 'تم اعتماد ' + ready.length + ' بطاقة.');
 }
 
 // ---------- رفع ----------
@@ -1932,6 +2075,7 @@ function wireEvents() {
     e.target.value = '';
   });
   el('btn-approve-all').addEventListener('click', approveAll);
+  el('btn-approve-undo').addEventListener('click', approveUndoLast);
   el('btn-setup-parse').addEventListener('click', setupParse);
   el('btn-setup-save').addEventListener('click', setupSave);
   el('btn-setup-clear').addEventListener('click', () => {
