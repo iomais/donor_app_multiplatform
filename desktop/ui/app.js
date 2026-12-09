@@ -660,6 +660,25 @@ function refreshApproveUndo() {
 async function approveUndoLast() {
   const step = approveUndo.pop();
   if (!step) return;
+  // كروت الرسائل اللي اتعمدت في الخطوة دي بترجع للانتظار زي ما كانت
+  if (step.messages && step.messages.length) {
+    step.messages.slice().sort((a, b) => a.idx - b.idx).forEach((it) => {
+      if (state.listen.feed.indexOf(it.msg) >= 0) return;
+      const at = Math.min(it.idx, state.listen.feed.length);
+      state.listen.feed.splice(at, 0, it.msg);
+    });
+  }
+  // والسجلات اللي اتولدت من الرسايل دي بتتشال من السجل
+  if (step.createdCodes && step.createdCodes.length) {
+    for (const code of step.createdCodes) {
+      if (demo) {
+        const rec = state.records.find((r) => (r.code || '') === code);
+        if (rec) rec.deleted = true;
+      } else {
+        state.records = await tauri.invoke('delete_record', { code });
+      }
+    }
+  }
   for (const item of step.items) {
     if (demo) {
       const rec = state.records.find((r) => (r.code || '') === item.code);
@@ -1225,14 +1244,16 @@ function slaughterDues(msg) {
       dues.push({ date: addDays(sent, 2), label: 'بعد بكره' });
       continue;
     }
-    if (toks.some((t) => SLAUGHTER_TOMORROW.indexOf(t) >= 0)) {
-      dues.push({ date: addDays(sent, 1), label: 'بكره' });
-      continue;
-    }
+    // اسم اليوم صريح فبنياه هو الأول: «غدا الأربعاء» معناها الأربعاء الجاي،
+    // ولو النهارده الأربعاء تبقى النهارده (مش بكره)
     const day = SLAUGHTER_DAYS.find((pair) => toks.indexOf(pair[0]) >= 0);
     if (day) {
       const diff = (day[1] - sent.getDay() + 7) % 7;
       dues.push({ date: addDays(sent, diff), label: day[0] });
+      continue;
+    }
+    if (toks.some((t) => SLAUGHTER_TOMORROW.indexOf(t) >= 0)) {
+      dues.push({ date: addDays(sent, 1), label: 'بكره' });
       continue;
     }
     if (toks.some((t) => SLAUGHTER_TODAY.indexOf(t) >= 0)) {
@@ -1311,33 +1332,74 @@ async function dropRecord(rec) {
   toast('تم حذف البطاقة.');
 }
 
+// كروت الرسائل اللي لسه في الانتظار (اتحللت بس لسه مش سجلات) — دي اللي
+// بتتعرض فوق في التاب قبل كروت السجلات
+function pendingMessages() {
+  if (state.listen.mode !== 'approve') return [];
+  return state.listen.feed.filter((m) => !m.failed && ((m.recs && m.recs.length) || m.rec));
+}
+
+// «اعتماد الكل» بيعمل على الكروت اللي على الشاشة: كروت الرسائل + كروت
+// السجلات اللي حالتها «مراجعة». الناقص نوعه بيتخطى في الحالتين.
 async function approveAll() {
-  const list = pendingRecords();
-  if (!list.length) return toast('مفيش بطاقات بانتظار الاعتماد.', true);
-  // البطاقات الناقصة نوعها بتتخطى (مش بتتعمد)، والباقي بيكمل
-  const ready = list.filter((rec) => !donorGenderMissing(rec));
-  const blocked = list.length - ready.length;
-  renderApprove();
-  if (!ready.length) {
-    return toast('مفيش بطاقة جاهزة: كل البطاقات ناقصة نوع المتبرع.', true);
-  }
-  const question = 'اعتماد ' + ready.length + ' بطاقة؟' +
-    (blocked ? '\n(' + blocked + ' بطاقة ناقصة النوع هتتخطى)' : '');
+  const msgs = pendingMessages();
+  const recs = pendingRecords();
+  if (!msgs.length && !recs.length) return toast('مفيش بطاقات بانتظار الاعتماد.', true);
+  const msgReady = msgs.filter((m) => !donorGenderMissing(m.rec));
+  const recReady = recs.filter((rec) => !donorGenderMissing(rec));
+  const blocked = (msgs.length - msgReady.length) + (recs.length - recReady.length);
+  const total = msgReady.length + recReady.length;
+  if (!total) return toast('مفيش بطاقة جاهزة: كل البطاقات ناقصة نوع المتبرع.', true);
+  const future = msgReady.filter((m) => slaughterFutureDay(m)).length;
+  const notes = [];
+  if (blocked) notes.push(blocked + ' بطاقة ناقصة النوع هتتخطى');
+  if (future) notes.push(future + ' رسالة فيها يوم ذبح لسه ما جاش');
+  const question = 'اعتماد ' + total + ' بطاقة؟' +
+    (notes.length ? '\n(' + notes.join('، ') + ')' : '');
   if (!confirm(question)) return;
-  approveUndoPush({
-    kind: 'bulk', label: 'اعتماد الكل (' + ready.length + ')',
-    items: ready.map((rec) => ({
-      code: rec.code || '', prevStatus: statusOf(rec), prevDeleted: rec.deleted === true,
-    })),
-  });
-  for (const rec of ready) {
+
+  const step = {
+    kind: 'bulk', label: 'اعتماد الكل (' + total + ')',
+    items: [], createdCodes: [], messages: [],
+  };
+  const before = new Set((state.records || []).map((r) => r.code || ''));
+  const idxOf = new Map(state.listen.feed.map((m, i) => [m, i]));
+
+  // 1) كروت الرسائل: كل رسالة بتتحول سجلات معتمدة وتنزل السجل
+  for (const m of msgReady) {
+    step.messages.push({ msg: m, idx: idxOf.has(m) ? idxOf.get(m) : 0 });
+    const list = (m.recs && m.recs.length) ? m.recs : (m.rec ? [m.rec] : []);
+    for (const rec of list) {
+      const copy = Object.assign({}, rec);
+      delete copy.code;
+      delete copy.hint;
+      if (demo) {
+        copy.code = String(1000 + state.records.length + 1);
+        copy.status = 'معتمد';
+        state.records.push(copy);
+      } else {
+        state.records = await tauri.invoke('save_record', { record: copy });
+      }
+    }
+    state.listen.feed = state.listen.feed.filter((x) => x !== m);
+  }
+  step.createdCodes = (state.records || [])
+    .filter((r) => !before.has(r.code || '')).map((r) => r.code || '');
+
+  // 2) كروت السجلات اللي حالتها «مراجعة»
+  step.items = recReady.map((rec) => ({
+    code: rec.code || '', prevStatus: statusOf(rec), prevDeleted: rec.deleted === true,
+  }));
+  for (const rec of recReady) {
     if (demo) rec.status = 'معتمد';
     else state.records = await tauri.invoke('set_status', { code: rec.code, status: 'معتمد' });
   }
+
+  approveUndoPush(step);
   renderApprove();
   toast(blocked
-    ? 'اتعمد ' + ready.length + '، و' + blocked + ' ناقصة النوع اتخطّت.'
-    : 'تم اعتماد ' + ready.length + ' بطاقة.');
+    ? 'اتعمد ' + total + '، و' + blocked + ' ناقصة النوع اتخطّت.'
+    : 'تم اعتماد ' + total + ' بطاقة.');
 }
 
 // ---------- رفع ----------
