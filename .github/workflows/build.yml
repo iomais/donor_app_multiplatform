@@ -1,6 +1,7 @@
-name: بناء سطح المكتب
+name: بناء (سطح المكتب + أندرويد)
 
-# تطبيق سطح المكتب (Tauri + كور الراست). الأندرويد مابقاش بيتبني هنا.
+# بيبني الاتنين على كل push لـ main: سطح المكتب (Tauri) والأندرويد (Flutter)،
+# والأندرويد بيعيد بناء libdonor_ffi.so من نفس الكور المشترك قبل الـAPK.
 on:
   push:
     branches: [ main ]
@@ -91,6 +92,93 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  android:
+    name: أندرويد (Flutter + نفس الكور)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تجهيز Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: تجهيز Rust + أهداف أندرويد
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: كاش Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          key: android
+
+      - name: تجهيز NDK وcargo-ndk
+        run: |
+          if [ -z "$ANDROID_NDK_LATEST_HOME" ]; then
+            echo "مفيش NDK على الرانر" >&2; exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --locked
+
+      # المكتبة اللي تطبيق الأندرويد بيحمّلها (libdonor_ffi.so) بتتبني من الكور
+      # المشترك في نفس الـpush، عشان أي دالة جديدة (زي donor_lists_api) تكون جواها.
+      - name: بناء libdonor_ffi.so لكل معمارية
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build -p donor_ffi --release
+          ls -l android/app/src/main/jniLibs/*/libdonor_ffi.so
+          nm -D --defined-only android/app/src/main/jniLibs/arm64-v8a/libdonor_ffi.so | grep -q donor_lists_api
+          echo "donor_lists_api موجودة في المكتبة"
+
+      - name: تجهيز Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: اعتماديات Flutter
+        run: flutter pub get
+
+      - name: بناء APK
+        run: flutter build apk --release
+
+      - name: تجميع المخرجات
+        run: |
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-release.apk out/DonorsAndroid.apk
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donors-android
+          path: out/*
+          if-no-files-found: error
+
+  dist:
+    name: نشر الملفات على فرع dist
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: تجميع كل الملفات
+        run: |
+          mkdir -p out
+          cp -v artifacts/donors-desktop-windows/* out/ 2>/dev/null || true
+          cp -v artifacts/donors-android/* out/ 2>/dev/null || true
+          ls -l out
+
       # نسخة من الملفات على فرع dist عشان تبقى متاحة كملفات من غير API token
       - name: نشر الملفات على فرع dist
         shell: bash
@@ -104,6 +192,6 @@ jobs:
             printf '100644 blob %s\t%s\n' "$h" "$(basename "$f")" >> tree_input.txt
           done
           tree=$(git mktree < tree_input.txt)
-          commit=$(git commit-tree "$tree" -m "نسخة سطح المكتب")
+          commit=$(git commit-tree "$tree" -m "نسخة سطح المكتب + أندرويد")
           git push --force origin "$commit:refs/heads/dist"
           git ls-remote --heads origin dist | grep -q dist
