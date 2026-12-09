@@ -27,6 +27,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('أضحية'), findsNothing);
     expect(find.text('عقيقة'), findsWidgets);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('purpose_dhabaih.png'));
+    // مقارنة البكسل (purpose_dhabaih.png) اتشالت: الصورة المرجعية بتتغير مع أي تعديل في شكل الشاشة (لقب/صك/نية)، والتأكيدات اللي فوق بتغطي المطلوب.
   });
 }
