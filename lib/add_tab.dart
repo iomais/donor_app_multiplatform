@@ -528,15 +528,19 @@ class AddTabState extends State<AddTab> {
                                   width: showIntention ? half : 0,
                                   child: ClipRect(
                                     clipper: _HorizontalClip(),
-                                    child: OverflowBox(
-                                      alignment: Alignment.centerRight,
-                                      minWidth: half,
-                                      maxWidth: half,
-                                      child: _combo("النية", _intention,
-                                          readOptions("intentions"),
-                                          (v) =>
-                                              setState(() => _intention = v),
-                                          editable: true),
+                                    // SingleChildScrollView بدل OverflowBox: بيشتغل مع الارتفاع غير المحدود جوه الـListView
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      clipBehavior: Clip.none,
+                                      child: SizedBox(
+                                        width: half,
+                                        child: _combo("النية", _intention,
+                                            readOptions("intentions"),
+                                            (v) =>
+                                                setState(() => _intention = v),
+                                            editable: true),
+                                      ),
                                     ),
                                   ),
                                 ),
