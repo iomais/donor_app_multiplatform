@@ -77,7 +77,8 @@ function statusClass(status) {
 
 function quantityOf(rec) {
   const n = parseInt(String(rec.quantity ?? '1').replace(/[^\d-]/g, ''), 10);
-  return Number.isFinite(n) ? n : 0;
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return n;
 }
 
 function animalType(rec) {
@@ -2064,6 +2065,30 @@ function wireEvents() {
     renderPreview();
   });
   el('record-form').addEventListener('input', renderPreview);
+  // العدد: مفيش صفر ومفيش فراغ — الأقل 1، زي شاشة الأندرويد.
+  const qtyInput = el('record-form').querySelector('input[name="quantity"]');
+  if (qtyInput) {
+    const digitsOnly = (v) => String(v ?? '')
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[^\d]/g, '');
+    const clampQty = (v) => {
+      const n = parseInt(digitsOnly(v), 10);
+      if (!Number.isFinite(n) || n < 1) return '1';
+      return String(Math.min(n, 999));
+    };
+    const settle = () => {
+      qtyInput.value = clampQty(qtyInput.value);
+      renderPreview();
+    };
+    qtyInput.addEventListener('input', () => {
+      const next = digitsOnly(qtyInput.value).slice(0, 3);
+      if (next !== qtyInput.value) qtyInput.value = next;
+    });
+    qtyInput.addEventListener('blur', settle);
+    qtyInput.addEventListener('change', settle);
+    el('record-form').addEventListener('submit', settle);
+  }
   el('record-form').addEventListener('submit', (e) => e.preventDefault());
   el('btn-save').addEventListener('click', saveRecord);
   el('btn-clear').addEventListener('click', clearForm);

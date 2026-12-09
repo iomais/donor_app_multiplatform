@@ -1077,11 +1077,8 @@ pub fn build_payload(record: &Value, token: &str, client: &SiteClient) -> Vec<(S
     let cat_id = client.resolve_category_id(&cat_name);
     let type_id = client.resolve_type_id(&raw_str(record, "animal"));
     let purpose_id = client.resolve_purpose_id(&raw_str(record, "purpose"));
-    let quantity = match record.get("quantity") {
-        Some(Value::Number(n)) => n.to_string(),
-        Some(Value::String(s)) => s.clone(),
-        _ => "1".to_string(),
-    };
+    // مفيش صفر ومفيش None: العدد أقله 1 (نفس قاعدة الشاشتين).
+    let quantity = crate::count_text(record.get("quantity"));
     let body_text = raw_str(record, "body_text").trim().to_string();
     let mut p: Vec<(String, String)> = Vec::new();
     p.push(("_token".to_string(), token.to_string()));

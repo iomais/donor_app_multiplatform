@@ -207,10 +207,42 @@ fn flag(rec: &Value, key: &str) -> bool {
 }
 
 pub fn quantity_of(value: Option<&Value>) -> i64 {
-    match value {
+    let n = match value {
         Some(Value::Number(n)) => n.as_i64().unwrap_or(0),
         Some(Value::String(s)) => s.trim().parse::<i64>().unwrap_or(0),
         _ => 0,
+    };
+    // العدد أقله 1: مفيش صفر ومفيش فراغ.
+    if n < 1 {
+        1
+    } else {
+        n
+    }
+}
+
+/// نص خانة العدد اللي بيتبعت للموقع: مفيش صفر ومفيش None ومفيش فراغ — الأقل 1.
+pub fn count_text(value: Option<&Value>) -> String {
+    let raw = match value {
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    let digits: String = raw
+        .chars()
+        .map(|c| match c {
+            '\u{0660}'..='\u{0669}' => char::from_u32(c as u32 - 0x0660 + '0' as u32).unwrap_or(c),
+            '\u{06F0}'..='\u{06F9}' => char::from_u32(c as u32 - 0x06F0 + '0' as u32).unwrap_or(c),
+            _ => c,
+        })
+        .collect();
+    let head: String = digits
+        .trim()
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    match head.parse::<i64>() {
+        Ok(n) if n >= 1 => n.to_string(),
+        _ => "1".to_string(),
     }
 }
 
@@ -725,4 +757,24 @@ pub fn parse_whatsapp_report_with(text: &str, options: &Value, memory: &Value) -
         "reasons": reasons,
         "ignored": out.ignored,
     })
+}
+
+#[cfg(test)]
+mod count_text_tests {
+    use super::count_text;
+    use serde_json::json;
+
+    #[test]
+    fn count_never_zero() {
+        assert_eq!(count_text(None), "1");
+        assert_eq!(count_text(Some(&json!(""))), "1");
+        assert_eq!(count_text(Some(&json!("  "))), "1");
+        assert_eq!(count_text(Some(&json!("0"))), "1");
+        assert_eq!(count_text(Some(&json!(0))), "1");
+        assert_eq!(count_text(Some(&json!("-3"))), "1");
+        assert_eq!(count_text(Some(&json!("abc"))), "1");
+        assert_eq!(count_text(Some(&json!("١٢"))), "12");
+        assert_eq!(count_text(Some(&json!("3"))), "3");
+        assert_eq!(count_text(Some(&json!(7))), "7");
+    }
 }
