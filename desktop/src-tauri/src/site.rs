@@ -226,6 +226,12 @@ impl SiteState {
     }
 
     /// ملف الطباعة من الموقع (نفس `/sacrifices/preview?ids[]=...`).
+    /// لينك صفحة المعاينة + عدد الصفوف (الطباعة بتحصل في المتصفح).
+    pub async fn print_url(&self) -> Result<(String, usize), String> {
+        let (user, pass) = self.creds()?;
+        self.run(&user, &pass, |client| client.print_preview_url()).await
+    }
+
     pub async fn print_preview(&self) -> Result<(Vec<u8>, bool, usize), String> {
         let (user, pass) = self.creds()?;
         self.run(&user, &pass, |client| client.print_download()).await

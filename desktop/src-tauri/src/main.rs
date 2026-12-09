@@ -446,24 +446,33 @@ fn site_open_preview() -> Result<String, String> {
 #[tauri::command]
 async fn site_print_download(
     site: tauri::State<'_, site::SiteState>,
+    br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>,
     state: tauri::State<'_, AppState>,
+    user: String,
+    pass: String,
+    headless: Option<bool>,
 ) -> Result<Value, String> {
-    let (bytes, is_pdf, count) = site.print_preview().await?;
+    // صفحة المعاينة بتتطبع من المتصفح نفسه (Page.printToPDF) وبنحفظ PDF
+    // حقيقي — مش بنحفظ نص الصفحة في ملف.
+    let (url, count) = site.print_url().await?;
+    let arc = br.inner().clone();
+    let headless = headless.unwrap_or(true);
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        arc.ensure(headless, &user, &pass)?;
+        arc.print_pdf(&url)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let dir = {
         let store = state.store.lock().map_err(|e| e.to_string())?;
         store.dir().to_path_buf()
     };
-    let name = format!(
-        "ذبائح_{}.{}",
-        stamp_compact(),
-        if is_pdf { "pdf" } else { "html" }
-    );
-    let path = dir.join(name);
+    let path = dir.join(format!("ذبائح_{}.pdf", stamp_compact()));
     std::fs::write(&path, &bytes).map_err(|e| format!("تعذر حفظ ملف الطباعة: {e}"))?;
     Ok(json!({
         "path": path.to_string_lossy().to_string(),
         "count": count,
-        "pdf": is_pdf,
+        "pdf": true,
     }))
 }
 

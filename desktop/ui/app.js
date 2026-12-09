@@ -1785,11 +1785,15 @@ async function uploadDownloadPdf() {
     uploadLog('وضع المعاينة: تحميل PDF بيشتغل في التطبيق.', 'dim');
     return toast('وضع المعاينة: تحميل PDF بيشتغل في التطبيق.', true);
   }
+  const { user, pass } = uploadCreds();
+  if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
   upload.mode = 'print';
   uploadRefreshButtons();
+  const eng = uploadEngine();
   uploadLog('=== بدء تحميل ملف الطباعة من الموقع ===');
+  uploadLog('(طباعة PDF من المتصفح' + (eng.headless ? ' في الخلفية)' : ' ظاهر)'), 'dim');
   try {
-    const res = await tauri.invoke('site_print_download');
+    const res = await tauri.invoke('site_print_download', { user, pass, headless: eng.headless });
     uploadLog('✅ تم حفظ الملف: ' + res.path + ' (' + res.count + ' ذبيحة)', 'ok');
     toast('تم حفظ ملف الطباعة.');
   } catch (err) {
