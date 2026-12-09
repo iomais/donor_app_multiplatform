@@ -12,6 +12,10 @@ String _dm() => '${_two(DateTime.now().day)}${_two(DateTime.now().month)}';
 
 void main() {
   parseTimeMain();
+  setUpAll(() {
+    // القوائم بقت من الكور المشترك، فلازم تتحمّل قبل أي فحص عليها.
+    expect(loadCoreLists(), true);
+  });
   setUp(() {
     final d = Directory('/tmp/code_v23_${DateTime.now().microsecondsSinceEpoch}')..createSync(recursive: true);
     setAppDir(d.path);
@@ -77,7 +81,7 @@ void main() {
     expect(n.last['code'], removed['code']);
   });
   test('agent defaults visible', () {
-    expect(AGENT_DEFAULTS.length, 33);
+    expect(AGENTS.length, 33);
     final e = readAgentSettings('ذبائح ش/ايهاب');
     expect(e['code_letter'], 'EH');
     expect(e['phones'], ['01096795555']);

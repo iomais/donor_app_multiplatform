@@ -95,9 +95,12 @@ jobs:
   android:
     name: أندرويد (Flutter + نفس الكور)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+
+      - name: اختبارات الكور
+        run: cargo test -p donor_core
 
       - name: تجهيز Java
         uses: actions/setup-java@v4
@@ -105,47 +108,54 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: تجهيز Rust + أهداف أندرويد
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-
-      - name: كاش Rust
-        uses: swatinem/rust-cache@v2
-        with:
-          key: android
-
-      - name: تجهيز NDK وcargo-ndk
-        run: |
-          if [ -z "$ANDROID_NDK_LATEST_HOME" ]; then
-            echo "مفيش NDK على الرانر" >&2; exit 1
-          fi
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          cargo install cargo-ndk --locked
-
-      # المكتبة اللي تطبيق الأندرويد بيحمّلها (libdonor_ffi.so) بتتبني من الكور
-      # المشترك في نفس الـpush، عشان أي دالة جديدة (زي donor_lists_api) تكون جواها.
-      - name: بناء libdonor_ffi.so لكل معمارية
-        run: |
-          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
-            -o android/app/src/main/jniLibs \
-            build -p donor_ffi --release
-          ls -l android/app/src/main/jniLibs/*/libdonor_ffi.so
-          nm -D --defined-only android/app/src/main/jniLibs/arm64-v8a/libdonor_ffi.so | grep -q donor_lists_api
-          echo "donor_lists_api موجودة في المكتبة"
-
+      # نفس إصدار فلاتر اللي اتبنى بيه الـAPK اللي اتجرب قبل كده
       - name: تجهيز Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.35.7'
           channel: stable
           cache: true
 
-      - name: اعتماديات Flutter
-        run: flutter pub get
+      - name: تجهيز Android SDK و NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-36" "build-tools;35.0.0" "cmake;3.22.1" > /dev/null
 
-      - name: بناء APK
-        run: flutter build apk --release
+      - name: تجهيز Rust لأهداف الأندرويد
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: تنزيل cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      # المكتبة اللي التطبيق بيحمّلها بتتبني من نفس الكور المشترك في كل push،
+      # فمفيش نسخة قديمة من غير donor_lists_api.
+      - name: بناء الكور للأندرويد (jniLibs)
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          bash tool/build_rust_android.sh
+          for so in android/app/src/main/jniLibs/*/libdonor_ffi.so; do
+            echo "$so"
+            nm -D --defined-only "$so" | grep -q donor_lists_api \
+              || { echo "donor_lists_api مش موجودة في $so" >&2; exit 1; }
+          done
+
+      - name: كاش Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: بناء الـ APK
+        run: |
+          # الرانر عنده 16 جيجا، والـ 2g اللي في gradle.properties مش كفاية لدمج dex
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Xss512k/' android/gradle.properties
+          grep '^org.gradle.jvmargs' android/gradle.properties
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64 --no-pub
+
+      - name: اختبارات الواجهة
+        run: |
+          cargo build --release -p donor_ffi
+          LD_LIBRARY_PATH="$PWD/target/release" flutter test $(ls test/*_test.dart | grep -v -e widget_test -e golden)
 
       - name: تجميع المخرجات
         run: |
