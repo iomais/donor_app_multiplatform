@@ -23,6 +23,27 @@ pub fn site() -> String {
 
 const FILL_JS: &str = include_str!("browser_fill.js");
 
+/// بيشتغل في كل صفحة بيفتحها المتصفح بتاع البرنامج: بيمنع قائمة الكليك يمين
+/// وتحديد النص، إلا في خانات الكتابة والتعديل.
+const NATIVE_GUARD_JS: &str = r#"
+(() => {
+  const sel = 'textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]), [contenteditable=""], [contenteditable="true"]';
+  const editable = (t) => {
+    const el = t && t.nodeType === 1 ? t : (t && t.parentElement);
+    return !!(el && el.closest && el.closest(sel));
+  };
+  addEventListener('contextmenu', (e) => { if (!editable(e.target)) e.preventDefault(); }, true);
+  addEventListener('selectstart', (e) => { if (!editable(e.target)) e.preventDefault(); }, true);
+  addEventListener('dragstart', (e) => { if (!editable(e.target)) e.preventDefault(); }, true);
+  const st = document.createElement('style');
+  st.textContent = 'html,body{-webkit-user-select:none;user-select:none}' +
+    'textarea,input,[contenteditable]{-webkit-user-select:text;user-select:text}';
+  if (document.head) document.head.appendChild(st);
+  else document.addEventListener('DOMContentLoaded', () => { if (document.head) document.head.appendChild(st); });
+})();
+"#;
+
+
 pub struct BrowserState {
     inner: Mutex<Option<Browser>>,
     cancel: AtomicBool,
@@ -227,6 +248,12 @@ impl Browser {
         b.set_timeout(Duration::from_secs(180));
         b.call("Page.enable", json!({}))?;
         b.call("Runtime.enable", json!({}))?;
+        // نفس إحساس البرنامج على صفحات الموقع كمان: مفيش كليك يمين ولا تحديد
+        // نص، إلا في خانات الكتابة. السكربت بيتحط قبل أي تنقل فبيشتغل في كل صفحة.
+        let _ = b.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "source": NATIVE_GUARD_JS }),
+        );
         Ok(b)
     }
 

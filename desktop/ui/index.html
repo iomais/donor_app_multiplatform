@@ -67,6 +67,11 @@
       <section id="view-add" class="view" hidden>
         <header class="view-head">
           <h1 id="add-title">إضافة ذبيحة</h1>
+          <span class="mode-label">الوضع</span>
+          <div class="mode-toggle" id="mode-toggle" role="group" aria-label="الوضع">
+            <button type="button" data-mode="dhabaih" class="on"><span class="chk">✓</span>ذبائح</button>
+            <button type="button" data-mode="adahi"><span class="chk">✓</span>أضاحي</button>
+          </div>
           <div class="spacer"></div>
           <button id="btn-clear" class="secondary">نموذج جديد</button>
           <button id="btn-save" class="primary">حفظ</button>
@@ -76,11 +81,11 @@
             <div class="field-row">
               <label class="field">
                 <span>الوكيل</span>
-                <input name="category" list="categories" placeholder="اسم الوكيل أو الجهة" />
+                <input name="category" data-list="categories" placeholder="اسم الوكيل أو الجهة" />
               </label>
               <label class="field">
                 <span>بالتعاون مع</span>
-                <input name="coop" list="coops" placeholder="اختياري" />
+                <input name="coop" data-list="coops" placeholder="اختياري" />
               </label>
             </div>
             <div class="field-row">
@@ -100,17 +105,21 @@
             <div class="field-row">
               <label class="field">
                 <span>النية</span>
-                <input name="intention" list="intentions" placeholder="اختياري" />
+                <input name="intention" data-list="intentions" placeholder="اختياري" />
               </label>
               <label class="field">
                 <span>اللقب الأول</span>
-                <input name="title1" list="titles" placeholder="مثال: الحاج" />
+                <input name="title1" data-list="titles" placeholder="مثال: الحاج" />
               </label>
             </div>
             <div class="donors">
               <div class="donors-head">
                 <strong>بيانات المتبرعين</strong>
+                <span id="sook-total" class="sook-total"></span>
                 <button type="button" id="btn-add-donor" class="secondary small">+ إضافة متبرع</button>
+              </div>
+              <div class="donor-cols" aria-hidden="true">
+                <span class="sook-field">الصك</span><span>اللقب</span><span>الاسم</span><span>النوع</span><span></span>
               </div>
               <div id="donors-list"></div>
             </div>
@@ -120,14 +129,6 @@
             </label>
           </form>
 
-          <aside class="preview-pane">
-            <div class="preview-head">
-              <span>معاينة البطاقة</span>
-              <span class="preview-sub">نفس سطور الطباعة</span>
-            </div>
-            <div id="card-preview" class="card-paper"></div>
-            <p class="preview-note">المعاينة بترسم بنفس محتوى بطاقة الطباعة، فاللي بيظهر هنا هو اللي هيطلع في الـ PDF.</p>
-          </aside>
         </div>
       </section>
 
@@ -147,7 +148,7 @@
         <!-- بعد الربط: الحالة، كومبو المجموعات، مفتاحين، وتلات أزرار -->
         <div id="listen-online" class="listen-online" hidden>
           <div class="listen-status-row">
-            <span class="status approved">متصل</span>
+            <span class="status approved" id="listen-status">متصل</span>
             <button id="btn-listen-signout" class="secondary small">تسجيل خروج</button>
           </div>
           <label class="field listen-group-field">

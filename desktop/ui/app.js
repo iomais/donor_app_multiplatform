@@ -4,6 +4,23 @@
 const tauri = window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__.core : null;
 const demo = !tauri;
 
+// ---------- إحساس البرنامج الأصلي: مفيش كليك يمين ولا تحديد نص ----------
+// القائمة والتحديد مسموحين بس في خانات الكتابة/التعديل (input, textarea, contenteditable).
+const EDITABLE_SEL = 'textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]), [contenteditable=""], [contenteditable="true"]';
+function editableTarget(t) {
+  const node = t && t.nodeType === 1 ? t : (t && t.parentElement);
+  return !!(node && node.closest && node.closest(EDITABLE_SEL));
+}
+document.addEventListener('contextmenu', (e) => {
+  if (!editableTarget(e.target)) e.preventDefault();
+}, true);
+document.addEventListener('selectstart', (e) => {
+  if (!editableTarget(e.target)) e.preventDefault();
+}, true);
+document.addEventListener('dragstart', (e) => {
+  if (!editableTarget(e.target)) e.preventDefault();
+}, true);
+
 const state = {
   records: [],
   options: null,
@@ -432,13 +449,185 @@ function escapeHtml(text) {
   }[ch]));
 }
 
+
+// ---------- قائمة الاقتراحات المخصّصة (بحد 10 صفوف) ----------
+// بديل datalist: نفس القيم، بس الارتفاع متحكم فيه — 10 صفوف وبعدها سكرول.
+const COMBO_MAX_ROWS = 10;
+const COMBO_ROW_H = 34;
+const combo = { el: null, input: null, items: [], active: -1, suppress: false };
+
+function comboValues(input) {
+  const id = input.getAttribute('data-list');
+  const dl = id ? document.getElementById(id) : null;
+  if (!dl) return [];
+  // القيم الفاضية مش اقتراح — بتتشال من القائمة بس الخانة بتفضل كتابة حرة
+  return [...dl.options].map((o) => o.value).filter((v) => String(v).trim() !== '');
+}
+
+function comboPop() {
+  if (combo.el) return combo.el;
+  const pop = document.createElement('div');
+  pop.className = 'combo-pop';
+  pop.hidden = true;
+  pop.setAttribute('role', 'listbox');
+  document.body.appendChild(pop);
+  combo.el = pop;
+  return pop;
+}
+
+function comboClose() {
+  if (combo.el) {
+    combo.el.hidden = true;
+    combo.el.innerHTML = '';
+  }
+  combo.input = null;
+  combo.items = [];
+  combo.active = -1;
+}
+
+function comboHighlight() {
+  const pop = comboPop();
+  [...pop.children].forEach((n, i) => n.classList.toggle('on', i === combo.active));
+  const on = pop.children[combo.active];
+  if (on) on.scrollIntoView({ block: 'nearest' });
+}
+
+function comboOpen(input, filter) {
+  const all = comboValues(input);
+  const q = String(filter || '').trim().toLowerCase();
+  const items = q ? all.filter((v) => v.toLowerCase().includes(q)) : all;
+  if (!items.length) {
+    comboClose();
+    return;
+  }
+  const same = combo.input === input;
+  combo.input = input;
+  combo.items = items;
+  if (!same || combo.active < 0 || combo.active >= items.length) combo.active = 0;
+  const pop = comboPop();
+  pop.innerHTML = items
+    .map((v, i) => `<div class="it${i === combo.active ? ' on' : ''}" role="option">${escapeHtml(v)}</div>`)
+    .join('');
+  pop.hidden = false;
+  const r = input.getBoundingClientRect();
+  pop.style.minWidth = Math.round(r.width) + 'px';
+  pop.style.maxWidth = Math.min(460, window.innerWidth - 16) + 'px';
+  const pr = pop.getBoundingClientRect();
+  let left = Math.round(r.right - pr.width);
+  if (left < 8) left = 8;
+  let top = Math.round(r.bottom + 2);
+  if (top + pr.height > window.innerHeight - 8) {
+    const above = Math.round(r.top - 2 - pr.height);
+    top = above > 8 ? above : Math.max(8, window.innerHeight - 8 - pr.height);
+  }
+  pop.style.left = left + 'px';
+  pop.style.top = top + 'px';
+  comboHighlight();
+}
+
+function comboPick(i) {
+  const input = combo.input;
+  const v = combo.items[i];
+  if (!input || v == null) return;
+  combo.suppress = true;
+  input.value = v;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  combo.suppress = false;
+  comboClose();
+  input.focus();
+}
+
+function comboInputOf(target) {
+  return target && target.closest ? target.closest('input[data-list]') : null;
+}
+
+document.addEventListener('focusin', (e) => {
+  const input = comboInputOf(e.target);
+  if (input) comboOpen(input, '');
+});
+
+document.addEventListener('input', (e) => {
+  const input = comboInputOf(e.target);
+  if (input && !combo.suppress) comboOpen(input, input.value);
+}, true);
+
+document.addEventListener('keydown', (e) => {
+  const popOpen = combo.el && !combo.el.hidden;
+  const input = comboInputOf(e.target);
+  if (!input) {
+    if (popOpen && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      comboClose();
+    }
+    return;
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!popOpen || combo.input !== input) {
+      comboOpen(input, '');
+      return;
+    }
+    const n = combo.items.length;
+    combo.active = e.key === 'ArrowDown' ? (combo.active + 1) % n : (combo.active - 1 + n) % n;
+    comboHighlight();
+  } else if (e.key === 'Enter') {
+    if (popOpen && combo.input === input && combo.active >= 0) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      comboPick(combo.active);
+    }
+  } else if (e.key === 'Escape') {
+    if (popOpen) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      comboClose();
+    }
+  } else if (e.key === 'Tab') {
+    comboClose();
+  }
+}, true);
+
+document.addEventListener('mousedown', (e) => {
+  const pop = combo.el;
+  if (!pop || pop.hidden) return;
+  const it = e.target.closest ? e.target.closest('.combo-pop .it') : null;
+  if (it) {
+    e.preventDefault();
+    comboPick([...pop.children].indexOf(it));
+    return;
+  }
+  if (!comboInputOf(e.target)) comboClose();
+}, true);
+
+document.addEventListener('mouseover', (e) => {
+  const pop = combo.el;
+  if (!pop || pop.hidden) return;
+  const it = e.target.closest ? e.target.closest('.combo-pop .it') : null;
+  if (!it) return;
+  const i = [...pop.children].indexOf(it);
+  if (i >= 0 && i !== combo.active) {
+    combo.active = i;
+    comboHighlight();
+  }
+});
+
+document.addEventListener('scroll', (e) => {
+  if (!combo.el || combo.el.hidden) return;
+  // السكرول جوه القائمة نفسها مش سبب للقفل
+  if (e.target === combo.el || (e.target && combo.el.contains(e.target))) return;
+  comboClose();
+}, true);
+window.addEventListener('resize', () => { if (combo.el && !combo.el.hidden) comboClose(); });
+
 // ---------- النموذج ----------
 function donorRow(donor = {}) {
   const row = document.createElement('div');
   row.className = 'donor-row';
   row.innerHTML = `
-    <label class="field tiny"><span>الصك</span><input data-f="sook" value="${escapeHtml(donor.sook || '')}" inputmode="numeric" /></label>
-    <label class="field"><span>اللقب</span><input data-f="title2" list="titles2" value="${escapeHtml(donor.title2 || '')}" /></label>
+    <label class="field tiny sook-field"><span>الصك</span><input data-f="sook" readonly value="${escapeHtml(donor.sook || '0')}" /></label>
+    <label class="field"><span>اللقب</span><input data-f="title2" data-list="titles2" value="${escapeHtml(donor.title2 || '')}" /></label>
     <label class="field"><span>الاسم</span><input data-f="name" value="${escapeHtml(donor.name || '')}" /></label>
     <label class="field tiny"><span>النوع</span>
       <select data-f="gender">
@@ -453,9 +642,25 @@ function donorRow(donor = {}) {
       return;
     }
     row.remove();
-    renderPreview();
+    sookChanged();
   });
-  row.addEventListener('input', renderPreview);
+  const sookEl = row.querySelector('[data-f="sook"]');
+  let sookTimer = null; let sookLong = false;
+  sookEl.addEventListener('pointerdown', () => {
+    sookLong = false;
+    sookTimer = setTimeout(() => { sookLong = true; sookEl.value = '0'; sookChanged(); }, 600);
+  });
+  const sookCancel = () => { clearTimeout(sookTimer); };
+  sookEl.addEventListener('pointerup', sookCancel);
+  sookEl.addEventListener('pointerleave', sookCancel);
+  sookEl.addEventListener('click', () => {
+    if (sookLong) { sookLong = false; return; }
+    const max = Math.max(0, Math.min(7, 7 - sookTotal(row)));
+    const v = (parseInt(sookEl.value, 10) || 0) + 1;
+    sookEl.value = String(v > max ? 0 : v);
+    sookChanged();
+  });
+  row.addEventListener('input', sookChanged);
   return row;
 }
 
@@ -471,21 +676,109 @@ function renderSelects() {
   const animalSelect = el('animal-select');
   const purposeSelect = el('purpose-select');
   animalSelect.innerHTML = options.animals.map((a) => `<option>${a}</option>`).join('');
-  purposeSelect.innerHTML = options.purposes.map((p) => `<option>${p}</option>`).join('');
+  purposeSelect.innerHTML = modePurposes(purposeSelect.value).map((p) => `<option>${escapeHtml(p)}</option>`).join('');
   const fill = (id, values) => {
     el(id).innerHTML = values.map((v) => `<option value="${escapeHtml(v)}">`).join('');
   };
-  fill('categories', options.categories || []);
+  fill('categories', modeCategories());
   fill('coops', options.coops || []);
   fill('titles', options.titles || []);
   fill('titles2', options.title2 || []);
   fill('intentions', options.intentions || []);
 }
 
+
+// ---------- وضع ذبائح/أضاحي (زي add_tab.dart) ----------
+const MODE_ADAHI = 'adahi';
+const MODE_DHABAIH = 'dhabaih';
+const ADAHI_DEFAULT_CATEGORY = 'اضاحى أمه واحده';
+const DHABAIH_DEFAULT_CATEGORY = 'ذبائح امه واحده';
+const adahiSession = { category: '', coop: '', animal: '' };
+state.mode = MODE_DHABAIH;
+
+function modeCategories() {
+  const o = state.options || DEMO_OPTIONS;
+  if (state.mode === MODE_ADAHI) return o.adahi_categories || o.categories || [];
+  return o.category_options || o.categories || [];
+}
+
+function modePurposes(current) {
+  const o = state.options || DEMO_OPTIONS;
+  if (state.mode === MODE_ADAHI) return ['أضحية'];
+  const base = (o.purposes || []).filter((p) => p !== 'أضحية');
+  if (current === 'أضحية') base.splice(Math.max(0, base.length - 1), 0, 'أضحية');
+  return base;
+}
+
+function sookTotal(exceptRow) {
+  let t = 0;
+  [...el('donors-list').children].forEach((row) => {
+    if (row === exceptRow) return;
+    t += parseInt(row.querySelector('[data-f="sook"]').value, 10) || 0;
+  });
+  return t;
+}
+
+function sookChanged() {
+  const t = sookTotal();
+  const node = el('sook-total');
+  node.textContent = 'الصكوك: ' + t + ' من 7';
+  node.classList.toggle('over', t > 7);
+  renderPreview();
+}
+
+function applyModeUi(currentPurpose) {
+  el('view-add').classList.toggle('mode-adahi', state.mode === MODE_ADAHI);
+  document.querySelectorAll('#mode-toggle button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.mode === state.mode);
+  });
+  const form = el('record-form');
+  const dl = el('categories');
+  dl.innerHTML = modeCategories().map((v) => `<option value="${escapeHtml(v)}">`).join('');
+  const ps = modePurposes(currentPurpose);
+  form.purpose.innerHTML = ps.map((p) => `<option>${escapeHtml(p)}</option>`).join('');
+  sookChanged();
+}
+
+function applyModeDefaults() {
+  const form = el('record-form');
+  const cats = modeCategories();
+  applyModeUi('');
+  if (state.mode === MODE_ADAHI) {
+    form.category.value = adahiSession.category && cats.includes(adahiSession.category)
+      ? adahiSession.category
+      : (cats.includes(ADAHI_DEFAULT_CATEGORY) ? ADAHI_DEFAULT_CATEGORY : (cats[0] || ''));
+    form.coop.value = adahiSession.coop;
+    if (adahiSession.animal) form.animal.value = adahiSession.animal;
+    form.purpose.value = 'أضحية';
+  } else {
+    form.category.value = cats.includes(DHABAIH_DEFAULT_CATEGORY) ? DHABAIH_DEFAULT_CATEGORY : (cats[0] || '');
+    form.coop.value = '';
+    form.animal.value = (state.options?.animals?.[0]) || 'خروف';
+    form.purpose.value = 'صدقة';
+  }
+}
+
+function setMode(mode) {
+  if (state.mode === mode) return;
+  state.mode = mode;
+  if (state.editing) applyModeUi(el('record-form').purpose.value);
+  else applyModeDefaults();
+  renderPreview();
+}
+
+function trackAdahiSession() {
+  if (state.mode !== MODE_ADAHI || state.editing) return;
+  const f = el('record-form');
+  adahiSession.category = f.category.value.trim();
+  adahiSession.coop = f.coop.value.trim();
+  adahiSession.animal = f.animal.value;
+}
+
 function formRecord() {
   const form = el('record-form');
   const donors = [...el('donors-list').children].map((row) => ({
-    sook: row.querySelector('[data-f="sook"]').value.trim(),
+    sook: state.mode === MODE_ADAHI ? (row.querySelector('[data-f="sook"]').value.trim() === '0' ? '' : row.querySelector('[data-f="sook"]').value.trim()) : '',
     title2: row.querySelector('[data-f="title2"]').value.trim(),
     name: row.querySelector('[data-f="name"]').value.trim(),
     gender: row.querySelector('[data-f="gender"]').value,
@@ -507,9 +800,10 @@ function formRecord() {
 }
 
 function renderPreview() {
+  const box = el('card-preview');
+  if (!box) return; // لوحة المعاينة اتشالت من واجهة «إضافة»
   const rec = formRecord();
   const lines = cardLines(rec);
-  const box = el('card-preview');
   const head = `
     <div class="paper-head">
       <span>${rec.code ? escapeHtml(rec.code) : 'بطاقة جديدة'}</span>
@@ -523,7 +817,9 @@ function renderPreview() {
 
 function startEdit(rec) {
   state.editing = rec;
+  state.mode = String(rec.purpose || '').trim() === 'أضحية' ? MODE_ADAHI : MODE_DHABAIH;
   const form = el('record-form');
+  applyModeUi(rec.purpose || '');
   form.category.value = rec.category || '';
   form.coop.value = rec.coop || '';
   form.quantity.value = rec.quantity || '1';
@@ -533,6 +829,7 @@ function startEdit(rec) {
   form.title1.value = rec.title1 || '';
   form.body_text.value = rec.body_text || '';
   renderDonors(rec.donors);
+  sookChanged();
   el('add-title').textContent = 'تعديل السجل ' + (rec.code || '');
   setView('add');
   renderPreview();
@@ -543,6 +840,7 @@ function clearForm() {
   el('record-form').reset();
   el('add-title').textContent = 'إضافة ذبيحة';
   renderDonors([]);
+  applyModeDefaults();
   renderPreview();
 }
 
@@ -552,6 +850,8 @@ async function saveRecord() {
   const qty = quantityOf(rec);
   if (!(qty >= 1 && qty <= 999)) return toast('العدد لازم يكون رقمًا صحيحًا من 1 إلى 999.', true);
   if (!rec.donors.some((d) => d.name || d.title2)) return toast('يرجى إدخال اسم أو لقب لمتبرع واحد على الأقل.', true);
+  const sookSum = rec.donors.reduce((a, d) => a + (/^[0-9]+$/.test(d.sook) ? parseInt(d.sook, 10) : 0), 0);
+  if (sookSum > 7) return toast('مجموع أرقام الصكوك للمتبرعين يتجاوز الحد الأقصى (7 صكوك). راجع وعدّل أرقام الصكوك.', true);
 
   if (demo) {
     if (rec.code) {
@@ -785,7 +1085,7 @@ async function parseAndQueue(p) {
   const list = res.records || [];
   if (!list.length) {
     // التحليل فشل: كارت أحمر من غير اعتماد، عشان الرسالة ماتضيعش
-    st.feed.push({ id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text, failed: true, reasons: res.reasons || [] });
+    st.feed.push({ id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text, raw: p.text, failed: true, reasons: res.reasons || [] });
     if (st.feed.length > 300) st.feed.shift();
     if (state.view === 'approve') renderApprove();
     return;
@@ -793,7 +1093,8 @@ async function parseAndQueue(p) {
   const rec = list[0];
   st.feed.push({
     id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text,
-    coop: rec.coop || '', rec: rec, recs: list,
+    // raw = نص الرسالة زي ما وصلت بالظبط — ده اللي بيتفتح في صندوق التعديل
+    raw: p.text, coop: rec.coop || '', rec: rec, recs: list,
   });
   if (st.feed.length > 300) st.feed.shift();
   if (state.view === 'approve') renderApprove();
@@ -942,25 +1243,37 @@ function renderApproveMessages() {
     const whyPart = why.length
       ? '<span class="msg-why"> — ' + why.map((x) => escapeHtml(x)).join(' · ') + '</span>'
       : '';
+    // تعديل نص الرسالة: نفس صندوق الكتابة اللي بيظهر لما التحليل يفشل،
+    // وبقى بيشتغل على الكارت العادي كمان — الحفظ بيعيد تحليل النص.
+    if (m.editing) {
+      card.innerHTML = `
+        <div class="msg-head">
+          <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}${coopPart}</div>
+          <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
+        </div>
+        ${m.failed ? `<p class="msg-fail">فشل التحليل${whyPart}</p>` : ''}
+        <textarea class="msg-edit" rows="7"></textarea>
+        <div class="msg-actions solo">
+          <span class="msg-actions-btns">
+            <button class="primary small" data-act="save">حفظ</button>
+            <button class="secondary small" data-act="cancel">إلغاء</button>
+          </span>
+        </div>`;
+      const ta = card.querySelector('.msg-edit');
+      ta.value = (m.draft !== undefined
+        ? m.draft
+        : (m.raw !== undefined ? m.raw : m.text)) || '';
+      ta.addEventListener('input', () => { m.draft = ta.value; });
+      card.querySelector('[data-act="save"]').addEventListener('click', () => saveEditedMessage(m));
+      card.querySelector('[data-act="cancel"]').addEventListener('click', () => {
+        m.editing = false;
+        m.draft = undefined;
+        renderApprove();
+      });
+      grid.appendChild(card);
+      return;
+    }
     if (m.failed) {
-      if (m.editing) {
-        card.innerHTML = `
-          <div class="msg-head">
-            <div class="msg-who"><span class="msg-serial">${i + 1}</span></div>
-            <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
-          </div>
-          <p class="msg-fail">فشل التحليل${whyPart}</p>
-          <textarea class="msg-edit" rows="4"></textarea>
-          <div class="msg-actions solo">
-            <span class="msg-actions-btns"><button class="primary small" data-act="save">حفظ</button></span>
-          </div>`;
-        const ta = card.querySelector('.msg-edit');
-        ta.value = (m.draft !== undefined ? m.draft : m.text) || '';
-        ta.addEventListener('input', () => { m.draft = ta.value; });
-        card.querySelector('[data-act="save"]').addEventListener('click', () => saveEditedMessage(m));
-        grid.appendChild(card);
-        return;
-      }
       card.innerHTML = `
         <div class="msg-head">
           <div class="msg-who"><span class="msg-serial">${i + 1}</span></div>
@@ -995,10 +1308,17 @@ function renderApproveMessages() {
         <span class="msg-slaughter">${escapeHtml(slaughterText(m.rec || {}))}</span>
         <span class="msg-actions-btns">
           <button class="primary small" data-act="approve">اعتماد</button>
+          <button class="secondary small" data-act="edit">تعديل</button>
           <button class="secondary small danger" data-act="delete">حذف</button>
         </span>
       </div>`;
     card.querySelector('[data-act="approve"]').addEventListener('click', () => approveMessage(m));
+    card.querySelector('[data-act="edit"]').addEventListener('click', () => {
+      m.editing = true;
+      // نص الرسالة الأصلي زي ما وصل، مش النص المحلَّل اللي على الكارت
+      m.draft = (m.raw !== undefined ? m.raw : m.text) || '';
+      renderApprove();
+    });
     card.querySelector('[data-act="delete"]').addEventListener('click', () => deleteMessage(m));
     card.querySelectorAll('.msg-gender').forEach((box) => {
       box.addEventListener('click', (e) => {
@@ -1112,6 +1432,7 @@ function deleteMessage(msg) {
 async function saveEditedMessage(msg) {
   const text = (msg.draft !== undefined ? msg.draft : msg.text) || '';
   msg.text = text;
+  msg.raw = text;
   msg.editing = false;
   msg.draft = text;
   let list = [];
@@ -2029,9 +2350,17 @@ function renderListen() {
   el('listen-qr-box').classList.toggle('waiting', !st.qr);
   const sel = el('listen-group-select');
   sel.disabled = !(st.groups || []).length;
-  el('btn-listen-start').disabled = !sel.value;
+  // نص زر البدء ثابت («بدء الاستماع»)، اللي بيتغيّر شكله وحالة الشيب
+  const startBtn = el('btn-listen-start');
+  startBtn.classList.toggle('listening', listening);
+  startBtn.disabled = !sel.value;
   el('btn-listen-pause').disabled = !listening;
   el('btn-listen-logout').disabled = !st.running && !online;
+  const chip = el('listen-status');
+  if (chip) {
+    chip.textContent = listening ? 'بيسمع دلوقتي' : 'متصل';
+    chip.classList.toggle('listening', listening);
+  }
   document.querySelectorAll('#listen-modes .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === st.mode);
   });
@@ -2389,7 +2718,14 @@ function wireEvents() {
 
   el('btn-add-donor').addEventListener('click', () => {
     el('donors-list').appendChild(donorRow({}));
-    renderPreview();
+    sookChanged();
+  });
+  document.querySelectorAll('#mode-toggle button').forEach((b) => {
+    b.addEventListener('click', () => setMode(b.dataset.mode));
+  });
+  ['category', 'coop', 'animal'].forEach((n) => {
+    el('record-form')[n].addEventListener('input', trackAdahiSession);
+    el('record-form')[n].addEventListener('change', trackAdahiSession);
   });
   el('record-form').addEventListener('input', renderPreview);
   // العدد: مفيش صفر ومفيش فراغ — الأقل 1، زي شاشة الأندرويد.
@@ -2433,6 +2769,7 @@ async function boot() {
   await loadAll();
   renderSelects();
   wireEvents();
+  applyModeDefaults();
   bindListenEvents();
   refreshListenerState();
   setView('records');

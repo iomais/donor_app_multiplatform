@@ -139,6 +139,12 @@ body {
 .toolbar { display: flex; align-items: center; gap: 8px; }
 .count { color: var(--muted); font-size: 12px; }
 
+/* إحساس برنامج ويندوز: مفيش تحديد نص في الواجهة، إلا في خانات الكتابة */
+html, body { -webkit-user-select: none; user-select: none; }
+textarea, input, [contenteditable=""], [contenteditable="true"] {
+  -webkit-user-select: text; user-select: text;
+}
+
 button { font: inherit; cursor: pointer; border-radius: 10px; }
 button:disabled { opacity: .45; cursor: default; }
 
@@ -213,6 +219,15 @@ td.people { color: #33473c; }
 .status.uploaded { color: var(--blue); background: rgba(21, 101, 192, .1); border-color: rgba(21, 101, 192, .35); }
 .status.review { color: var(--amber); background: rgba(224, 168, 0, .14); border-color: rgba(224, 168, 0, .4); }
 .status.deleted { color: var(--red); background: rgba(198, 40, 40, .1); border-color: rgba(198, 40, 40, .35); }
+/* المستمع شغال: شيب أخضر غامق + زر إيقاف أحمر واضح */
+.status.listening { color: #fff; background: var(--green); border-color: var(--green-dark); font-weight: 700; }
+/* نص الزر «بدء الاستماع» في الحالتين — اللي بيتغيّر التعبئة بس:
+   واقف = إطار أخضر ومفرّغ، شغال = مليان أخضر غامق. */
+#btn-listen-start { border: 1.5px solid var(--green); }
+#btn-listen-start:not(.listening) { background: #fff; color: var(--green-dark); }
+#btn-listen-start:not(.listening):hover { background: #f2f8f4; }
+#btn-listen-start.listening { background: var(--green-dark); border-color: var(--green-dark); color: #fff; }
+#btn-listen-start.listening:hover { background: #0c4028; border-color: #0c4028; }
 
 .row-actions { display: flex; gap: 4px; justify-content: flex-start; }
 .icon-btn {
@@ -225,8 +240,20 @@ td.people { color: #33473c; }
 
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 
+/* قائمة الاقتراحات المخصّصة: 10 صفوف ظاهرة وبعدها سكرول */
+.combo-pop {
+  position: fixed; z-index: 60;
+  background: #fff; border: 1px solid #d6d6d6; border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .16);
+  padding: 4px 0; overflow-y: auto;
+  max-height: 350px; /* 10 صفوف × 34px + الحشو + الحد */
+  font-size: 13px; line-height: 20px; color: var(--ink);
+}
+.combo-pop .it { padding: 7px 12px; min-height: 34px; white-space: nowrap; cursor: pointer; }
+.combo-pop .it.on { background: #f1f1f1; }
+
 /* ---------- إضافة ---------- */
-.add-layout { flex: 1; min-height: 0; display: flex; gap: 16px; }
+.add-layout { flex: 1; min-height: 0; display: flex; }
 .form { flex: 1; min-width: 0; overflow: auto; padding: 18px; }
 .field-row { display: flex; gap: 12px; margin-bottom: 12px; }
 .field { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -234,6 +261,7 @@ td.people { color: #33473c; }
 .field > span { font-size: 12px; color: var(--muted); }
 .field input, .field select, .field textarea {
   font: inherit;
+  width: 100%; box-sizing: border-box; min-width: 0;
   padding: 9px 11px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -253,28 +281,15 @@ td.people { color: #33473c; }
 .donors { border-top: 1px dashed var(--line); margin: 6px 0 14px; padding-top: 12px; }
 .donors-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .donor-row {
-  display: flex; gap: 8px; align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 96px 34px;
+  gap: 8px; align-items: end;
   padding: 10px; margin-bottom: 8px;
   background: #fafcfa; border: 1px solid #eef2ef; border-radius: 10px;
 }
-.donor-row .field { flex: 1; }
-.donor-row .field.tiny { flex: 0 0 78px; }
+.donor-row .field, .donor-row .field.tiny { flex: none; min-width: 0; }
+.donor-row .icon-btn { width: 34px; height: 34px; padding: 0; }
 
-.preview-pane {
-  flex: 0 0 400px;
-  display: flex; flex-direction: column; gap: 10px;
-  overflow: auto;
-}
-.preview-head { display: flex; align-items: baseline; gap: 8px; font-weight: 700; }
-.preview-sub { color: var(--muted); font-weight: 500; font-size: 12px; }
-.card-paper {
-  background: #fff;
-  border: 1px solid #cfd8dc;
-  border-radius: 10px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .08);
-  overflow: hidden;
-  min-height: 190px;
-}
 .paper-head {
   background: var(--green);
   color: #fff;
@@ -290,7 +305,6 @@ td.people { color: #33473c; }
 .approve-card.needs-gender { border-color: #d97706; box-shadow: 0 0 0 2px rgba(217, 119, 6, .14); }
 .approve-warn { margin: 0; color: #b45309; font-size: 12px; font-weight: 600; }
 .paper-empty { color: #98a6a0; line-height: 1.9; }
-.preview-note { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 0; }
 
 /* ---------- تهيئة ---------- */
 .setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
@@ -465,12 +479,13 @@ td.people { color: #33473c; }
   margin: 0; font-size: 13px; line-height: 1.7; color: #33443a; white-space: pre-wrap;
   word-break: break-word;
 }
-.msg-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+/* شريط توصيات الذبح سطر كامل فوق، والأزرار التلاتة في صف لوحدها على الشمال */
+.msg-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px;
   margin-top: auto; padding-top: 2px; }
-.msg-actions.solo { justify-content: flex-end; }
-.msg-actions-btns { display: flex; gap: 8px; flex: 0 0 auto; }
+.msg-actions.solo { flex-direction: row; justify-content: flex-end; }
+.msg-actions-btns { display: flex; gap: 8px; flex: 0 0 auto; justify-content: flex-end; }
 .msg-slaughter {
-  min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere;
+  min-width: 0; width: 100%; flex: 0 0 auto; overflow-wrap: anywhere;
   font-size: 10px; line-height: 1.5; color: #5b6b61;
   border: 1px solid var(--line); border-radius: 8px; padding: 1px 6px; background: #fbfcfb;
 }
@@ -584,3 +599,28 @@ button.danger:hover { border-color: #d9a9a9; background: #fff8f8; }
   border: 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); cursor: pointer;
 }
 .upload-log-clear:hover { background: #e9edf2; color: #000; }
+
+/* ---------- وضع ذبائح/أضاحي ---------- */
+.mode-toggle { display: inline-flex; margin-inline-start: 14px; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: #fff; height: 36px; }
+.mode-toggle button { all: unset; box-sizing: border-box; cursor: pointer; padding: 0 18px; display: flex; align-items: center; gap: 0; font-size: 14px; font-weight: 500; color: var(--muted); }
+.mode-toggle button + button { border-inline-start: 1px solid var(--line); }
+.mode-toggle button .chk { width: 0; overflow: hidden; opacity: 0; transition: width .25s, opacity .25s, margin .25s; }
+.mode-toggle button.on { background: var(--green); color: #fff; }
+.mode-toggle button.on .chk { width: 16px; opacity: 1; margin-inline-end: 6px; }
+.donor-row .sook-field { display: none; }
+#view-add.mode-adahi .donor-row { grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1.3fr) 96px 34px; }
+#view-add.mode-adahi .donor-row .sook-field { display: flex; }
+.donor-row .sook-field input { text-align: center; font-weight: 700; font-size: 16px; cursor: pointer; }
+.sook-total { display: none; margin-inline-start: auto; margin-inline-end: 12px; font-size: 12px; font-weight: 700; color: #6b7a72; }
+#view-add.mode-adahi .sook-total { display: inline; }
+.sook-total.over { color: #b42318; }
+
+.mode-label { margin-inline-start: 16px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.mode-label + .mode-toggle { margin-inline-start: 8px; }
+
+/* عناوين أعمدة المتبرعين: مرة واحدة فوق كل الصفوف */
+.donor-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 96px 34px; gap: 8px; padding: 0 11px; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+.donor-cols .sook-field { display: none; }
+#view-add.mode-adahi .donor-cols { grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1.3fr) 96px 34px; }
+#view-add.mode-adahi .donor-cols .sook-field { display: block; text-align: center; }
+.donor-row .field > span { display: none; }

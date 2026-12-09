@@ -298,6 +298,8 @@ pub fn default_options() -> Value {
         "animals": lists::ANIMAL_TYPES,
         "purposes": lists::PURPOSE_TYPES,
         "categories": lists::CATEGORIES,
+        "category_options": lists::CATEGORY_OPTIONS,
+        "adahi_categories": lists::ADAHI_CATEGORIES,
         "coops": lists::COOP_OPTIONS,
         "titles": lists::TITLES,
         "title2": lists::TITLE2,
