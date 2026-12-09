@@ -1,11 +1,21 @@
-name: بناء (سطح المكتب + أندرويد)
+name: بناء (أندرويد دايماً + سطح المكتب عند الطلب)
 
-# بيبني الاتنين على كل push لـ main: سطح المكتب (Tauri) والأندرويد (Flutter)،
-# والأندرويد بيعيد بناء libdonor_ffi.so من نفس الكور المشترك قبل الـAPK.
+# التريجر:
+# - push على main: بيبني الأندرويد بس. سطح المكتب بيتبني كمان لو اتغيّر ملف جواه
+#   (desktop/**) — أي تغيير في الكور المشترك بيعيد بناء الأندرويد بس.
+# - تشغيل يدوي (workflow_dispatch): الأندرويد دايماً، وسطح المكتب لو علّمت
+#   على «ابني سطح المكتب».
+# - جوب dist بينشر اللي اتبنى في الران ده، وبيحافظ على ملفات سطح المكتب القديمة
+#   لو سطح المكتب ماتبناش.
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      build_desktop:
+        description: 'ابني سطح المكتب كمان'
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}-${{ github.run_id }}
@@ -13,12 +23,31 @@ concurrency:
 
 jobs:
 
+  changes:
+    name: إيه اللي اتغيّر
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            desktop:
+              - 'desktop/**'
+
   desktop:
     name: سطح المكتب (Tauri + نفس الكور)
+    needs: changes
+    if: |
+      always() && (
+        (github.event_name == 'workflow_dispatch' && inputs.build_desktop) ||
+        (github.event_name == 'push' && needs.changes.outputs.desktop == 'true')
+      )
     runs-on: windows-latest
     timeout-minutes: 75
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -172,21 +201,37 @@ jobs:
   dist:
     name: نشر الملفات على فرع dist
     needs: [desktop, android]
+    if: always() && (needs.android.result == 'success' || needs.desktop.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/download-artifact@v4
+      - name: تنزيل ملفات سطح المكتب (لو اتبنى في الران ده)
+        if: needs.desktop.result == 'success'
+        uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          name: donors-desktop-windows
+          path: artifacts/desktop
+
+      - name: تنزيل الـAPK (لو اتبنى في الران ده)
+        if: needs.android.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: donors-android
+          path: artifacts/android
 
       - name: تجميع كل الملفات
         run: |
           mkdir -p out
-          cp -v artifacts/donors-desktop-windows/* out/ 2>/dev/null || true
-          cp -v artifacts/donors-android/* out/ 2>/dev/null || true
+          # بنبدأ من ملفات فرع dist الحالية عشان ملفات سطح المكتب القديمة تفضل
+          # موجودة لما الران ده يبني أندرويد بس.
+          if git fetch --depth=1 origin dist 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C out || true
+          fi
+          cp -v artifacts/desktop/* out/ 2>/dev/null || true
+          cp -v artifacts/android/* out/ 2>/dev/null || true
           ls -l out
 
       # نسخة من الملفات على فرع dist عشان تبقى متاحة كملفات من غير API token
