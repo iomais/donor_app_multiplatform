@@ -2656,17 +2656,23 @@ async function rememberGroup(id, name) {
   }
 }
 
-// بعد الاتصال: نختار المحفوظ تلقائيًا ونبعته للمستمع يبدأ عليه
+// بعد الاتصال: بنختار المجموعة المحفوظة في القايمة وبس — مفيش بدء استماع تلقائي.
+// الاتصال لوحده مش إذن بالاستماع: الاستماع بيبدأ بضغطة «بدء الاستماع» بس
+// (قبل كده كان بيبعت المجموعة للمستمع لوحده، فيبدأ يسمع والشيب يقول
+// «جاري الاستماع» من غير ما حد يدوس بدء).
 function resumeSavedGroup() {
   const st = state.listen;
   const saved = savedGroup();
-  if (!saved || st.groupSent) return;
-  if (st.status === 'listening' || st.status === 'paused') return;
-  st.groupSent = true;
-  tauri.invoke('listen_set_group', { group: saved.id }).catch((err) => {
-    st.groupSent = false;
-    console.error(err);
-  });
+  if (!saved) return;
+  st.groupId = saved.id;
+  st.groupName = saved.name;
+  const sel = el('listen-group-select');
+  if (sel && !sel.value) {
+    const pick = (st.groups || []).find((g) => g.id === saved.id)
+      || (st.groups || []).find((g) => g.name && g.name === saved.name);
+    if (pick) sel.value = pick.id;
+  }
+  renderListen();
 }
 
 function renderListen() {
