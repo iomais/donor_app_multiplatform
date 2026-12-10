@@ -32,7 +32,7 @@ const state = {
   editing: null,
   selected: new Set(),
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
+  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -2702,6 +2702,7 @@ async function listenStartNow(group) {
   st.status = 'listening';
   st.pendingStart = true;
   st.stopped = false;
+  st.paused = false;
   renderListen();
   try {
     await tauri.invoke('listen_set_group', { group: g });
@@ -2794,14 +2795,18 @@ function renderListen() {
     // أخضر = بيسمع أو متصل، أصفر = لسه بيتصل / مش مربوط.
     chip.textContent = listening
       ? 'جاري الاستماع'
-      : (connecting ? 'بيتصل…' : (stopped ? 'متوقف' : (linked ? 'متصل' : 'غير متصل')));
-    chip.className = 'status ' + (listening || (!connecting && !stopped && linked)
+      : (connecting ? 'بيتصل…'
+        : (st.paused ? 'متوقف مؤقتا' : (stopped ? 'متوقف' : (linked ? 'متصل' : 'غير متصل'))));
+    // نفس شكل الشيب في كل الحالات، اللي بيتغيّر اللون: أخضر بيسمع/متصل،
+    // برتقالي لسه بيتصل أو متوقف مؤقتًا، أحمر متوقف نهائي.
+    const chipKind = listening || (!connecting && !st.paused && !stopped && linked)
       ? 'approved'
-      : (stopped ? 'deleted' : 'review'));
+      : (st.paused ? 'paused' : (stopped ? 'deleted' : 'review'));
+    chip.className = 'status ' + chipKind;
   }
-  // سجل الاستماع: نفس سجل الرفع، وبيظهر بس وقت الاستماع
+  // سجل الاستماع: نفس سجل الرفع، وبيفضل ظاهر وقت الإيقاف المؤقت زي ما هو
   const listenLog = el('listen-log-wrap');
-  if (listenLog) listenLog.hidden = !listening;
+  if (listenLog) listenLog.hidden = !(listening || st.paused);
   document.querySelectorAll('#listen-modes .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === st.mode);
   });
@@ -2815,6 +2820,7 @@ function listenPayload(p) {
     st.qr = p.png ? 'data:image/png;base64,' + p.png : '';
     st.status = 'connecting';
     st.stopped = false;
+    st.paused = false;
     st.linked = false;
     st.pairCode = '';
   } else if (p.ev === 'pair_code') {
@@ -2830,6 +2836,7 @@ function listenPayload(p) {
     // أي حالة جاية من المستمع بتبقى هي الحقيقة، وبتلغي انتظار الضغط
     st.pendingStart = false;
     st.stopped = false;
+    st.paused = false;
     // الدخول بيتحدد بالحالة الجاية من المستمع: مسجّل دخول لحد ما يعمل logout
     if (p.state === 'connected' || p.state === 'listening' || p.state === 'paused') st.loggedOut = false;
     if (p.state === 'logged_out') st.loggedOut = true;
@@ -2864,7 +2871,9 @@ function listenPayload(p) {
       st.pairCode = '';
     } else if (p.state === 'paused') {
       st.linked = true;
+      st.running = true;
       st.status = 'connected';
+      st.paused = true;
     } else if (p.state === 'logged_out') {
       st.linked = false;
       st.status = 'logged_out';
@@ -2898,6 +2907,7 @@ function listenPayload(p) {
     st.running = false;
     st.status = 'offline';
     st.stopped = true;
+    st.paused = false;
     st.qr = '';
     st.pairCode = '';
     st.pairBusy = false;
@@ -3239,6 +3249,7 @@ function wireEvents() {
     }
     state.listen.pendingStart = false;
     state.listen.status = 'connected';
+    state.listen.paused = true;
     renderListen();
     toast('الاستماع متوقف مؤقتًا.');
   });

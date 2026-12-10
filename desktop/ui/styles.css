@@ -210,6 +210,8 @@ td.people { color: #33473c; }
 .status.approved { color: var(--green); background: rgba(46, 125, 50, .1); border-color: rgba(46, 125, 50, .35); }
 .status.uploaded { color: var(--blue); background: rgba(21, 101, 192, .1); border-color: rgba(21, 101, 192, .35); }
 .status.review { color: var(--amber); background: rgba(224, 168, 0, .14); border-color: rgba(224, 168, 0, .4); }
+/* «متوقف مؤقتا»: نفس شكل شيب «بيتصل» بس بالبرتقالي (نفس عيلة زرار «إيقاف مؤقت») */
+.status.paused { color: #b45309; background: rgba(232, 168, 40, .16); border-color: rgba(201, 120, 12, .5); }
 .status.deleted { color: var(--red); background: rgba(198, 40, 40, .1); border-color: rgba(198, 40, 40, .35); }
 /* المستمع شغال: شيب أخضر غامق + زر إيقاف أحمر واضح */
 /* نص الزر «بدء الاستماع» في الحالتين — اللي بيتغيّر التعبئة بس:
