@@ -1389,9 +1389,6 @@ class _ListsTabState extends State<ListsTab> {
     var logoPath = (st["logo_path"] ?? "").toString();
     final codeCtrl = TextEditingController(
         text: agentCodeFor({"category": agent}));
-    final counterCtrl = TextEditingController(
-        text: currentSerial(agentCodeFor({"category": agent})).toString());
-    final counter0 = counterCtrl.text;
     final coopOptions = readOptions("coop_options");
     if (defaultCoop.isNotEmpty && !coopOptions.contains(defaultCoop)) {
       coopOptions.add(defaultCoop);
@@ -1451,13 +1448,6 @@ class _ListsTabState extends State<ListsTab> {
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(
                       labelText: "كود الوكيل (حرفين، مثال: UW)"),
-                ),
-                TextField(
-                  key: const ValueKey('agentCounter'),
-                  controller: counterCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: "عداد الشهر (آخر رقم وصل له، بيتصفّر أول كل شهر)"),
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -1530,12 +1520,6 @@ class _ListsTabState extends State<ListsTab> {
         "logo_path": logoPath,
         "code_letter": codeCtrl.text.trim().toUpperCase(),
       });
-      final ctxt = counterCtrl.text.trim().replaceAllMapped(
-          RegExp(r'[٠-٩]'), (m) => (m.group(0)!.codeUnitAt(0) - 0x0660).toString());
-      final cn = int.tryParse(ctxt);
-      if (cn != null && ctxt != counter0) {
-        setSerialFloor(codeCtrl.text.trim().toUpperCase(), cn);
-      }
       if (kind != kind0) {
         // نقل الوكيل بين قايمة الذبائح وقايمة الأضاحي
         removeOption(kind0 == 'adahi' ? 'adahi_categories' : 'categories', agent);
