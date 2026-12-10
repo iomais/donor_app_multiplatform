@@ -173,6 +173,24 @@ jobs:
       - name: كاش Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # مفتاح التوقيع الثابت: كل APK لازم يتوقّع بنفس المفتاح عشان التحديث يركب
+      # فوق اللي قبله. الملف مستثنى من git وبيتحفظ base64 في أسرار المستودع.
+      - name: تجهيز مفتاح التوقيع
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "⚠️ مفيش مفتاح توقيع في الأسرار — الـAPK هيتوقّع بمفتاح ديبج ومش هيتثبّت فوق نسخة قديمة." >&2
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > android/app/donors-release.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=donors-release.jks\n' \
+            "$STORE_PASS" "$KEY_PASS" "$KEY_ALIAS" > android/key.properties
+          ls -l android/app/donors-release.jks
+
       - name: بناء الـ APK
         run: |
           # الرانر عنده 16 جيجا، والـ 2g اللي في gradle.properties مش كفاية لدمج dex
@@ -185,6 +203,17 @@ jobs:
         run: |
           cargo build --release -p donor_ffi
           LD_LIBRARY_PATH="$PWD/target/release" flutter test $(ls test/*_test.dart | grep -v -e widget_test -e golden)
+
+      # حارس: لو مفتاح الإصدار موجود والتوقيع طلع ديبج، البيلد يفشل بدل ما ينشر
+      # APK مش هيتثبّت فوق القديم.
+      - name: التحقق من توقيع الـ APK
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/certs.txt
+          if [ -f android/key.properties ] && grep -qi 'CN=Android Debug' /tmp/certs.txt; then
+            echo "❌ الـAPK اتوقّع بمفتاح ديبج رغم وجود مفتاح الإصدار." >&2
+            exit 1
+          fi
 
       - name: تجميع المخرجات
         run: |
