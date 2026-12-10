@@ -322,8 +322,14 @@
       </section>
 
       <section id="view-settings" class="view" hidden>
-        <header class="view-head"><h1>الإعدادات</h1></header>
-        <div class="setup-grid">
+        <div class="settings-tabs" id="settings-tabs">
+          <button class="pill" data-set-tab="account">الحساب</button>
+          <button class="pill" data-set-tab="data">مكان البيانات</button>
+          <button class="pill active" data-set-tab="lists">القوائم</button>
+          <button class="pill" data-set-tab="opts">خيارات متقدمة</button>
+        </div>
+
+        <div class="set-panel" id="set-account" hidden>
           <div class="card">
             <h2>حساب الموقع</h2>
             <p class="muted">يُحفظ الحساب في الإعدادات على جهازك، وهو غير مكتوب داخل البرنامج.</p>
@@ -351,6 +357,9 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="set-panel" id="set-data" hidden>
           <div class="card">
             <h2>مكان البيانات</h2>
             <p class="muted">كل السجلات محفوظة على جهازك في هذا المجلد:</p>
@@ -366,7 +375,27 @@
               <div><span>الإصدار</span><strong id="setup-version">—</strong></div>
             </div>
           </div>
-          <div class="card">
+        </div>
+
+        <div class="set-panel" id="set-lists">
+          <div class="card lists-card">
+            <div class="lists-toolbar">
+              <div class="mode-pills" id="lists-kinds">
+                <button class="pill active" data-list-kind="agents">الوكيل</button>
+                <button class="pill" data-list-kind="coops">جهات التعاون</button>
+                <button class="pill" data-list-kind="intentions">النوايا</button>
+              </div>
+              <span class="spacer"></span>
+              <button class="secondary small" id="btn-lists-undo" disabled title="تراجع عن آخر تعديل">↶ تراجع</button>
+              <button class="primary" id="btn-lists-add">＋ إضافة وكيل</button>
+            </div>
+            <div class="list-scroll" id="lists-body"></div>
+            <div class="foot-note" id="lists-note">القوائم دي بتتحفظ في نفس ملف الخيارات اللي في تاب «خيارات متقدمة» — هنا بتحرير مباشر.</div>
+          </div>
+        </div>
+
+        <div class="set-panel" id="set-opts" hidden>
+          <div class="card opts-card">
             <h2>الخيارات</h2>
             <p class="muted">الأنواع والأغراض والوكلاء المتاحة في النموذج (JSON).</p>
             <textarea id="options-json" rows="12" spellcheck="false"></textarea>
@@ -377,6 +406,68 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <div id="add-dlg" class="dlg-backdrop" hidden>
+    <div class="dlg dlg-sm">
+      <h3 id="add-dlg-title">إضافة</h3>
+      <div class="field">
+        <span>الاسم</span>
+        <input type="text" id="add-dlg-input" />
+      </div>
+      <div class="field" id="add-dlg-kind-wrap" hidden>
+        <span>نوع الوكيل</span>
+        <div class="mode-pills" id="add-dlg-kind">
+          <button class="pill active" data-add-kind="dhabaih">ذبائح</button>
+          <button class="pill" data-add-kind="adahi">أضاحي</button>
+        </div>
+      </div>
+      <div class="acts">
+        <button class="secondary" id="add-dlg-cancel">إلغاء</button>
+        <button class="primary" id="add-dlg-ok">إضافة</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="agent-dlg" class="dlg-backdrop" hidden>
+    <div class="dlg">
+      <h3 id="agent-dlg-title">إعدادات الوكيل</h3>
+      <div class="sep"></div>
+      <div class="field">
+        <span>نوع الوكيل</span>
+        <div class="mode-pills" id="agent-dlg-kind">
+          <button class="pill" data-agent-kind="dhabaih">ذبائح</button>
+          <button class="pill" data-agent-kind="adahi">أضاحي</button>
+        </div>
+      </div>
+      <div class="field">
+        <span>المتعاون الافتراضي</span>
+        <select id="agent-dlg-coop"></select>
+      </div>
+      <div class="sep"></div>
+      <label class="chk"><input type="checkbox" id="agent-dlg-use-custom" /> استخدم اسم الوكيل</label>
+      <div class="field">
+        <span>أرقام التواصل (افصل بينها بفاصلة)</span>
+        <input type="text" id="agent-dlg-phones" />
+      </div>
+      <div class="field">
+        <span>كود الوكيل (حرفين، مثال: UW)</span>
+        <input type="text" id="agent-dlg-code" maxlength="4" />
+      </div>
+      <div class="field">
+        <span>اللوجو</span>
+        <div class="logo-row">
+          <span class="lbl" id="agent-dlg-logo">لوجو الوكيل: الافتراضي</span>
+          <button class="secondary small" id="agent-dlg-pick">اختيار صورة</button>
+          <button class="secondary small" id="agent-dlg-clear">إزالة</button>
+        </div>
+        <input type="file" id="agent-dlg-file" accept="image/*" hidden />
+      </div>
+      <div class="acts">
+        <button class="secondary" id="agent-dlg-cancel">إلغاء</button>
+        <button class="primary" id="agent-dlg-save">حفظ</button>
+      </div>
+    </div>
   </div>
 
   <datalist id="categories"></datalist>

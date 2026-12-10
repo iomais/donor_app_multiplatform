@@ -61,10 +61,25 @@ const TYPE_CYCLE = ['الكل', 'ذبائح', 'أضاحي'];
 const DEMO_OPTIONS = {
   animals: ['خروف', 'ماعز', 'بقرة'],
   purposes: ['صدقة', 'عقيقة', 'نذر', 'أضحية', 'أخرى'],
-  categories: ['مسجد الرحمة', 'دار الأيتام'],
-  coops: ['مؤسسة الخير'],
-  titles: ['الحاج', 'الحاجة'],
+  categories: ['ذبائح امه واحده', 'ذبائح نور البخاري', 'ذبائح يوم عرفه'],
+  category_options: ['ذبائح امه واحده', 'ذبائح نور البخاري', 'ذبائح ش/ايهاب', 'ذبائح يوم عرفه'],
+  adahi_categories: ['أضاحي النبيلة', 'أضاحي عمر', 'أضاحي محمود ماهر'],
+  coops: ['مؤسسة الخير', 'مؤسسة النبيلة', 'مؤسسة الرحمة'],
+  titles: ['الحاج', 'الحاجة', 'الدكتور', 'المهندس'],
+  title2: ['عائلة', 'أسرة'],
+  intentions: ['صدقة', 'عقيقة', 'نذر'],
+  professions: ['طبيب', 'مهندس', 'معلم'],
+  agent_settings: {
+    'ذبائح امه واحده': { code_letter: 'UW', phones: ['0100 111 2233', '0122 445 6677'], default_coop: 'مؤسسة الخير' },
+    'ذبائح نور البخاري': { code_letter: 'NB', phones: ['0109 887 7665'], default_coop: 'نور البخاري' },
+    'ذبائح ش/ايهاب': { code_letter: 'EH' },
+    'ذبائح يوم عرفه': { code_letter: 'عرفة', phones: ['0106 332 1188'] },
+    'أضاحي النبيلة': { use_custom: true, code_letter: 'KR', phones: ['0111 200 3040'], default_coop: 'مؤسسة النبيلة' },
+    'أضاحي عمر': { code_letter: 'OR' },
+    'أضاحي محمود ماهر': { code_letter: 'ZA', phones: ['0128 556 7788'], default_coop: 'مؤسسة الرحمة' },
+  },
   max_sook: 7,
+  listen_group: '',
 };
 
 const DEMO_RECORDS = [
@@ -1096,7 +1111,412 @@ async function saveRecord() {
 function renderSetup() {
   refreshInfo();
   siteFillForm();
+  fillOptionsJson(true);
+  setSettingsTab(state.setTab);
+}
+
+// تابات أقسام الإعدادات: الحساب / مكان البيانات / القوائم / خيارات متقدمة
+state.setTab = 'lists';
+const SET_TABS = ['account', 'data', 'lists', 'opts'];
+
+function setSettingsTab(key) {
+  if (!SET_TABS.includes(key)) key = 'lists';
+  state.setTab = key;
+  document.querySelectorAll('#settings-tabs .pill').forEach((b) => {
+    b.classList.toggle('active', b.dataset.setTab === key);
+  });
+  SET_TABS.forEach((k) => { el('set-' + k).hidden = k !== key; });
+  if (key === 'opts') fillOptionsJson();
+  if (key === 'lists') renderLists();
+}
+
+// نص JSON في «خيارات متقدمة»: بيتكتب من state.options، وبنسيبه لو المستخدم
+// عدّل فيه ولسه ما حفظش (عشان ما يضيعش شغله لما يتنقل بين التابات).
+let optsDirty = false;
+function fillOptionsJson(force) {
+  if (!force && optsDirty) return;
   el('options-json').value = JSON.stringify(state.options || DEMO_OPTIONS, null, 2);
+  optsDirty = false;
+}
+
+// ---------- تاب القوائم ----------
+// مفاتيح سطح المكتب نفسها اللي القوايم بتقرا منها (modeCategories / coops /
+// intentions)، فالتعديل هنا بيظهر في شاشة الإضافة فورًا.
+const KEY_DHABAIH = 'category_options';
+const KEY_ADAHI = 'adahi_categories';
+const KEY_COOPS = 'coops';
+const KEY_INTENTIONS = 'intentions';
+const LIST_KINDS = {
+  agents: { add: '＋ إضافة وكيل', empty: 'مفيش وكلاء في القايمة دي.' },
+  coops: { add: '＋ إضافة متعاون', empty: 'مفيش جهات تعاون.' },
+  intentions: { add: '＋ إضافة نية', empty: 'مفيش نوايا.' },
+};
+state.listsKind = 'agents';
+state.listsUndo = [];
+state.agentCodes = {};
+let dlgAgent = null;
+let dlgKind = 'dhabaih';
+let dlgKind0 = 'dhabaih';
+let dlgLogo = '';
+
+function optionList(key) {
+  const v = (state.options || {})[key];
+  if (!Array.isArray(v)) return [];
+  return v.map((x) => String(x)).filter((x) => x.trim() !== '');
+}
+
+function setOptionList(key, list) {
+  state.options = state.options || {};
+  state.options[key] = list;
+}
+
+// كل تعديل في القوائم بيتحفظ في نفس ملف الخيارات فورًا (زي الموبايل)،
+// والقوايم في شاشة الإضافة بتتحدّث في نفس اللحظة.
+async function persistOptions() {
+  renderSelects();
+  if (!demo) await tauri.invoke('save_options', { options: state.options });
+}
+
+function listsSnapshot() {
+  state.listsUndo.push(JSON.stringify(state.options || {}));
+  if (state.listsUndo.length > 30) state.listsUndo.shift();
+  el('btn-lists-undo').disabled = false;
+}
+
+async function listsUndo() {
+  if (!state.listsUndo.length) return;
+  state.options = JSON.parse(state.listsUndo.pop());
+  el('btn-lists-undo').disabled = state.listsUndo.length === 0;
+  await persistOptions();
+  await renderLists();
+  fillOptionsJson(true);
+  toast('تم التراجع.');
+}
+
+function agentSettingsAll() {
+  const all = (state.options || {}).agent_settings;
+  if (!all || typeof all !== 'object' || Array.isArray(all)) return {};
+  return all;
+}
+
+// أكواد الوكلاء من الكور (نفس الدالة اللي مولّد الأكواد بيستخدمها)
+async function loadAgentCodes(names) {
+  if (demo || !tauri || !names.length) return;
+  try {
+    const list = await tauri.invoke('agent_codes', { names, options: state.options });
+    const map = {};
+    (list || []).forEach((it) => {
+      if (it && it.name) map[it.name] = String(it.code || '');
+    });
+    state.agentCodes = map;
+  } catch (err) {
+    console.error('agent_codes', err);
+  }
+}
+
+function agentCodeOf(name) {
+  if (state.agentCodes[name]) return state.agentCodes[name];
+  const st = agentSettingsAll()[name] || {};
+  const letter = String(st.code_letter || '').trim().toUpperCase();
+  return letter || 'XX';
+}
+
+function agentSub(name) {
+  const st = agentSettingsAll()[name] || {};
+  const phones = Array.isArray(st.phones) ? st.phones.join('، ') : '';
+  const coop = String(st.default_coop || '');
+  let out = 'الكود: ' + agentCodeOf(name);
+  if (phones) out += '  |  ' + phones;
+  if (coop) out += '  |  ' + coop;
+  return out;
+}
+
+function groupBand(text) {
+  const band = document.createElement('div');
+  band.className = 'group-band';
+  band.textContent = text;
+  return band;
+}
+
+function agentRow(name, kind) {
+  const row = document.createElement('div');
+  row.className = 'agent-row';
+  const isAgent = kind === 'dhabaih' || kind === 'adahi';
+  if (isAgent) {
+    const gear = document.createElement('button');
+    gear.className = 'icon-btn';
+    gear.title = 'إعدادات الوكيل';
+    gear.textContent = '⚙';
+    gear.addEventListener('click', () => openAgentDialog(name, kind));
+    row.appendChild(gear);
+  }
+  const who = document.createElement('div');
+  who.className = 'who';
+  const nm = document.createElement('span');
+  nm.className = 'nm';
+  nm.textContent = name;
+  who.appendChild(nm);
+  if (isAgent) {
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = agentSub(name);
+    who.appendChild(sub);
+  }
+  row.appendChild(who);
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  const del = document.createElement('button');
+  del.className = 'icon-btn danger';
+  del.title = 'حذف';
+  del.textContent = '🗑';
+  del.addEventListener('click', () => removeFromList(name, kind));
+  acts.appendChild(del);
+  row.appendChild(acts);
+  return row;
+}
+
+async function renderLists() {
+  const kind = state.listsKind;
+  document.querySelectorAll('#lists-kinds .pill').forEach((b) => {
+    b.classList.toggle('active', b.dataset.listKind === kind);
+  });
+  el('btn-lists-add').textContent = LIST_KINDS[kind].add;
+  const body = el('lists-body');
+  if (kind === 'agents') {
+    const dhabaih = optionList(KEY_DHABAIH);
+    const adahi = optionList(KEY_ADAHI);
+    await loadAgentCodes([...dhabaih, ...adahi]);
+    body.innerHTML = '';
+    if (dhabaih.length) body.appendChild(groupBand('وكلاء الذبائح'));
+    dhabaih.forEach((name) => body.appendChild(agentRow(name, 'dhabaih')));
+    if (adahi.length) body.appendChild(groupBand('وكلاء الأضاحي'));
+    adahi.forEach((name) => body.appendChild(agentRow(name, 'adahi')));
+    if (!dhabaih.length && !adahi.length) {
+      body.innerHTML = '<div class="empty small">' + LIST_KINDS.agents.empty + '</div>';
+    }
+    return;
+  }
+  const key = kind === 'coops' ? KEY_COOPS : KEY_INTENTIONS;
+  const items = optionList(key);
+  body.innerHTML = '';
+  items.forEach((name) => body.appendChild(agentRow(name, kind)));
+  if (!items.length) {
+    body.innerHTML = '<div class="empty small">' + LIST_KINDS[kind].empty + '</div>';
+  }
+}
+
+async function removeFromList(name, kind) {
+  listsSnapshot();
+  if (kind === 'dhabaih') {
+    setOptionList(KEY_DHABAIH, optionList(KEY_DHABAIH).filter((x) => x !== name));
+  } else if (kind === 'adahi') {
+    setOptionList(KEY_ADAHI, optionList(KEY_ADAHI).filter((x) => x !== name));
+  } else {
+    const key = kind === 'coops' ? KEY_COOPS : KEY_INTENTIONS;
+    setOptionList(key, optionList(key).filter((x) => x !== name));
+  }
+  await persistOptions();
+  await renderLists();
+  fillOptionsJson(true);
+}
+
+// حوار نص بسيط جوه التطبيق (بدل prompt اللي مش شغال في Tauri)
+function askText(title, withKind) {
+  return new Promise((resolve) => {
+    const box = el('add-dlg');
+    el('add-dlg-title').textContent = title;
+    const input = el('add-dlg-input');
+    input.value = '';
+    el('add-dlg-kind-wrap').hidden = !withKind;
+    let kind = 'dhabaih';
+    const kindPills = document.querySelectorAll('#add-dlg-kind .pill');
+    kindPills.forEach((b) => b.classList.toggle('active', b.dataset.addKind === 'dhabaih'));
+    const ok = el('add-dlg-ok');
+    const cancel = el('add-dlg-cancel');
+    const onKind = (e) => {
+      const b = e.target.closest('[data-add-kind]');
+      if (!b) return;
+      kind = b.dataset.addKind;
+      kindPills.forEach((x) => x.classList.toggle('active', x === b));
+    };
+    const done = (value) => {
+      box.hidden = true;
+      ok.removeEventListener('click', onOk);
+      cancel.removeEventListener('click', onCancel);
+      el('add-dlg-kind').removeEventListener('click', onKind);
+      input.removeEventListener('keydown', onKey);
+      resolve(value);
+    };
+    const onOk = () => {
+      const v = input.value.trim();
+      if (!v) { input.focus(); return; }
+      done({ value: v, kind });
+    };
+    const onCancel = () => done(null);
+    const onKey = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onOk(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
+    };
+    ok.addEventListener('click', onOk);
+    cancel.addEventListener('click', onCancel);
+    el('add-dlg-kind').addEventListener('click', onKind);
+    input.addEventListener('keydown', onKey);
+    box.hidden = false;
+    input.focus();
+  });
+}
+
+async function addToList() {
+  const kind = state.listsKind;
+  const title = kind === 'agents' ? 'إضافة وكيل' : (kind === 'coops' ? 'إضافة متعاون' : 'إضافة نية');
+  const res = await askText(title, kind === 'agents');
+  if (!res) return;
+  const name = res.value;
+  listsSnapshot();
+  if (kind === 'agents') {
+    const key = res.kind === 'adahi' ? KEY_ADAHI : KEY_DHABAIH;
+    const other = res.kind === 'adahi' ? KEY_DHABAIH : KEY_ADAHI;
+    setOptionList(other, optionList(other).filter((x) => x !== name));
+    const list = optionList(key);
+    if (!list.includes(name)) list.push(name);
+    setOptionList(key, list);
+  } else {
+    const key = kind === 'coops' ? KEY_COOPS : KEY_INTENTIONS;
+    const list = optionList(key);
+    if (!list.includes(name)) list.push(name);
+    setOptionList(key, list);
+  }
+  await persistOptions();
+  await renderLists();
+  fillOptionsJson(true);
+}
+
+// ---------- حوار إعدادات الوكيل ----------
+function setDlgLogoLabel() {
+  const lbl = el('agent-dlg-logo');
+  if (dlgLogo) {
+    const parts = dlgLogo.split(/[\\/]/);
+    lbl.textContent = 'اللوجو: ' + parts[parts.length - 1];
+    lbl.title = dlgLogo;
+  } else {
+    lbl.textContent = 'لوجو الوكيل: الافتراضي';
+    lbl.title = '';
+  }
+  el('agent-dlg-clear').disabled = !dlgLogo;
+}
+
+function openAgentDialog(name, kind) {
+  dlgAgent = name;
+  dlgKind = kind;
+  dlgKind0 = kind;
+  const st = agentSettingsAll()[name] || {};
+  dlgLogo = String(st.logo_path || '');
+  el('agent-dlg-title').textContent = 'إعدادات الوكيل: ' + name;
+  document.querySelectorAll('#agent-dlg-kind .pill').forEach((b) => {
+    b.classList.toggle('active', b.dataset.agentKind === kind);
+  });
+  const coopSel = el('agent-dlg-coop');
+  const coops = optionList(KEY_COOPS).slice();
+  const cur = String(st.default_coop || '');
+  if (cur && !coops.includes(cur)) coops.push(cur);
+  coopSel.innerHTML = '<option value="">بدون</option>' + coops
+    .map((c) => '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + '</option>')
+    .join('');
+  coopSel.value = cur;
+  el('agent-dlg-use-custom').checked = st.use_custom === true;
+  el('agent-dlg-phones').value = Array.isArray(st.phones) ? st.phones.join('، ') : '';
+  el('agent-dlg-code').value = String(st.code_letter || '');
+  setDlgLogoLabel();
+  el('agent-dlg').hidden = false;
+}
+
+function closeAgentDialog() {
+  el('agent-dlg').hidden = true;
+  dlgAgent = null;
+}
+
+async function onAgentLogoPicked(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file || !dlgAgent) return;
+  if (demo) return toast('اختيار الصورة يعمل داخل التطبيق على ويندوز.', true);
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const path = await tauri.invoke('save_agent_logo', {
+      name: dlgAgent, filename: file.name, bytes: Array.from(buf),
+    });
+    dlgLogo = String(path || '');
+    setDlgLogoLabel();
+  } catch (err) {
+    toast('تعذر حفظ الصورة: ' + err, true);
+  }
+}
+
+async function saveAgentDialog() {
+  if (!dlgAgent) return;
+  const name = dlgAgent;
+  listsSnapshot();
+  const settings = agentSettingsAll();
+  const useCustom = el('agent-dlg-use-custom').checked;
+  settings[name] = {
+    ...(settings[name] || {}),
+    use_custom: useCustom,
+    org_name: useCustom ? name : '',
+    phones: el('agent-dlg-phones').value
+      .split(/[،,]/)
+      .map((p) => p.trim())
+      .filter((p) => p !== ''),
+    default_coop: el('agent-dlg-coop').value,
+    logo_path: dlgLogo,
+    code_letter: el('agent-dlg-code').value.trim().toUpperCase(),
+  };
+  state.options = state.options || {};
+  state.options.agent_settings = settings;
+  // نقل الوكيل بين قايمتي الذبائح والأضاحي لو النوع اتغير
+  if (dlgKind !== dlgKind0) {
+    const from = dlgKind0 === 'dhabaih' ? KEY_DHABAIH : KEY_ADAHI;
+    const to = dlgKind === 'dhabaih' ? KEY_DHABAIH : KEY_ADAHI;
+    setOptionList(from, optionList(from).filter((x) => x !== name));
+    const list = optionList(to);
+    if (!list.includes(name)) list.push(name);
+    setOptionList(to, list);
+  }
+  closeAgentDialog();
+  await persistOptions();
+  await renderLists();
+  fillOptionsJson(true);
+  toast('تم حفظ إعدادات الوكيل.');
+}
+
+function wireSettings() {
+  document.querySelectorAll('#settings-tabs .pill').forEach((b) => {
+    b.addEventListener('click', () => setSettingsTab(b.dataset.setTab));
+  });
+  document.querySelectorAll('#lists-kinds .pill').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.listsKind = b.dataset.listKind;
+      renderLists();
+    });
+  });
+  el('btn-lists-undo').addEventListener('click', listsUndo);
+  el('btn-lists-add').addEventListener('click', addToList);
+  el('options-json').addEventListener('input', () => { optsDirty = true; });
+  document.querySelectorAll('#agent-dlg-kind .pill').forEach((b) => {
+    b.addEventListener('click', () => {
+      dlgKind = b.dataset.agentKind;
+      document.querySelectorAll('#agent-dlg-kind .pill').forEach((x) => {
+        x.classList.toggle('active', x === b);
+      });
+    });
+  });
+  el('agent-dlg-cancel').addEventListener('click', closeAgentDialog);
+  el('agent-dlg-save').addEventListener('click', saveAgentDialog);
+  el('agent-dlg-pick').addEventListener('click', () => el('agent-dlg-file').click());
+  el('agent-dlg-clear').addEventListener('click', () => { dlgLogo = ''; setDlgLogoLabel(); });
+  el('agent-dlg-file').addEventListener('change', onAgentLogoPicked);
+  el('agent-dlg').addEventListener('click', (e) => {
+    if (e.target === el('agent-dlg')) closeAgentDialog();
+  });
 }
 
 // ---------- تهيئة: لصق نص وتحليله ----------
@@ -3345,6 +3765,8 @@ async function saveOptions() {
   state.options = parsed;
   if (!demo) await tauri.invoke('save_options', { options: parsed });
   renderSelects();
+  optsDirty = false;
+  renderLists();
   toast('تم حفظ الخيارات.');
 }
 
@@ -3813,12 +4235,17 @@ function wireEvents() {
   el('btn-save').addEventListener('click', saveRecord);
   el('btn-clear').addEventListener('click', clearForm);
   el('btn-save-options').addEventListener('click', saveOptions);
+  wireSettings();
 
   document.addEventListener('keydown', (e) => {
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); clearForm(); setView('add'); }
     else if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); if (state.view === 'add') saveRecord(); }
-    else if (e.key === 'Escape') { setView('records'); }
+    else if (e.key === 'Escape') {
+      if (!el('agent-dlg').hidden) { closeAgentDialog(); return; }
+      if (!el('add-dlg').hidden) return;
+      setView('records');
+    }
   });
 }
 

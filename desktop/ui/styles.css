@@ -791,3 +791,74 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 #view-listen .listen-group-field { flex: 0 0 auto; }
 #view-listen .upload-log-wrap { flex: 1 1 auto; min-height: 0; width: 100%; max-width: 716px; }
 #view-listen .upload-log { min-height: 150px; flex: 1 1 auto; }
+
+/* ---------- الإعدادات: تابات الأقسام ---------- */
+/* الشرائح في نص الشاشة، بمسافة 32px تحت شريط التنقل (18 حشو الصفحة + 14 هامش) */
+.settings-tabs {
+  display: flex; gap: 4px; background: #eef3ef; padding: 4px; border-radius: 10px;
+  align-self: center; margin: 14px 0 16px;
+}
+.settings-tabs .pill { padding: 8px 20px; font-size: 13.5px; }
+.set-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* الكروت في التابات مالهاش حشو من .setup-grid القديمة، فبنحطّه هنا */
+.set-panel > .card { padding: 18px; }
+/* القوائم وخيارات متقدمة بس هما اللي بيملوا طول التاب */
+.set-panel > .card.lists-card { padding: 0; flex: 1 1 auto; min-height: 0; }
+.set-panel > .card.opts-card { flex: 1 1 auto; min-height: 0; }
+
+/* ---------- تاب القوائم ---------- */
+.lists-card { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.lists-toolbar {
+  display: flex; align-items: center; gap: 10px; padding: 11px 14px;
+  border-bottom: 1px solid var(--line); background: #fbfdfb;
+}
+.lists-toolbar .spacer { flex: 1; }
+.list-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.group-band {
+  background: #e8efe9; color: var(--green-dark); font-weight: 700;
+  font-size: 12.5px; padding: 7px 16px;
+}
+.agent-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 14px;
+  border-bottom: 1px solid #eef2ef;
+}
+.agent-row:hover { background: #fafcfa; }
+.agent-row .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.agent-row .nm { font-weight: 700; font-size: 13.5px; }
+.agent-row .sub {
+  color: var(--muted); font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.agent-row .acts { margin-inline-start: auto; display: flex; gap: 4px; }
+.foot-note {
+  padding: 9px 14px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 11.5px; background: #fbfdfb;
+}
+
+/* ---------- تاب خيارات متقدمة ---------- */
+.opts-card { display: flex; flex-direction: column; padding: 18px; }
+.opts-card h2 { font-size: 16px; margin: 0 0 6px; }
+.opts-card #options-json { flex: 1 1 auto; min-height: 0; resize: none; }
+
+/* ---------- حوارات الإعدادات (إعدادات الوكيل / إضافة) ---------- */
+.dlg-backdrop {
+  position: fixed; inset: 0; background: rgba(20, 32, 26, .35);
+  display: flex; align-items: center; justify-content: center; z-index: 60;
+}
+.dlg {
+  background: #fff; border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(16, 32, 24, .18);
+  width: 440px; max-width: 92vw; padding: 18px 20px;
+  display: flex; flex-direction: column; gap: 11px;
+}
+.dlg.dlg-sm { width: 360px; }
+.dlg h3 { margin: 0 0 2px; font-size: 16px; font-weight: 800; }
+.dlg .sep { height: 1px; background: var(--line); margin: 1px 0; }
+.dlg .field { gap: 5px; }
+.dlg .mode-pills { align-self: flex-start; }
+.dlg .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.dlg .chk input { width: 16px; height: 16px; }
+.dlg .logo-row { display: flex; align-items: center; gap: 8px; }
+.dlg .logo-row .lbl { flex: 1; font-size: 13px; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.dlg .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }

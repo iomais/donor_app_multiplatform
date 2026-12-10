@@ -309,6 +309,55 @@ fn save_options(state: tauri::State<'_, AppState>, options: Value) -> Result<(),
     store.save_options(&options)
 }
 
+/// أكواد الوكلاء الفعلية (كود الوكيل من إعدادات الوكيل، وإلا المدمج) — نفس
+/// `codes::agent_code_for` اللي مولّد الأكواد بيستخدمها، عشان تاب القوائم يعرض
+/// نفس الكود اللي هيطلع في السجل.
+#[tauri::command]
+fn agent_codes(names: Vec<String>, options: Value) -> Vec<Value> {
+    names
+        .into_iter()
+        .map(|name| {
+            let code = codes::agent_code_for(&json!({ "category": name }), &options);
+            json!({ "name": name, "code": code })
+        })
+        .collect()
+}
+
+/// حفظ صورة لوجو وكيل في مجلد بيانات التطبيق (agent_logos) ويرجّع مسارها،
+/// عشان يتحفظ في agent_settings[الوكيل].logo_path زي الموبايل.
+#[tauri::command]
+fn save_agent_logo(
+    state: tauri::State<'_, AppState>,
+    name: String,
+    filename: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    if bytes.is_empty() {
+        return Err("الصورة فاضية.".into());
+    }
+    let dir = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        store.dir().join("agent_logos")
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("تعذر تجهيز مجلد اللوجوهات: {e}"))?;
+    let ext = std::path::Path::new(&filename)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png")
+        .to_ascii_lowercase();
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .collect();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let path = dir.join(format!("{safe}_{stamp}.{ext}"));
+    std::fs::write(&path, &bytes).map_err(|e| format!("تعذر كتابة الصورة: {e}"))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 // ---------------------------------------------------------------- الموقع
 
 /// دخول الموقع بحساب المستخدم (الحساب بيجي من الإعدادات، مش مكتوب في الكود).
@@ -880,6 +929,8 @@ fn main() {
             archive_records,
             load_options,
             save_options,
+            agent_codes,
+            save_agent_logo,
             parse_txt_text, parse_whatsapp_text, parse_whatsapp_report, remember_gender,
             set_status,
             replace_record_code,
