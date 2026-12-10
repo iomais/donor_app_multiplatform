@@ -467,7 +467,9 @@ td.people { color: #33473c; }
 #approve-messages { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 #approve-messages[hidden], #approve-grid:empty { display: none; }
 #approve-grid { flex: 1 1 0; }
-.msg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 18px; }
+/* كل كارت بياخد ارتفاع محتواه هو بس — مفيش مط ولا تساوي في الارتفاع مع اللي جنبه.
+   من غير align-items:start الجريد بيمدّ كل كارت لارتفاع أطول كارت في نفس الصف. */
+.msg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 18px; align-items: start; }
 .msg-card {
   background: #fff; border: 1px solid var(--line); border-right: 4px solid var(--green);
   border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
