@@ -337,8 +337,28 @@ class UploadTabState extends State<UploadTab> {
       setState(() => _mode = "idle");
       return;
     }
-    final deleted =
-        await client.deleteAllSacrifices(() => _stopRequested);
+    // سجلات التطبيق بتتحذف سجل ورا سجل وسطره في وقته، وبعدها نداء «حذف الكل»
+    // الأخير للي فاضل على الموقع (سجلات مش موجودة في التطبيق).
+    final rows = <SiteRow>[];
+    for (final rec in _records) {
+      final code = str_(rec["code"]).trim();
+      if (code.isEmpty) continue;
+      final donors = rec["donors"];
+      final names = (donors is List && donors.isNotEmpty && donors.first is Map)
+          ? str_((donors.first as Map)["name"])
+          : "";
+      rows.add(SiteRow("", code, names));
+    }
+    _deleteTotal = rows.length;
+    if (mounted) setState(() => _deleted = 0);
+    _log("--- سجلات التطبيق بتتحذف سجل ورا سجل (${rows.length})، وبعدها اللي فاضل على الموقع ---");
+    final deleted = await client.deleteAllSacrifices(
+      () => _stopRequested,
+      rows: rows,
+      onProgress: (i, total) {
+        if (mounted) setState(() => _deleted = i);
+      },
+    );
     if (client.deletedCodes.isNotEmpty) {
       markRecordsDeleted(List<String>.from(client.deletedCodes));
       widget.onChanged();

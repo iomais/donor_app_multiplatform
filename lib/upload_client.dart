@@ -206,7 +206,17 @@ class OmmahApiClient {
   }
 
   /// حذف كل الذبائح اللي على الموقع (زي زر «حذف الكل» في السكريبت القديم).
-  Future<int> deleteAllSacrifices(bool Function() stopFlag) async {
+  ///
+  /// على مرحلتين:
+  /// 1) أكواد سجلات التطبيق بتتحذف **سجل ورا سجل** وكل سطر بيطلع في وقته
+  ///    (زي مسار «حذف المحدد» وزي الديسكتوب).
+  /// 2) بعدها نداء «حذف الكل» الأخير للي فاضل على الموقع (سجلات مش في التطبيق)،
+  ///    وسطوره بتطلع بعد ما النداء يرجع لأنه نداء واحد في الكور.
+  Future<int> deleteAllSacrifices(
+    bool Function() stopFlag, {
+    List<SiteRow> rows = const [],
+    void Function(int done, int total)? onProgress,
+  }) async {
     deletedCodes.clear();
     if (!loggedIn && await login() != LoginResult.success) return 0;
     final handle = await _session();
@@ -215,15 +225,82 @@ class OmmahApiClient {
     poller = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (stopFlag()) RustSite.cancelNow(handle);
     });
+    var deleted = 0;
+    var missingLocal = 0;
+    var failedLocal = 0;
     try {
+      // ---- 1) سجلات التطبيق: سجل ورا سجل ----
+      final targets = <SiteRow>[];
+      final seen = <String>{};
+      for (final r in rows) {
+        final key = r.code.trim().toUpperCase();
+        if (key.isEmpty || !seen.add(key)) continue;
+        targets.add(r);
+      }
+      for (var i = 0; i < targets.length; i++) {
+        if (stopFlag()) {
+          log("⏹ تم الإيقاف بطلب المستخدم.");
+          return deleted;
+        }
+        final r = targets[i];
+        onProgress?.call(i + 1, targets.length);
+        final label = siteRowText(r.code, r.names);
+        try {
+          final res = await RustSite.run(handle, 'delete', jsonEncode([r.code]));
+          if (res['stopped'] == true) {
+            log("⏹ تم الإيقاف بطلب المستخدم.");
+            return deleted;
+          }
+          if (res['ok'] != true) {
+            failedLocal += 1;
+            log("⚠️ ما اتحذفتش الذبيحة (كود $label).");
+            final err = "${res['error'] ?? ''}".trim();
+            if (err.isNotEmpty) log("سبب الفشل: $err");
+            continue;
+          }
+          final got = <String>{
+            for (final c in (res['codes'] as List? ?? const [])) "$c".trim().toUpperCase()
+          };
+          final missing = (res['missing'] as num?)?.toInt() ?? 0;
+          final failedCount = (res['failed'] as num?)?.toInt() ?? 0;
+          if (got.contains(r.code.trim().toUpperCase())) {
+            deleted += 1;
+            deletedCodes.add(r.code.trim());
+            log("🗑 تم حذف الذبيحة (كود $label).");
+          } else if (missing > 0) {
+            // مش بنطبع سطر لكل واحد منهم: ممكن يكون عند المستخدم عشرات السجلات
+            // المحلية اللي عمرها ما اترفعت، فبنعدّهم ونقولهم مرة واحدة بعد الحلقة
+            missingLocal += 1;
+          } else if (failedCount > 0) {
+            failedLocal += 1;
+            log("⚠️ ما اتحذفتش الذبيحة (كود $label).");
+          } else {
+            failedLocal += 1;
+            log("⚠️ ما اتحذفتش الذبيحة (كود $label).");
+          }
+        } catch (e) {
+          failedLocal += 1;
+          log("⚠️ ما اتحذفتش الذبيحة (كود $label): $e");
+        }
+      }
+      if (missingLocal > 0) {
+        log("ℹ️ $missingLocal سجل من التطبيق مش موجود على الموقع — اتخطى.");
+      }
+      if (stopFlag()) {
+        log("⏹ تم الإيقاف بطلب المستخدم.");
+        return deleted;
+      }
+      // ---- 2) النداء الأخير: اللي فاضل على الموقع ----
       final res = await RustSite.run(handle, 'delete', jsonEncode(const <String>[]));
       if (res['ok'] != true) {
         log("❌ ${res['error']}");
-        return 0;
+        return deleted;
       }
+      if (res['stopped'] == true) log("⏹ تم الإيقاف بطلب المستخدم.");
+      deleted += (res['deleted'] as num?)?.toInt() ?? 0;
       for (final c in (res['codes'] as List? ?? const [])) {
         final t = "$c".trim();
-        if (t.isNotEmpty) deletedCodes.add(t);
+        if (t.isNotEmpty && !deletedCodes.contains(t)) deletedCodes.add(t);
       }
       // سطر لكل ذبيحة اتحذفت (كود + أسماء) بنفس شكل سطر الرفع، وسطر لكل واحدة فشلت
       for (final r in (res['rows'] as List? ?? const [])) {
@@ -232,12 +309,14 @@ class OmmahApiClient {
       for (final r in (res['failed_rows'] as List? ?? const [])) {
         log("⚠️ ما اتحذفتش الذبيحة (كود ${siteRowLabel(r)}).");
       }
-      final n = (res['deleted'] as num?)?.toInt() ?? 0;
-      log(n == 0 ? "✅ لا توجد ذبائح متبقية للحذف." : "🗑 تم حذف $n ذبيحة.");
-      return n;
+      final failedTotal = failedLocal + ((res['failed'] as num?)?.toInt() ?? 0);
+      log(deleted == 0 && failedTotal == 0
+          ? "✅ لا توجد ذبائح متبقية للحذف."
+          : "🗑 تم حذف $deleted ذبيحة.");
+      return deleted;
     } catch (e) {
       log("❌ خطأ في حذف الكل: $e");
-      return 0;
+      return deleted;
     } finally {
       poller.cancel();
     }
