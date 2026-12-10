@@ -136,6 +136,11 @@ html, body { -webkit-user-select: none; user-select: none; }
 textarea, input, [contenteditable=""], [contenteditable="true"] {
   -webkit-user-select: text; user-select: text;
 }
+/* الحقول المقفولة (readonly) للعرض بس: النص جواها ميتحددش بالماوس ولا باللمس.
+   كروم بيتجاهل user-select على الـinput نفسه، فبنمنع التحديد نفسه كمان (في app.js)
+   وبنخلي أي تحديد يبان شفاف. */
+input[readonly] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input[readonly]::selection { background: transparent; color: inherit; }
 
 button { font: inherit; cursor: pointer; border-radius: 10px; }
 button:disabled { opacity: .45; cursor: default; }

@@ -3294,6 +3294,34 @@ function wireEvents() {
   // زرار مسح سجل الاستماع: نفس زرار سجل الرفع (بيمسح اللي على الشاشة بس)
   const listenClear = el('btn-listen-log-clear');
   if (listenClear) listenClear.addEventListener('click', uploadClearLog);
+  // الحقول المقفولة (readonly) — زي خانة «الصك» وخانة مسار الملف وعدد السجلات:
+  // ممنوع تحديد النص جواها بالماوس أو باللمس. كروم بيتجاهل user-select على الـinput
+  // نفسه، فبنمنع بداية التحديد من أصله. الحقل نفسه بيفضل شغال (الضغط عليه بيلفّ الرقم).
+  const isReadonlyField = (t) => !!t && t.tagName === 'INPUT' && t.readOnly;
+  // التحديد ممكن يبدأ من الـlabel الحاوية مش من الـinput نفسه، فبنغطي الحاوية كمان
+  const inReadonlyField = (t) => {
+    if (!t || !t.closest) return false;
+    if (isReadonlyField(t)) return true;
+    const holder = t.closest('.field');
+    return !!(holder && holder.querySelector('input[readonly]'));
+  };
+  ['mousedown', 'selectstart', 'dragstart'].forEach((ev) => {
+    document.addEventListener(ev, (e) => {
+      if (inReadonlyField(e.target)) e.preventDefault();
+    }, true);
+  });
+  // ولو اتكوّن تحديد بأي طريقة (كروم بيعمله على الـlabel الحاوية)، بنمسحه
+  // لحظة ما بيتكوّن — كده مفيش لمحة تحديد ولا Ctrl+C بياخد حاجة.
+  document.addEventListener('selectionchange', () => {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const node = sel.anchorNode;
+    const holder = node && (node.nodeType === 1 ? node : node.parentElement);
+    if (!holder || !holder.closest) return;
+    const field = holder.closest('.field');
+    if (field && field.querySelector('input[readonly]')) sel.removeAllRanges();
+  });
+
   el('import-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (file) doImport(file);
