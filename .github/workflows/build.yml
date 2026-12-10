@@ -16,6 +16,10 @@ on:
         description: 'ابني سطح المكتب كمان'
         type: boolean
         default: false
+      build_android:
+        description: 'ابني أندرويد كمان'
+        type: boolean
+        default: true
 
 concurrency:
   group: build-${{ github.ref }}-${{ github.run_id }}
@@ -123,6 +127,8 @@ jobs:
 
   android:
     name: أندرويد (Flutter + نفس الكور)
+    # التشغيل اليدوي بيقدر يبني سطح المكتب لوحده (build_android = false)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_android }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
