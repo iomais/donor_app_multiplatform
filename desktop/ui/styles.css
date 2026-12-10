@@ -463,10 +463,14 @@ td.people { color: #33473c; }
 .listen-group-field { width: 340px; }
 .listen-status-row { display: flex; align-items: center; gap: 10px; }
 .msg-title { font-size: 15px; margin: 0 0 10px; color: var(--ink); }
-/* مساحة الكروت بتتمدد لآخر النافذة والسكرول جواها (رسائل وسجلات بيتقسموا المساحة) */
-#approve-messages { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+/* تبويب الاعتماد: التبويب نفسه هو اللي بيسكرول، ومفيش صندوق سكرول جوه الصفحة.
+   قبل كده الرسائل والسجلات كانوا بيتقاسموا ارتفاع النافذة، فالكارت اللي على
+   حد صندوق الرسائل كان بيتقص من نصه والسجلات بتفضل ظاهرة تحته. دلوقتي كل
+   قسم بياخد ارتفاع محتواه، فمفيش كارت بيتقص. */
+#view-approve { overflow-y: auto; }
+#approve-messages { flex: 0 0 auto; overflow: visible; }
 #approve-messages[hidden], #approve-grid:empty { display: none; }
-#approve-grid { flex: 1 1 0; }
+#approve-grid { flex: 0 0 auto; }
 /* رصف حقيقي (masonry): كل كارت بارتفاع محتواه هو، والكارت اللي بعده بيطلع
    ياخد الفراغ اللي تحت الكارت الأقصر — مفيش فراغات ومفيش مط لارتفاع الجار.
    الترتيب والمكان بيتحسبوا في msgGridLayout() في app.js (الترتيب بيفضل زي ما هو). */
