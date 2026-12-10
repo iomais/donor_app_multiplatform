@@ -141,6 +141,10 @@ textarea, input, [contenteditable=""], [contenteditable="true"] {
    وبنخلي أي تحديد يبان شفاف. */
 input[readonly] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input[readonly]::selection { background: transparent; color: inherit; }
+/* السجلات استثناء: نصها بيتحدد ويتنسخ عادي (سجل الرفع وسجل الاستماع) */
+.upload-log, .upload-log * { -webkit-user-select: text; user-select: text; }
+/* سطر السجل بيتعرض زي ما وصل بالظبط: أي سطر جديد جوه الرسالة بيفضل سطر جديد */
+.upload-log > div { white-space: pre-wrap; word-break: break-word; }
 
 button { font: inherit; cursor: pointer; border-radius: 10px; }
 button:disabled { opacity: .45; cursor: default; }

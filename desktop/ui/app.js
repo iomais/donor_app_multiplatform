@@ -7,9 +7,12 @@ const demo = !tauri;
 // ---------- إحساس البرنامج الأصلي: مفيش كليك يمين ولا تحديد نص ----------
 // القائمة والتحديد مسموحين بس في خانات الكتابة/التعديل (input, textarea, contenteditable).
 const EDITABLE_SEL = 'textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]), [contenteditable=""], [contenteditable="true"]';
+// السجلات (سجل الرفع وسجل الاستماع) استثناء: نصها بيتحدد ويتنسخ عادي
+const SELECTABLE_SEL = '.upload-log';
 function editableTarget(t) {
   const node = t && t.nodeType === 1 ? t : (t && t.parentElement);
-  return !!(node && node.closest && node.closest(EDITABLE_SEL));
+  if (!node || !node.closest) return false;
+  return !!(node.closest(EDITABLE_SEL) || node.closest(SELECTABLE_SEL));
 }
 document.addEventListener('contextmenu', (e) => {
   if (!editableTarget(e.target)) e.preventDefault();
@@ -1953,22 +1956,47 @@ function uploadLog(text, kind) {
 }
 
 function uploadRenderLog() {
-  // نفس السجل بيترسم في تبويب الرفع وتبويب اعتماد (المصدر واحد: upload.log)
-  const html = upload.log.length
+  // سجل الرفع بس — سجل الاستماع بقى سجل مستقل (listenLogState تحت)
+  const box = el('upload-log');
+  if (!box) return;
+  box.innerHTML = upload.log.length
     ? upload.log.map((l) => '<div class="' + (l.kind || '') + '">' + escapeHtml(l.text) + '</div>').join('')
     : '<div class="empty small">سجل الرفع هيظهر هنا.</div>';
-  ['upload-log', 'listen-log'].forEach((id) => {
-    const box = el(id);
-    if (!box) return;
-    box.innerHTML = html;
-    box.scrollTop = box.scrollHeight;
-  });
+  box.scrollTop = box.scrollHeight;
 }
 
 // مسح السجل اللي على الشاشة بس — مش بيوقف ولا بيأثر على عملية شغالة
 function uploadClearLog() {
   upload.log = [];
   uploadRenderLog();
+}
+
+// ---------- سجل الاستماع ----------
+// سجل مستقل تمامًا عن سجل الرفع: بيتغذى من رسائل المجموعة الواردة بس،
+// والسطر هو نص الرسالة زي ما وصل بالظبط (مفيش تنسيق ولا إضافات من عندنا).
+const listenLogState = { log: [] };
+
+function listenLogAdd(text) {
+  const line = String(text == null ? '' : text);
+  if (!line.trim()) return;             // رسالة فاضية (صورة من غير كلام) مش بتتسجل
+  listenLogState.log.push(line);
+  if (listenLogState.log.length > 300) listenLogState.log.shift();
+  listenLogRender();
+}
+
+function listenLogRender() {
+  const box = el('listen-log');
+  if (!box) return;
+  box.innerHTML = listenLogState.log.length
+    ? listenLogState.log.map((l) => '<div>' + escapeHtml(l) + '</div>').join('')
+    : '<div class="empty small">رسائل المجموعة هتظهر هنا.</div>';
+  box.scrollTop = box.scrollHeight;
+}
+
+// مسح اللي على الشاشة بس — مش بيوقف الاستماع ومش بيلمس سجل الرفع
+function listenLogClear() {
+  listenLogState.log = [];
+  listenLogRender();
 }
 
 function uploadLive() {
@@ -2703,6 +2731,7 @@ async function listenStartNow(group) {
   st.pendingStart = true;
   st.stopped = false;
   st.paused = false;
+  st.mode = 'approve';                 // الوضع بيفضل على «اعتماد»
   renderListen();
   try {
     await tauri.invoke('listen_set_group', { group: g });
@@ -2781,6 +2810,11 @@ function renderListen() {
   // «شغال» = بيسمع فعلًا، أو لسه بيبدأ (ضغط المستخدم دلوقتي) — الزر بيفضل مليان ومقفول
   const startBtn = el('btn-listen-start');
   const active = listening || !!st.pendingStart;
+  // شغال بيسمع أو متوقف مؤقتًا: تسجيل الخروج ومفتاح اعتماد/تهيئة مقفولين،
+  // والوضع بيفضل على «اعتماد»
+  const locked = listening || !!st.paused;
+  const signoutBtn = el('btn-listen-signout');
+  if (signoutBtn) signoutBtn.disabled = locked;
   startBtn.textContent = linked ? 'بدء الاستماع' : 'ربط واتساب';
   startBtn.classList.toggle('listening', active);
   // قبل الربط مش محتاج مجموعة (ضغطته بتبدأ الربط)، وبعد الربط لازم يختار مجموعة
@@ -2807,8 +2841,10 @@ function renderListen() {
   // سجل الاستماع: نفس سجل الرفع، وبيفضل ظاهر وقت الإيقاف المؤقت زي ما هو
   const listenLog = el('listen-log-wrap');
   if (listenLog) listenLog.hidden = !(listening || st.paused);
+  if (locked && st.mode !== 'approve') st.mode = 'approve';
   document.querySelectorAll('#listen-modes .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === st.mode);
+    b.disabled = locked;
   });
 }
 
@@ -2894,6 +2930,8 @@ function listenPayload(p) {
     resumeSavedGroup();
   } else if (p.ev === 'msg') {
     st.count += 1;
+    // كل رسالة واردة بتتكتب في سجل الاستماع زي ما وصلت بالظبط
+    listenLogAdd(p.text);
     if (st.mode === 'clean') {
       listenAppendToSetup(p);
     } else {
@@ -3273,6 +3311,8 @@ function wireEvents() {
   });
   // تسجيل خروج: بيخرج من واتس اب ويمسح الجلسة
   el('btn-listen-signout').addEventListener('click', async () => {
+    // ممنوع تسجيل الخروج والاستماع شغال أو متوقف مؤقتًا
+    if (state.listen.status === 'listening' || state.listen.paused) return;
     if (demo) return toast('وضع المعاينة: تسجيل الخروج بيشتغل داخل التطبيق على ويندوز.', true);
     try {
       await tauri.invoke('listen_logout');
@@ -3291,9 +3331,9 @@ function wireEvents() {
     toast('تم تسجيل الخروج. المرة الجاية هيظهر كود جديد.');
   });
 
-  // زرار مسح سجل الاستماع: نفس زرار سجل الرفع (بيمسح اللي على الشاشة بس)
+  // زرار مسح سجل الاستماع: بيمسح سجل الاستماع بس (اللي على الشاشة)، مش سجل الرفع
   const listenClear = el('btn-listen-log-clear');
-  if (listenClear) listenClear.addEventListener('click', uploadClearLog);
+  if (listenClear) listenClear.addEventListener('click', listenLogClear);
   // الحقول المقفولة (readonly) — زي خانة «الصك» وخانة مسار الملف وعدد السجلات:
   // ممنوع تحديد النص جواها بالماوس أو باللمس. كروم بيتجاهل user-select على الـinput
   // نفسه، فبنمنع بداية التحديد من أصله. الحقل نفسه بيفضل شغال (الضغط عليه بيلفّ الرقم).
