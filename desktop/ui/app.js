@@ -281,9 +281,7 @@ function setView(view) {
   if (view === 'settings') renderSetup();
 }
 
-// opts.skipAnimals: نحسب بباقي الفلاتر من غير فلتر النوع (لأرقام كروت النوع)
-function filteredRecords(opts) {
-  const skipAnimals = !!(opts && opts.skipAnimals);
+function filteredRecords() {
   const q = state.search.trim().toLowerCase();
   const animals = state.animalFilters || [];
   return state.records.filter((rec) => {
@@ -292,7 +290,7 @@ function filteredRecords(opts) {
     if (state.typeFilter === 'ذبائح' && isAdahi) return false;
     if (state.typeFilter === 'أضاحي' && !isAdahi) return false;
     // كروت النوع: مختار واحد أو أكتر = السجلات من الأنواع دي بس
-    if (!skipAnimals && animals.length && !animals.includes(String(rec.animal || '').trim())) return false;
+    if (animals.length && !animals.includes(String(rec.animal || '').trim())) return false;
     if (state.agentFilter && String(rec.category || '').trim() !== state.agentFilter) return false;
     if (state.coopFilter && String(rec.coop || '').trim() !== state.coopFilter) return false;
     if (!q) return true;
@@ -323,20 +321,25 @@ const STAT_CARDS = [
   { key: 'بقرة', title: 'بقرة', emoji: '🐄', color: '#c2571a' },
 ];
 
-// أرقام الكروت على السجلات المفلترة (مش كل السجلات).
-// كل كارت نوع بيتحسب بباقي الفلاتر من غير فلتر النوع نفسه، عشان تقدر تعزل
-// نوع تاني أو تلغي من غير ما أرقام الكروت تتصفّر.
+// «مجموعة العمل» اللي أرقام الكروت بتتفصّل عليها:
+// - مفيش صفوف محددة: السجلات اللي بتعدي الفلاتر (نوع/وكيل/حالة/وضع/بحث)
+// - فيه صفوف محددة في الجدول: الصفوف دي بس، وجوه الأنواع المختارة
+function workingRecords() {
+  const base = filteredRecords();
+  if (!state.selected || !state.selected.size) return base;
+  return base.filter((rec) => state.selected.has(rowKey(rec)));
+}
+
+// أرقام الكروت = تفصيل مجموعة العمل الحالية، مهما كانت طريقة الاختيار.
 function statValues() {
   const out = { records: 0, donors: 0, 'خروف': 0, 'ماعز': 0, 'بقرة': 0 };
-  filteredRecords({ skipAnimals: true }).forEach((rec) => {
+  const set = workingRecords();
+  out.records = set.length;
+  set.forEach((rec) => {
     const animal = String(rec.animal || '').trim();
     if (animal in out) out[animal] += Number(rec.quantity) || 1;
-  });
-  const shown = filteredRecords();
-  shown.forEach((rec) => {
     out.donors += Array.isArray(rec.donors) ? rec.donors.length : 0;
   });
-  out.records = shown.length;
   return out;
 }
 
@@ -414,7 +417,6 @@ function updateSelectionUI(rows) {
     btn.classList.toggle('active', all);
     btn.disabled = total === 0;
   }
-  el('record-count').textContent = arCount(total, 'سجل واحد', 'سجلان', 'سجلات', 'سجلًا') + (picked ? ' · المحدد: ' + picked : '');
   const move = el('btn-move-upload');
   if (move) move.disabled = state.selected.size === 0;
 }
@@ -550,6 +552,7 @@ function renderRecords() {
       else state.selected.delete(key);
       tr.classList.toggle('selected', box.checked);
       updateSelectionUI(rows);
+      renderStatCards();
     });
     tr.addEventListener('dblclick', () => startEdit(rec));
     tr.querySelector('[data-act="edit"]').addEventListener('click', (e) => { e.stopPropagation(); startEdit(rec); });
