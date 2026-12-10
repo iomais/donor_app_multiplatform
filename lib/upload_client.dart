@@ -147,27 +147,60 @@ class OmmahApiClient {
     return matchSiteRowsByCode(rows, codes);
   }
 
-  Future<(List<SiteRow>, List<SiteRow>)> deleteSiteRows(List<SiteRow> rows) async {
+  /// حذف السجلات من الموقع **سجل ورا سجل**: كل سطر لوج بيتكتب أول ما الحذف
+  /// بتاعه يخلص، زي لوج الديسكتوب — مش كله مرة واحدة في الآخر.
+  /// [stopFlag] بيتفحص قبل كل سجل، و[onProgress] بيتبعتله (اللي خلص، الإجمالي)،
+  /// و[onDeleted] بينده لكل سجل اتحذف فعلاً عشان حالته تتغير في نفس اللحظة.
+  Future<(List<SiteRow>, List<SiteRow>)> deleteSiteRows(
+    List<SiteRow> rows, {
+    bool Function()? stopFlag,
+    void Function(int done, int total)? onProgress,
+    void Function(SiteRow row)? onDeleted,
+  }) async {
     final done = <SiteRow>[];
     final failed = <SiteRow>[];
     if (rows.isEmpty) return (done, failed);
-    try {
-      final res = await _call('delete', jsonEncode([for (final r in rows) r.code]));
-      final deleted = <String>{
-        for (final c in (res['codes'] as List? ?? const [])) "$c".trim().toUpperCase()
-      };
-      for (final r in rows) {
+    for (var i = 0; i < rows.length; i++) {
+      if (stopFlag != null && stopFlag()) {
+        log("⏹ تم الإيقاف بطلب المستخدم.");
+        break;
+      }
+      final r = rows[i];
+      onProgress?.call(i + 1, rows.length);
+      final label = siteRowText(r.code, r.names);
+      try {
+        // نداء لكل سجل لوحده عشان السطر يطلع في وقته (نفس اللي الديسكتوب بيعمله)
+        final res = await _call('delete', jsonEncode([r.code]));
+        if (res['ok'] != true) {
+          failed.add(r);
+          log("⚠️ ما اتحذفتش الذبيحة (كود $label).");
+          final err = "${res['error'] ?? ''}".trim();
+          if (err.isNotEmpty) log("سبب الفشل: $err");
+          continue;
+        }
+        final deleted = <String>{
+          for (final c in (res['codes'] as List? ?? const [])) "$c".trim().toUpperCase()
+        };
+        final failedCount = (res['failed'] as num?)?.toInt() ?? 0;
+        final missingCount = (res['missing'] as num?)?.toInt() ?? 0;
         if (deleted.contains(r.code.trim().toUpperCase())) {
           done.add(r);
-          log("🗑 تم حذف الذبيحة (كود ${siteRowText(r.code, r.names)}).");
+          log("🗑 تم حذف الذبيحة (كود $label).");
+          onDeleted?.call(r);
+        } else if (missingCount > 0) {
+          failed.add(r);
+          log("⚠️ مش موجود على الموقع: $label");
+        } else if (failedCount > 0) {
+          failed.add(r);
+          log("⚠️ ما اتحذفتش الذبيحة (كود $label).");
         } else {
           failed.add(r);
-          log("⚠️ ما اتحذفتش الذبيحة (كود ${siteRowText(r.code, r.names)}).");
+          log("⚠️ ما اتحذفتش الذبيحة (كود $label).");
         }
+      } catch (e) {
+        failed.add(r);
+        log("⚠️ ما اتحذفتش الذبيحة (كود $label): $e");
       }
-    } catch (e) {
-      failed.addAll(rows);
-      log("❌ خطأ في الحذف: $e");
     }
     return (done, failed);
   }

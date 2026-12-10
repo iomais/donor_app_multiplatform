@@ -37,6 +37,8 @@ class UploadTabState extends State<UploadTab> {
   int _uploaded = 0;
   int _totalJobs = 0;
   int _deleted = 0;
+  /// إجمالي السجلات المطلوب حذفها في العملية الحالية (0 = مش معروف).
+  int _deleteTotal = 0;
   String _printPath = "";
   final List<String> _logs = [];
   final Set<String> _pendingUploaded = {};
@@ -240,8 +242,20 @@ class UploadTabState extends State<UploadTab> {
         _log("تم الإلغاء، ما اتحذفش حاجة.");
         return;
       }
-      final (done, failed) = await client.deleteSiteRows(m.matched);
-      markRecordsDeleted(done.map((r) => r.code).toList());
+      // سجل ورا سجل: السطر بيطلع أول ما الحذف بتاعه يخلص، والعداد بيتحرك معاه
+      _stopRequested = false;
+      _deleteTotal = m.matched.length;
+      if (mounted) setState(() => _deleted = 0);
+      _log("--- بدء الحذف سجل ورا سجل (${m.matched.length}) ---");
+      final (done, failed) = await client.deleteSiteRows(
+        m.matched,
+        stopFlag: () => _stopRequested,
+        onProgress: (i, total) {
+          if (mounted) setState(() => _deleted = i);
+        },
+        onDeleted: (r) => markRecordsDeleted([r.code]),
+      );
+      if (done.isNotEmpty) markRecordsDeleted(done.map((r) => r.code).toList());
       widget.onChanged();
       if (!mounted) return;
       setState(() => _deleted = done.length);
@@ -314,6 +328,7 @@ class UploadTabState extends State<UploadTab> {
     setState(() {
       _mode = _lastKind = "delete";
       _deleted = 0;
+      _deleteTotal = 0;
       _stopRequested = false;
     });
     _log("=== بدء حذف الذبائح من الموقع (API) ===");
@@ -444,7 +459,11 @@ class UploadTabState extends State<UploadTab> {
 
   String get _counterText {
     if (_lastKind == "delete") {
-      return _mode == "delete" ? "جاري الحذف..." : "تم حذف: $_deleted";
+      return _mode == "delete"
+          ? (_deleteTotal > 0
+              ? "جاري الحذف: $_deleted / $_deleteTotal"
+              : "جاري الحذف...")
+          : "تم حذف: $_deleted";
     }
     if (_lastKind == "print" || _lastKind == "pdf") {
       if (_mode == "print") return "جاري تحميل ملف الطباعة...";
