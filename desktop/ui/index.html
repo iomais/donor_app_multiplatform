@@ -267,8 +267,10 @@
             <input id="upload-file" type="file" accept=".json,.txt" hidden>
 
             <div class="range-row">
-              <div class="field small"><label for="upload-from">من</label><select id="upload-from"></select></div>
-              <div class="field small"><label for="upload-to">إلى</label><select id="upload-to"></select></div>
+              <div class="field small"><label for="upload-from">من</label>
+                <input id="upload-from" type="number" min="1" step="1" inputmode="numeric"></div>
+              <div class="field small"><label for="upload-to">إلى</label>
+                <input id="upload-to" type="number" min="1" step="1" inputmode="numeric"></div>
               <div class="field wide"><label for="upload-stray">متفرقة</label><input id="upload-stray" type="text" placeholder="مثال: 3, 7, 12" dir="ltr"></div>
             </div>
           </div>

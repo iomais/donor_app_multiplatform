@@ -391,6 +391,19 @@ td.people { color: #33473c; }
   font-family: inherit; font-size: 13px; color: var(--muted); cursor: pointer;
 }
 .pill.active { background: #fff; color: var(--green-dark); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+/* ألوان نوع المتبرع زي الـ PDF بالحرف (pdf/src/layout.rs:69-70): أزرق #0000ff
+   للذكر وأحمر #ff0000 للأنثى — على اسم المتبرع وحد الصك ورقم الصك.
+   النوع غير محدد = الألوان الافتراضية زي ما هي. */
+.msg-donor.is-m .msg-donor-text { color: #0000ff; }
+.msg-donor.is-f .msg-donor-text { color: #ff0000; }
+.msg-donor.is-m .msg-sook { color: #0000ff; border-color: #0000ff; }
+.msg-donor.is-f .msg-sook { color: #ff0000; border-color: #ff0000; }
+
+/* التوجل مقفول: «اعتماد» بيفضل باين كنشيط (المقاس عليه opacity .45 بتاع
+   button:disabled)، والتاني بيبهت */
+.pill:disabled { cursor: default; }
+#listen-modes .pill.active:disabled { opacity: 1; }
+.pill:disabled:not(.active) { opacity: .45; }
 
 .listen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .listen-grid .card { padding: 18px; }
@@ -594,7 +607,8 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 /* من / إلى / متفرقة في سطر واحد */
 .range-row { display: flex; gap: 10px; align-items: flex-end; margin: 8px 0; }
 .range-row .field { margin: 0; }
-.range-row .small { flex: 0 0 96px; width: 96px; }
+/* «من»/«إلى» بنفس عرض حقل العدد في تبويب الإضافة (110px) */
+.range-row .small { flex: 0 0 110px; width: 110px; }
 .range-row .wide { flex: 1 1 auto; min-width: 160px; }
 
 /* بلوك السجلات في تبويب الرفع بعرض كامل */

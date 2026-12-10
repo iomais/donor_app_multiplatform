@@ -46,6 +46,7 @@ const state = {
   search: '',
   editing: null,
   selected: new Set(),
+  recordsPath: '',
   parsed: [],
   listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
 };
@@ -235,9 +236,11 @@ async function refreshInfo() {
     el('data-dir').textContent = '(وضع المعاينة) مجلد بيانات التطبيق على ويندوز';
     el('setup-count').textContent = String(state.records.length);
     el('setup-version').textContent = '0.1.2';
+    state.recordsPath = '(وضع المعاينة) records.json';
     return;
   }
   const info = await tauri.invoke('app_info');
+  state.recordsPath = info.records_path || '';
   el('data-dir').textContent = info.dir;
   el('setup-count').textContent = String(info.count);
   el('setup-version').textContent = info.version;
@@ -247,7 +250,11 @@ async function refreshInfo() {
 function setView(view) {
   // تبويب التهيئة مقفول: مفيش فتح ليه من أي مكان
   if (view === 'setup') return;
+  const prevView = state.view;
   state.view = view;
+  // توجل «اعتماد / تهيئة» في تبويب الاستماع بياخد اسم التبويب النشط
+  const activeMode = view === 'setup' ? 'clean' : 'approve';
+  if (state.listen.mode !== activeMode) state.listen.mode = activeMode;
   document.querySelectorAll('.rail-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.view === view);
   });
@@ -261,7 +268,11 @@ function setView(view) {
   }
   if (view === 'setup') renderSetupPreview();
   if (view === 'approve') renderApprove();
-  if (view === 'upload') renderUpload();
+  if (view === 'upload') {
+    // لو جاي من تبويب السجل وفيه اختيار: الاختيار بينتقل معاه لتبويب الرفع
+    if (prevView === 'records' && state.selected.size) uploadCarrySelection();
+    renderUpload();
+  }
   if (view === 'listen') { renderListen(); listenQuietCheck(); }
   if (view === 'settings') renderSetup();
 }
@@ -356,7 +367,10 @@ function updateSelectionUI(rows) {
 
 // نقل المحدد لتبويب الرفع: بنكتب أرقام السجلات في «متفرقة»
 // (الرقم = ترتيب السجل في قائمة الرفع، وهي السجلات غير المحذوفة بترتيب الملف).
-function moveSelectedToUpload() {
+// نفس الدالة بتشتغل لما المستخدم يدوس تبويب «رفع» وهو في تبويب السجل وفيه اختيار.
+function uploadCarrySelection() {
+  // تبويب الرفع بقى شغال على ملف الجيسون اللي المستخدم فيه
+  upload.loaded = true;
   const live = uploadLive();
   const picked = state.records.filter((rec) => state.selected.has(rowKey(rec)));
   const numbers = [];
@@ -367,30 +381,40 @@ function moveSelectedToUpload() {
     else missing.push(rec);
   });
   const uniq = Array.from(new Set(numbers)).sort((a, b) => a - b);
+  const contiguous = uniq.every((n, i) => i === 0 || n === uniq[i - 1] + 1);
+  if (uniq.length) {
+    // متتالية = من/إلى، ومتفرقة = أرقام بينها فجوات
+    if (contiguous) {
+      el('upload-from').value = String(uniq[0]);
+      el('upload-to').value = String(uniq[uniq.length - 1]);
+      el('upload-stray').value = '';
+    } else {
+      // غير متتالية = «متفرقة» بس، و«من»/«إلى» بيفضلوا فاضيين
+      el('upload-from').value = '';
+      el('upload-to').value = '';
+      el('upload-stray').value = uniq.join(', ');
+    }
+  }
+  upload.lastCarry = { uniq, missing, contiguous };
+  return upload.lastCarry;
+}
+
+function moveSelectedToUpload() {
+  if (state.selected.size) uploadCarrySelection();
   setView('upload');
+  const res = upload.lastCarry || { uniq: [], missing: [], contiguous: true };
+  const uniq = res.uniq;
   if (!uniq.length) {
     toast('السجلات المحددة ليست في قائمة الرفع (محذوفة)، ولا يوجد ما يمكن نقله.', true);
     return;
   }
-  // متتالية = من/إلى، ومتفرقة = أرقام بينها فجوات
-  const contiguous = uniq.every((n, i) => i === 0 || n === uniq[i - 1] + 1);
-  if (contiguous) {
-    el('upload-from').value = String(uniq[0]);
-    el('upload-to').value = String(uniq[uniq.length - 1]);
-    el('upload-stray').value = '';
-  } else {
-    // نظبط المدى الأول لو لسه فاضي، عشان «متفرقة» ميتشالش أثناء الرسم
-    if (!el('upload-from').value && !el('upload-to').value) uploadResetRange();
-    el('upload-stray').value = uniq.join(', ');
-  }
-  renderUpload();
   const targets = uploadTargets();
   uploadLog('نقل من تبويب السجل: ' + uniq.length + ' سجل — ' +
-    (contiguous ? 'من ' + uniq[0] + ' إلى ' + uniq[uniq.length - 1] : 'أرقام ' + uniq.join('، ')));
-  if (missing.length) {
-    const codes = missing.map((r) => String(r.code || '')).filter(Boolean).join('، ');
-    uploadLog('تم تخطي ' + missing.length + ' سجل ليس في قائمة الرفع (محذوف): ' + codes, 'bad');
-    toast('تم نقل ' + targets.length + ' سجل، وتم تخطي ' + missing.length + ' سجل محذوف.', true);
+    (res.contiguous ? 'من ' + uniq[0] + ' إلى ' + uniq[uniq.length - 1] : 'أرقام ' + uniq.join('، ')));
+  if (res.missing.length) {
+    const codes = res.missing.map((r) => String(r.code || '')).filter(Boolean).join('، ');
+    uploadLog('تم تخطي ' + res.missing.length + ' سجل ليس في قائمة الرفع (محذوف): ' + codes, 'bad');
+    toast('تم نقل ' + targets.length + ' سجل، وتم تخطي ' + res.missing.length + ' سجل محذوف.', true);
   } else {
     toast('تم نقل ' + targets.length + ' سجل إلى تبويب الرفع.');
   }
@@ -1369,8 +1393,14 @@ function donorLines(rec) {
       const box = Number.isFinite(n) && n > 0 ? '<span class="msg-sook">' + escapeHtml(String(n)) + '</span> ' : '';
       const line = donorText(d, idx === 0);
       const text = box + escapeHtml(line);
-      if (!text) return '';
-      return '<span class="msg-donor-text">' + text + '</span>' + genderToggle(d, idx);
+      if (!text) return null;
+      // كلاس النوع: بيغيّر لون الاسم وحد الصك ورقمه زي الـ PDF
+      const g = genderOf(d);
+      const cls = g === 'أنثى' ? ' is-f' : (g === 'ذكر' ? ' is-m' : '');
+      return {
+        cls,
+        html: '<span class="msg-donor-text">' + text + '</span>' + genderToggle(d, idx),
+      };
     })
     .filter(Boolean);
 }
@@ -1380,7 +1410,7 @@ function donorsBlock(rec) {
   const rows = donorLines(rec);
   if (!rows.length) return '';
   return '<div class="msg-donors">' +
-    rows.map((row) => '<p class="msg-donor">' + row + '</p>').join('') +
+    rows.map((row) => '<p class="msg-donor' + row.cls + '">' + row.html + '</p>').join('') +
     '</div>';
 }
 
@@ -2002,7 +2032,9 @@ async function approveAll() {
 }
 
 // ---------- رفع ----------
-const upload = { running: false, stop: false, log: [], fileName: '', mode: 'idle' };
+// loaded = اتحمّل ملف في تبويب الرفع ولا لأ. التبويب بيفضل فاضي تمامًا
+// (مفيش سجلات ولا أرقام) لحد ما «سجل اليوم» أو اختيار ملف أو نقل اختيار من تبويب السجل.
+const upload = { running: false, stop: false, log: [], fileName: '', mode: 'idle', loaded: false, lastCarry: null };
 
 // أزرار التبويب حسب العملية الشغالة (زي السكريبت: حذف بيتحول لإيقاف وهو شغال)
 function uploadRefreshButtons() {
@@ -2065,6 +2097,7 @@ function listenLogClear() {
 }
 
 function uploadLive() {
+  if (!upload.loaded) return [];
   return state.records.filter((rec) => statusOf(rec) !== 'محذوف');
 }
 
@@ -2073,17 +2106,44 @@ function uploadNum(code) {
   return digits ? Number(digits) : 0;
 }
 
-function uploadRenderSelects() {
-  // القوائم بترتيب السجل في الملف المحمّل: الرقم الأول هو أول سجل
-  const live = uploadLive();
-  [['upload-from', '— من الأول —'], ['upload-to', '— للآخر —']].forEach(([id, blank]) => {
-    const sel = el(id);
-    if (!sel) return;
-    const current = sel.value;
-    sel.innerHTML = '<option value="">' + blank + '</option>' +
-      live.map((rec, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('');
-    if (current && Number(current) >= 1 && Number(current) <= live.length) sel.value = current;
-  });
+// حقول المدى «من» و«إلى»: نفس شكل حقل العدد (number بأسهم فوق/تحت).
+// الرقم = ترتيب السجل في قائمة الرفع، وأقصى قيمة = عدد السجلات.
+// «من» مينفعش يعدي «إلى»؛ لو عداه بيترد ليه.
+function uploadRangeGuard() {
+  const from = el('upload-from');
+  const to = el('upload-to');
+  if (!from || !to) return;
+  const n = uploadLive().length;
+  const num = (input) => {
+    const v = input.value.trim();
+    if (!v) return null;
+    const x = Number(v);
+    return Number.isFinite(x) ? Math.trunc(x) : null;
+  };
+  const setVal = (input, value) => {
+    if (input.value !== String(value)) input.value = String(value);
+  };
+  if (!n) {
+    from.value = '';
+    to.value = '';
+    from.removeAttribute('max');
+    to.removeAttribute('max');
+    return;
+  }
+  to.max = String(n);
+  let t = num(to);
+  if (t !== null && (t < 1 || t > n)) {
+    t = Math.min(Math.max(t, 1), n);
+    setVal(to, t);
+  }
+  // «من»: أقصاه قيمة «إلى» (ولو «إلى» فاضي، آخر سجل)
+  const fromMax = t !== null ? Math.max(1, t) : n;
+  from.max = String(fromMax);
+  let f = num(from);
+  if (f !== null && (f < 1 || f > fromMax)) {
+    f = Math.min(Math.max(f, 1), fromMax);
+    setVal(from, f);
+  }
 }
 
 // بعد تحميل ملف أو تحديث السجل اليومي: المدى بيرجع من 1 لآخر سجل
@@ -2102,11 +2162,14 @@ function renderUpload() {
   const live = uploadLive();
   el('upload-count').value = String(live.length);
   if (el('upload-pending')) el('upload-pending').textContent = String(live.filter((rec) => statusOf(rec) !== 'مرفوع').length);
-  uploadRenderSelects();
-  if (!el('upload-from').value && !el('upload-to').value && uploadLive().length) uploadResetRange();
+  // المدى الافتراضي بيتظبط بس لو مفيش اختيار متفرق شغال
+  if (!el('upload-from').value && !el('upload-to').value && !el('upload-stray').value.trim() && live.length) uploadResetRange();
+  uploadRangeGuard();
   uploadRenderLog();
   siteFillForm();
-  if (upload.fileName) el('upload-file-path').value = upload.fileName;
+  // «الملف المختار»: اسم ملف الجيسون اللي التبويب شغال عليه (فاضي قبل التحميل)
+  const pathField = el('upload-file-path');
+  if (pathField) pathField.value = upload.loaded ? (upload.fileName || state.recordsPath || '') : '';
   uploadSyncChecks();
   uploadRefreshButtons();
 }
@@ -2519,6 +2582,7 @@ async function uploadChooseFile() {
 
 async function uploadFilePicked(file) {
   upload.fileName = file.name;
+  upload.loaded = true;
   el('upload-file-path').value = file.name;
   const text = await file.text();
   if (demo) {
@@ -2530,7 +2594,7 @@ async function uploadFilePicked(file) {
     state.records = res.records;
     renderUpload();
     uploadResetRange();
-    uploadRenderSelects();
+    uploadRangeGuard();
     uploadLog('استوردت ' + res.added + ' سجل من ' + file.name + ' — المدى اتظبط من 1 لـ ' + uploadLive().length + '.', 'ok');
   } catch (err) {
     uploadLog('الاستيراد فشل: ' + err, 'bad');
@@ -2539,8 +2603,10 @@ async function uploadFilePicked(file) {
 }
 
 async function uploadToday() {
-  // «سجل اليوم» = ملف السجلات اللي التطبيق بيكتب فيه، فبينكتب مساره في خانة الملف
+  // «سجل اليوم» = ملف السجلات اللي التطبيق بيكتب فيه، فبينكتب مساره في خانة الملف.
+  // ده الوقت الوحيد (مع اختيار ملف أو نقل اختيار من تبويب السجل) اللي بيتحمّل فيه التبويب.
   upload.fileName = '';
+  upload.loaded = true;
   if (demo) {
     el('upload-file-path').value = '(وضع المعاينة) records.json';
     uploadLog('معاينة: سجل اليوم يحتوي على ' + arCount(uploadLive().length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.', 'dim');
@@ -2550,13 +2616,16 @@ async function uploadToday() {
   state.records = await tauri.invoke('list_records');
   try {
     const info = await tauri.invoke('app_info');
-    if (info && info.records_path) el('upload-file-path').value = info.records_path;
+    if (info && info.records_path) {
+      state.recordsPath = info.records_path;
+      el('upload-file-path').value = info.records_path;
+    }
   } catch (err) {
     // المسار للعرض بس — مش حرج
   }
   renderUpload();
   uploadResetRange();
-  uploadRenderSelects();
+  uploadRangeGuard();
   uploadLog('سجل اليوم: ' + uploadLive().length + ' سجل — المدى من 1 لـ ' + uploadLive().length + '.', 'dim');
 }
 
@@ -2918,9 +2987,13 @@ function renderListen() {
   const listenLog = el('listen-log-wrap');
   if (listenLog) listenLog.hidden = !(listening || st.paused);
   if (locked && st.mode !== 'approve') st.mode = 'approve';
+  // توجل «اعتماد / تهيئة»: القيمة = اسم التبويب النشط، والزرار بتاع التبويب
+  // النشط enabled (شغال) والتاني disabled (واقف)
+  const activeMode = state.view === 'setup' ? 'clean' : 'approve';
+  if (st.mode !== activeMode) st.mode = activeMode;
   document.querySelectorAll('#listen-modes .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === st.mode);
-    b.disabled = locked;
+    b.disabled = b.dataset.mode !== activeMode;
   });
 }
 
@@ -3195,6 +3268,11 @@ function wireEvents() {
   el('btn-upload-delete').addEventListener('click', uploadDelete);
   el('btn-upload-download').addEventListener('click', uploadDownloadPdf);
   el('btn-upload-today').addEventListener('click', uploadToday);
+  // «من»/«إلى»: الحماية أثناء الكتابة والسهمين
+  ['upload-from', 'upload-to'].forEach((id) => {
+    el(id).addEventListener('input', uploadRangeGuard);
+    el(id).addEventListener('change', uploadRangeGuard);
+  });
   el('btn-upload-file').addEventListener('click', uploadChooseFile);
   el('upload-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -3230,6 +3308,8 @@ function wireEvents() {
   });
   document.querySelectorAll('#listen-modes .pill').forEach((b) => {
     b.addEventListener('click', () => {
+      // «تهيئة» مش مسموحة إلا من تبويب التهيئة نفسه
+      if (b.dataset.mode !== 'approve' && state.view !== 'setup') return;
       state.listen.mode = b.dataset.mode;
       renderListen();
     });
