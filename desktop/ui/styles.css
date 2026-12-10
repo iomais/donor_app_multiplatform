@@ -349,7 +349,9 @@ td.people { color: #33473c; }
   direction: ltr; text-align: left;
   border: 1px solid var(--line); border-radius: 10px; padding: 10px;
 }
-.row-end { display: flex; justify-content: flex-start; margin-top: 10px; }
+.row-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 10px; margin-top: 10px; }
+.row-end .btn, .row-end button { margin: 0; }
+.row-end #upload-progress { margin-inline-start: 10px; }
 
 /* ---------- رسائل ---------- */
 .toast {

@@ -2041,8 +2041,9 @@ function uploadRefreshButtons() {
   const busy = upload.mode !== 'idle';
   if (el('btn-upload-start')) el('btn-upload-start').disabled = busy;
   if (el('btn-upload-stop')) el('btn-upload-stop').disabled = !busy;
+  // زرار الحذف يفضل «حذف من الموقع» دايمًا — الإيقاف وظيفة زرار «إيقاف» بس
   if (el('btn-upload-delete')) {
-    el('btn-upload-delete').textContent = upload.mode === 'delete' ? 'إيقاف' : 'حذف من الموقع';
+    el('btn-upload-delete').disabled = busy;
   }
 }
 
@@ -2491,8 +2492,7 @@ function deleteErrorText(raw) {
 }
 
 async function uploadDelete() {
-  // وهو شغال بيبقى زرار الإيقاف (زي السكريبت القديم)
-  if (upload.mode === 'delete') { uploadStop(); return; }
+  // زرار الحذف مش بيوقف العملية — الإيقاف من زرار «إيقاف»
   if (upload.mode !== 'idle') return toast('توجد عملية قيد التشغيل، انتظر انتهاءها أو أوقفها.', true);
   if (demo) return toast('وضع المعاينة: الحذف يعمل في التطبيق.', true);
   // بيحذف السجلات المختارة بس: نفس تحديد «متفرقة» أو «من/إلى»
