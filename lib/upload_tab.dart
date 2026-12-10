@@ -349,14 +349,17 @@ class UploadTabState extends State<UploadTab> {
           : "";
       rows.add(SiteRow("", code, names));
     }
-    _deleteTotal = rows.length;
     if (mounted) setState(() => _deleted = 0);
-    _log("--- سجلات التطبيق بتتحذف سجل ورا سجل (${rows.length})، وبعدها اللي فاضل على الموقع ---");
+    _log("--- حذف الكل: بنقرا سجلات الموقع ونحذف سجل ورا سجل ---");
     final deleted = await client.deleteAllSacrifices(
       () => _stopRequested,
       rows: rows,
-      onProgress: (i, total) {
-        if (mounted) setState(() => _deleted = i);
+      onProgress: (done, total) {
+        if (!mounted) return;
+        setState(() {
+          _deleted = done;
+          _deleteTotal = total;
+        });
       },
     );
     if (client.deletedCodes.isNotEmpty) {

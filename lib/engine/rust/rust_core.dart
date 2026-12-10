@@ -264,6 +264,7 @@ class RustSite {
         _login = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_login'),
         _upload = lib.lookupFunction<_Site2C, _Site2Dart>('donor_site_upload'),
         _search = lib.lookupFunction<_Site2C, _Site2Dart>('donor_site_search'),
+        _rows = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_rows'),
         _delete = lib.lookupFunction<_Site2C, _Site2Dart>('donor_site_delete'),
         _cookies = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_cookies'),
         _cancel = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_cancel'),
@@ -274,6 +275,7 @@ class RustSite {
   final _Site1Dart _login;
   final _Site2Dart _upload;
   final _Site2Dart _search;
+  final _Site1Dart _rows;
   final _Site2Dart _delete;
   final _Site1Dart _cookies;
   final _Site1Dart _cancel;
@@ -304,6 +306,8 @@ class RustSite {
     switch (op) {
       case 'login':
         return api._read(api._login(handle));
+      case 'rows':
+        return api._read(api._rows(handle));
       case 'cookies':
         return api._read(api._cookies(handle));
       case 'cancel':
