@@ -12,7 +12,7 @@
       <nav class="rail-nav">
         <button class="rail-btn" data-view="listen"><span class="ico">◎</span><span>استماع</span></button>
         <button class="rail-btn" data-view="approve"><span class="ico">✓</span><span>اعتماد</span></button>
-        <button class="rail-btn" data-view="setup"><span class="ico">⌘</span><span>تهيئة</span></button>
+        <button class="rail-btn rail-off" data-view="setup" disabled><span class="ico">⌘</span><span>تهيئة</span></button>
         <button class="rail-btn" data-view="add"><span class="ico">＋</span><span>إضافة</span></button>
         <button class="rail-btn" data-view="records"><span class="ico">▤</span><span>السجل</span></button>
         <button class="rail-btn" data-view="upload"><span class="ico">↥</span><span>رفع</span></button>
@@ -128,19 +128,8 @@
       </section>
 
       <section id="view-listen" class="view" hidden>
-        <!-- قبل الربط: سطر الحالة ومربع الكود بس -->
-        <div id="listen-offline" class="listen-offline">
-          <span class="status review">غير متصل</span>
-          <div class="qr-box" id="listen-qr-box">
-            <img id="listen-qr" class="qr-img" alt="كود الربط" hidden />
-          </div>
-          <div id="listen-install" class="install-box" hidden>
-            <p class="muted">مكوّن الاستماع مش منزّل على الجهاز. نزّله مرة واحدة واسحبه هنا، وبعد كده مش هتحتاجه تاني إلا لو اتغير.</p>
-            <div id="listen-drop" class="dropzone">اسحب ملف donor_listener.exe هنا</div>
-          </div>
-        </div>
-
-        <!-- بعد الربط: الحالة، كومبو المجموعات، مفتاحين، وتلات أزرار -->
+        <!-- مسجّل دخول واتساب: الشاشة الكاملة (الحالة، تسجيل خروج، الكومبو، المفتاحين،
+             والتلات أزرار) — في كل حالات الاستماع: شغال، متوقف مؤقت، متوقف نهائي. -->
         <div id="listen-online" class="listen-online" hidden>
           <div class="listen-status-row">
             <span class="status approved" id="listen-status">متصل</span>
@@ -156,8 +145,68 @@
           </div>
           <div class="listen-actions">
             <button id="btn-listen-start" class="primary">بدء الاستماع</button>
-            <button id="btn-listen-pause" class="secondary">إيقاف مؤقت</button>
+            <button id="btn-listen-pause" class="secondary warn">إيقاف مؤقت</button>
             <button id="btn-listen-logout" class="secondary danger">إيقاف نهائي</button>
+          </div>
+          <!-- نفس سجل تبويب الرفع بالظبط (نفس المكوّن والستايل)، وبيظهر وقت الاستماع بس -->
+          <div class="upload-log-wrap" id="listen-log-wrap" hidden>
+            <!-- أيقونة المكنسة: SVG بحت (خطوط) + ٣ نقط لمعان -->
+            <button id="btn-listen-log-clear" class="upload-log-clear" type="button" title="مسح السجل (اللي على الشاشة بس)" aria-label="مسح السجل">
+              <svg viewBox="5.2 5.2 13.0 13.0" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M16.95 5.85 L15.5 10.1" stroke-width="1.55"/>
+  <path d="M13.4 10.35 L16.85 11.85" stroke-width="1.7"/>
+  <path d="M13.9 10.9 C11.7 11.0 9.1 11.85 7.1 13.75 C8.2 14.95 10.2 15.85 12.3 16.4 C13.2 16.6 14.0 16.6 14.6 16.4 C15.2 15.4 15.8 14.1 16.25 12.85" stroke-width="0.8"/>
+  <path d="M9.2 14.95 L9.9 14.05" stroke-width="0.8"/>
+  <path d="M10.85 15.85 L11.55 14.95" stroke-width="0.8"/>
+  <path d="M12.45 16.25 L13.15 15.35" stroke-width="0.8"/>
+  <circle cx="8.25" cy="11.25" r="1.05" fill="currentColor" stroke="none"/>
+  <circle cx="6.05" cy="8.55" r="0.62" fill="currentColor" stroke="none"/>
+  <circle cx="8.15" cy="8.65" r="0.38" fill="currentColor" stroke="none"/>
+            </svg>
+            </button>
+            <div id="listen-log" class="upload-log"><div class="empty small">سجل الرفع هيظهر هنا.</div></div>
+          </div>
+        </div>
+
+        <!-- مش مسجّل دخول (أو محتاج مسح كود): «غير متصل» والكود بس -->
+        <div id="listen-offline" class="listen-offline" hidden>
+          <span class="status review" id="listen-offline-status">غير متصل</span>
+          <p class="muted" id="listen-logout-hint" hidden>مش مسجّل دخول — دوس «بدء الاستماع» عشان يظهر كود جديد.</p>
+          <button id="btn-listen-connect" class="primary" hidden>بدء الاستماع</button>
+          <div class="qr-box" id="listen-qr-box" hidden>
+            <img id="listen-qr" class="qr-img" alt="كود الربط" hidden />
+          </div>
+          <!-- ربط بالرقم بدل مسح الكود -->
+          <div class="pair-or" id="listen-pair-or" hidden>أو اربط برقم الموبايل</div>
+          <div class="pair-phone" id="listen-pair-form" hidden>
+            <label class="field">
+              <span>رقم واتساب بكود الدولة</span>
+              <input id="listen-phone" type="tel" dir="ltr" placeholder="+20 100 210 5151" />
+            </label>
+            <button id="btn-listen-pair" class="primary">ربط بالرقم</button>
+          </div>
+          <p class="muted pair-note" id="listen-pair-note" hidden>هنعرضلك كود من 8 خانات تكتبه على الموبايل، بدل ما تمسح الكود.</p>
+          <!-- كود الربط بالرقم: بيحل مكان الكود والخانة لحد ما يتم الربط أو يرجع -->
+          <div class="pair-code-wrap" id="listen-pair-code" hidden>
+            <p class="listen-status-line">اكتب الكود ده على الموبايل</p>
+            <div class="pair-code" id="listen-pair-value">—</div>
+            <span class="pair-meta" id="listen-pair-meta"></span>
+            <div class="pair-steps">
+              <h3>على الموبايل الأساسي</h3>
+              <ol>
+                <li>اضغط إشعار «ادخل الكود لربط جهاز جديد».</li>
+                <li>أو: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلًا من ذلك».</li>
+                <li>اكتب الكود اللي فوق.</li>
+              </ol>
+            </div>
+            <div class="pair-actions">
+              <button id="btn-pair-new" class="primary">كود جديد</button>
+              <button id="btn-pair-back" class="secondary">رجوع للـ QR</button>
+            </div>
+          </div>
+          <div id="listen-install" class="install-box" hidden>
+            <p class="muted">مكوّن الاستماع مش منزّل على الجهاز. نزّله مرة واحدة واسحبه هنا، وبعد كده مش هتحتاجه تاني إلا لو اتغير.</p>
+            <div id="listen-drop" class="dropzone">اسحب ملف donor_listener.exe هنا</div>
           </div>
         </div>
       </section>
@@ -247,14 +296,19 @@
             </div>
           </div>
           <div class="upload-log-wrap">
+            <!-- أيقونة المكنسة: SVG بحت (خطوط) + ٣ نقط لمعان -->
             <button id="btn-upload-log-clear" class="upload-log-clear" type="button" title="مسح السجل (اللي على الشاشة بس)" aria-label="مسح السجل">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M20.5 3.5 12 12"/>
-                <path d="M12 12l-1.2 1.2 5 5 1.2-1.2z" fill="currentColor" stroke="none"/>
-                <path d="M10.8 13.2 4.5 19.5"/>
-                <path d="M12.6 15.6 6.3 21.9"/>
-                <path d="M14.4 18 9.9 22.5"/>
-              </svg>
+              <svg viewBox="5.2 5.2 13.0 13.0" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M16.95 5.85 L15.5 10.1" stroke-width="1.55"/>
+  <path d="M13.4 10.35 L16.85 11.85" stroke-width="1.7"/>
+  <path d="M13.9 10.9 C11.7 11.0 9.1 11.85 7.1 13.75 C8.2 14.95 10.2 15.85 12.3 16.4 C13.2 16.6 14.0 16.6 14.6 16.4 C15.2 15.4 15.8 14.1 16.25 12.85" stroke-width="0.8"/>
+  <path d="M9.2 14.95 L9.9 14.05" stroke-width="0.8"/>
+  <path d="M10.85 15.85 L11.55 14.95" stroke-width="0.8"/>
+  <path d="M12.45 16.25 L13.15 15.35" stroke-width="0.8"/>
+  <circle cx="8.25" cy="11.25" r="1.05" fill="currentColor" stroke="none"/>
+  <circle cx="6.05" cy="8.55" r="0.62" fill="currentColor" stroke="none"/>
+  <circle cx="8.15" cy="8.65" r="0.38" fill="currentColor" stroke="none"/>
+            </svg>
             </button>
             <div id="upload-log" class="upload-log"><div class="empty small">سجل الرفع هيظهر هنا.</div></div>
           </div>

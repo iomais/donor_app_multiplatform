@@ -3,6 +3,8 @@
 بيقرأ أوامر JSON من stdin، وبيكتب أحداث JSON على stdout (سطر لكل حدث):
 
   {"ev":"qr","png":"<base64 png>","text":"<raw>"}     كود الربط
+  {"ev":"pair_code","code":"ABCD-EFGH","phone":"2010..."}  كود الربط بالرقم
+  {"ev":"pair_error","message":"..."}               تعذر الربط بالرقم
   {"ev":"status","state":"connecting|connected|logged_out","message":"..."}
   {"ev":"groups","items":[{"id":"...","name":"..."}]}
   {"ev":"msg","time":"...","name":"...","number":"...","text":"...","id":"...","group":"..."}
@@ -55,13 +57,17 @@ SESSION = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.environ.get("APPDATA") or os.path.expanduser("~"), "DonorsDesktop", "wa", "session.sqlite3"
 )
 
-_state = {"client": None, "mode": "idle", "group": "", "connected": False, "groups": []}
+# qr_seen: وصل أول كود QR (يعني الاتصال قايم وجاهز للربط بالرقم)
+# pair_pending: رقم مستني كود ربط، عشان نبعته بعد ما الاتصال يجهز
+_state = {"client": None, "mode": "idle", "group": "", "connected": False, "groups": [],
+          "qr_seen": False, "pair_pending": ""}
 _lock_state = threading.Lock()
 
 try:
     import segno
     from neonize.client import NewClient
     from neonize.events import ConnectedEv, MessageEv
+    from neonize.utils import ClientName
 
     WA_OK = True
     WA_ERR = ""
@@ -155,6 +161,8 @@ def start_client():
     @client.event.qr
     def on_qr(_, data_qr):
         data = data_qr.decode() if isinstance(data_qr, bytes) else str(data_qr)
+        with _lock_state:
+            _state["qr_seen"] = True
         emit("qr", png=qr_png(data), text=data)
 
     @client.event(ConnectedEv)
@@ -226,7 +234,56 @@ def do_logout():
         except OSError:
             pass
     _state["connected"] = False
+    _state["qr_seen"] = False
+    _state["pair_pending"] = ""
     emit("status", state="logged_out", message="تم تسجيل الخروج")
+
+
+def digits_of(phone):
+    return "".join(ch for ch in (phone or "") if ch.isdigit())
+
+
+def do_pair(phone):
+    """ربط بالرقم بدل مسح الكود: بيرجّع كود 8 خانات المستخدم بيكتبه على الموبايل.
+
+    المكتبة (whatsmeow) بتطلب إن الاتصال يبقى قايم الأول، وأفضل بعد أول QR،
+    وبتشيل أي حاجة مش رقم، وبترفض الرقم اللي بيبدأ بـ 0 أو اللي أقصر من 7 أرقام.
+    """
+    try:
+        if not WA_OK:
+            emit("pair_error", message="مكتبة واتس اب مش موجودة في النسخة: %s" % WA_ERR)
+            return
+        digits = digits_of(phone)
+        if len(digits) <= 6:
+            emit("pair_error", message="الرقم قصير: اكتبه بكود الدولة (مثال 201002105151).")
+            return
+        if digits.startswith("0"):
+            emit("pair_error", message="شيل الصفر اللي في الأول واكتب كود الدولة (مثال 201002105151).")
+            return
+        client = _state["client"]
+        if client is None:
+            emit("pair_error", message="لازم الاتصال الأول — دوس «بدء الاستماع» وبعدها «ربط بالرقم».")
+            return
+        if _state["connected"]:
+            emit("pair_error", message="واتس اب متصل بالفعل، مفيش حاجة للربط.")
+            return
+        # بنستنى الاتصال يجهز (أول QR) — من غيره whatsmeow بيرفض الربط
+        for _ in range(60):
+            if _state["qr_seen"] or _state["connected"]:
+                break
+            time.sleep(0.25)
+        if not _state["qr_seen"]:
+            emit("pair_error", message="الاتصال مش جاهز، جرّب «ربط بالرقم» تاني بعد لحظة.")
+            return
+        try:
+            code = client.PairPhone(digits, True, ClientName.WINDOWS)
+        except Exception as exc:
+            emit("pair_error", message="تعذر الربط بالرقم: %s" % exc)
+            return
+        emit("pair_code", code=str(code or ""), phone=digits)
+    finally:
+        with _lock_state:
+            _state["pair_pending"] = ""
 
 
 def handle(cmd):
@@ -253,6 +310,18 @@ def handle(cmd):
             threading.Thread(target=fetch_groups, args=(client,), daemon=True).start()
     elif name == "logout":
         do_logout()
+    elif name == "pair":
+        # ربط بالرقم: لازم يبقى فيه مستمع شغال (الاتصال بيتعمل من listen_connect)
+        with _lock_state:
+            busy = bool(_state["pair_pending"])
+            if not busy:
+                _state["pair_pending"] = digits_of(cmd.get("phone") or "")
+        if busy:
+            emit("pair_error", message="فيه طلب ربط شغال بالفعل، استنى لحظة.")
+        else:
+            threading.Thread(
+                target=do_pair, args=(cmd.get("phone") or "",), daemon=True
+            ).start()
     elif name == "ping":
         emit("status", state="pong", message="")
     elif name == "quit":

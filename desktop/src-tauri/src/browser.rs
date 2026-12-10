@@ -125,13 +125,13 @@ impl BrowserState {
         b.print_current_pdf()
     }
 
-    pub fn upload(&self, record: &Value, on_behalf: &str, first: bool) -> Result<Value, String> {
+    pub fn upload(&self, record: &Value, on_behalf: &str, first: bool, last: bool) -> Result<Value, String> {
         if self.cancelled() {
             return Err("اتوقف.".into());
         }
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
         let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
-        b.upload(record, on_behalf, first, &self.cancel)
+        b.upload(record, on_behalf, first, last, &self.cancel)
     }
 
     pub fn delete_codes(&self, codes: &[String]) -> Result<Value, String> {
@@ -456,7 +456,7 @@ impl Browser {
         Ok(bytes)
     }
 
-    pub fn upload(&mut self, record: &Value, on_behalf: &str, first: bool, cancel: &AtomicBool) -> Result<Value, String> {
+    pub fn upload(&mut self, record: &Value, on_behalf: &str, first: bool, last: bool, cancel: &AtomicBool) -> Result<Value, String> {
         // صورة بأكواد صفحة السجلات قبل الرفع: الكود الجديد = اللي يظهر بعد الحفظ.
         let before: Vec<String> = self
             .list_rows()
@@ -517,10 +517,25 @@ impl Browser {
                 }));
             }
         }
-        let sub = self.eval("window.__donorsSubmit()")?;
+        // الزرار بنصه بالظبط: «حفظ و إضافة آخر» لكل سجل، و«حفظ» للسجل الأخير
+        // بس عشان ميفضلش فورم فاضي مفتوح. (البايثون بيضغط btn-green اللي هو
+        // «حفظ و إضافة آخر» دايمًا.)
+        let submit_mode = if last { "save" } else { "add" };
+        // علامة التحميل: «حفظ و إضافة آخر» بيرجّع لنفس صفحة الإنشاء، فالتنقل
+        // مش هيبان في العنوان — بنقيس مستند جديد بـtimeOrigin.
+        let nav0 = self.eval("performance.timeOrigin").ok().and_then(|v| v.as_f64());
+        let sub = self.eval(&format!(
+            "window.__donorsSubmit({})",
+            serde_json::to_string(submit_mode).map_err(|e| e.to_string())?
+        ))?;
         if sub.get("submitted").and_then(|b| b.as_bool()) != Some(true) {
             return Ok(sub);
         }
+        let submit_button = sub
+            .get("button")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         // نستنى التنقل بعد الإرسال، وبعدها نقرا نص الصفحة
         let deadline = Instant::now() + Duration::from_secs(45);
         let mut settled = false;
@@ -552,6 +567,17 @@ impl Browser {
                 if !u.contains("/create") {
                     settled = true;
                     break;
+                }
+            }
+            // «حفظ و إضافة آخر» بيسيبنا على صفحة الإنشاء نفسها، فالصفحة بترجع
+            // لعنوان /create بعد الحفظ. المستند الجديد (timeOrigin جديد) هو
+            // اللي بيقول إن الإرسال خلص.
+            if let (Some(a), Ok(b)) = (nav0, self.eval("performance.timeOrigin")) {
+                if let Some(b) = b.as_f64() {
+                    if (b - a).abs() > 1.0 {
+                        settled = true;
+                        break;
+                    }
                 }
             }
             if tries >= 2 && !accepted_duplicate {
@@ -628,6 +654,7 @@ impl Browser {
             "duplicate_accepted": accepted_duplicate,
             "duplicate_date": duplicate_date,
             "duplicate_names": names_str,
+            "submit_button": submit_button,
             "site_code": site_code.map(Value::String).unwrap_or(Value::Null),
         }))
     }

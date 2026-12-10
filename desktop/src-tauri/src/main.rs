@@ -343,6 +343,7 @@ async fn site_upload_one(
     engine: Option<String>,
     headless: Option<bool>,
     first: Option<bool>,
+    last: Option<bool>,
 ) -> Result<Value, String> {
     if engine.as_deref() == Some("browser") {
         let arc = br.inner().clone();
@@ -350,9 +351,10 @@ async fn site_upload_one(
         let on_behalf = site::on_behalf_text(&record);
         let headless = headless.unwrap_or(true);
         let first = first.unwrap_or(false);
+        let last = last.unwrap_or(false);
         let out = tauri::async_runtime::spawn_blocking(move || {
             arc.ensure(headless, &user, &pass)?;
-            arc.upload(&rec, &on_behalf, first)
+            arc.upload(&rec, &on_behalf, first, last)
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -817,6 +819,7 @@ fn main() {
             listener::listen_pause,
             listener::listen_quit,
             listener::listen_groups,
+            listener::listen_pair,
             listener::listen_logout,
             listener::listen_status,
             listener::install_listener,

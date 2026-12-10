@@ -95,6 +95,10 @@ body {
   box-shadow: 0 6px 16px rgba(23, 107, 67, .22);
 }
 .rail-btn.active .ico { color: #d9ece1; }
+/* تبويب التهيئة مقفول: مكانه زي ما هو، شكله باهت، والماوس عليه ممنوع */
+.rail-btn.rail-off { opacity: .45; cursor: not-allowed; }
+.rail-btn.rail-off:hover { background: transparent; }
+.rail-btn.rail-off .ico { color: var(--muted); }
 
 .rail-foot { margin-inline-start: auto; display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .rail-foot .hint { color: var(--muted); font-size: 11px; }
@@ -208,16 +212,19 @@ td.people { color: #33473c; }
 .status.review { color: var(--amber); background: rgba(224, 168, 0, .14); border-color: rgba(224, 168, 0, .4); }
 .status.deleted { color: var(--red); background: rgba(198, 40, 40, .1); border-color: rgba(198, 40, 40, .35); }
 /* المستمع شغال: شيب أخضر غامق + زر إيقاف أحمر واضح */
-.status.listening { color: #fff; background: var(--green); border-color: var(--green-dark); font-weight: 700; }
 /* نص الزر «بدء الاستماع» في الحالتين — اللي بيتغيّر التعبئة بس:
    واقف = إطار أخضر ومفرّغ، شغال = مليان أخضر غامق. */
 #btn-listen-start { border: 1.5px solid var(--green); }
 #btn-listen-start:not(.listening) { background: #fff; color: var(--green-dark); }
 #btn-listen-start:not(.listening):hover { background: #f2f8f4; }
-#btn-listen-start.listening { background: var(--green-dark); border-color: var(--green-dark); color: #fff; }
-#btn-listen-start.listening:hover { background: #0c4028; border-color: #0c4028; }
+/* وهو شغال: الزرار باهت (شفاف) وواضح إنه مش شغال، ومقفول مش بيتضغط تاني */
+#btn-listen-start.listening,
+#btn-listen-start.listening:hover {
+  background: var(--green); border-color: var(--green); color: #fff;
+  opacity: .45; cursor: default; box-shadow: none; transform: none;
+}
 /* وهو شغال أو بيبدأ الزر مقفول، بس يفضل مليان وواضح (مش باهت زي أي زر مقفول) */
-#btn-listen-start.listening:disabled { opacity: 1; cursor: default; }
+#btn-listen-start.listening:disabled { opacity: .45; cursor: default; }
 
 .row-actions { display: flex; gap: 4px; justify-content: flex-start; }
 .icon-btn {
@@ -292,6 +299,11 @@ td.people { color: #33473c; }
 }
 .donor-row .field, .donor-row .field.tiny { flex: none; min-width: 0; }
 .donor-row .icon-btn { width: 34px; height: 34px; padding: 0; }
+/* كل عناصر الصف (الصك، التمييز، الاسم، النوع، الحذف) بنفس الارتفاع بالظبط */
+.donor-row { --donor-ctl-h: 36px; }
+.donor-row .field input,
+.donor-row .gender-toggle,
+.donor-row .icon-btn { height: var(--donor-ctl-h); }
 
 .paper-head {
   background: var(--green);
@@ -305,8 +317,6 @@ td.people { color: #33473c; }
 .paper-line { line-height: 1.8; }
 .paper-line.donor { color: #33473c; display: flex; align-items: center; gap: 6px; }
 /* كارت فيه متبرع من غير نوع: بيتبارز لحد ما النوع يتحدد */
-.approve-card.needs-gender { border-color: #d97706; box-shadow: 0 0 0 2px rgba(217, 119, 6, .14); }
-.approve-warn { margin: 0; color: #b45309; font-size: 12px; font-weight: 600; }
 .paper-empty { color: #98a6a0; line-height: 1.9; }
 
 /* ---------- تهيئة ---------- */
@@ -386,12 +396,16 @@ td.people { color: #33473c; }
 .empty.small { padding: 16px; font-size: 12.5px; }
 
 .cards-grid {
-  flex: 1; min-height: 0; overflow: auto; display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-content: start;
+  /* أعمدة masonry: كل كارت بياخد طول محتواه بس، ومفيش مطّ لطول الكارت اللي جنبه */
+  flex: 1; min-height: 0; overflow: auto;
+  column-width: 320px; column-gap: 12px;
 }
 .approve-card {
   background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px;
   display: flex; flex-direction: column; gap: 10px;
+  /* مايتقسمش بين عمودين، ومايتمدش */
+  break-inside: avoid; -webkit-column-break-inside: avoid;
+  margin: 0 0 12px;
 }
 .approve-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .approve-code { font-weight: 700; font-size: 13px; color: var(--green-dark); }
@@ -498,6 +512,9 @@ td.people { color: #33473c; }
 .listen-actions { display: flex; gap: 10px; }
 button.danger { color: var(--red); border-color: #e7cccc; }
 button.danger:hover { border-color: #d9a9a9; background: #fff8f8; }
+/* إجراء تحذيري (إيقاف مؤقت): أصفر هادي مليان (فاتح وأقل تشبّع) ونص غامق مقروء */
+button.warn { color: #2b1d00; background: #e8c56b; border-color: #d3b25e; font-weight: 700; }
+button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .listen-feed-card { margin-top: 16px; padding: 18px; }
 .listen-feed-card h2 { font-size: 16px; margin: 0 0 10px; }
 .listen-feed {
@@ -600,7 +617,8 @@ button.danger:hover { border-color: #d9a9a9; background: #fff8f8; }
 /* زرار مسح السجل: دايرة صغيرة جوه الصندوق الأسود في الركن الشمال فوق */
 .upload-log-wrap { position: relative; }
 .upload-log-clear {
-  position: absolute; top: 10px; left: 10px; z-index: 2;
+  /* نفس المسافة من فوق ومن الشمال: الصندوق جواه 12px هامش علوي، فـ 12 + 10 */
+  position: absolute; top: 22px; left: 10px; z-index: 2;
   width: 28px; height: 28px; padding: 0; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
   background: #ffffff; color: #14161a;
@@ -616,7 +634,9 @@ button.danger:hover { border-color: #d9a9a9; background: #fff8f8; }
 .mode-toggle button.on { background: var(--green); color: #fff; }
 .mode-toggle button.on .chk { width: 16px; opacity: 1; margin-inline-end: 6px; }
 /* خانة الصك ظاهرة في الوضعين؛ القيمة بتتحفظ فاضية في وضع الذبائح */
-.donor-row .sook-field input { text-align: center; font-weight: 700; font-size: 16px; cursor: pointer; }
+.donor-row .sook-field input { text-align: center; font-weight: 700; font-size: 16px; line-height: 16px; cursor: pointer; }
+/* قيمة الصك مش بتتحدد بالماوس ولا باللمس المطول؛ الحقل نفسه شغال زي ما هو */
+.donor-row .sook-field input { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* الحقل المقفول: disabled فعلاً + مؤشر الممنوع (دايرة بشرطة) */
 .field.locked, .field.locked input, .field.locked span { cursor: not-allowed; }
 .field.locked input { color: #8b978f; background: #eef1ef; }
@@ -658,3 +678,31 @@ button.danger:hover { border-color: #d9a9a9; background: #fff8f8; }
 .icon-copy.copied { color: #1a7f37; border-color: #1a7f37; background: #f0fbf3; }
 .icon-copy.copied .ic-copy { display: none; }
 .icon-copy.copied .ic-check { display: block; }
+
+/* ---------- ربط بالرقم (بدل مسح الكود) ---------- */
+.pair-or { display: flex; align-items: center; gap: 10px; width: 360px; color: var(--muted); font-size: 12px; }
+.pair-or::before, .pair-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.pair-phone { display: flex; gap: 8px; align-items: flex-end; width: 360px; }
+.pair-phone .field { flex: 1; }
+.pair-phone input { direction: ltr; text-align: left; font-variant-numeric: tabular-nums; letter-spacing: .6px; }
+.pair-phone .primary { height: 39px; white-space: nowrap; }
+.pair-note { max-width: 360px; text-align: center; margin: 0; }
+.pair-code-wrap { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.pair-code {
+  font-size: 40px; font-weight: 800; letter-spacing: 6px; color: var(--green-dark);
+  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px 22px;
+  direction: ltr;
+}
+.pair-meta { font-size: 12px; color: var(--muted); }
+.pair-meta b { color: var(--amber); font-weight: 700; }
+.pair-steps { width: 400px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.pair-steps h3 { margin: 0 0 6px; font-size: 13.5px; }
+.pair-steps ol { margin: 0; padding-inline-start: 18px; font-size: 12.5px; line-height: 1.75; }
+.pair-actions { display: flex; gap: 10px; }
+
+/* تبويب استماع: نفس سجل الرفع تحت الأزرار، وبيمد لآخر النافذة */
+#view-listen #listen-online { flex: 1 1 auto; min-height: 0; width: 100%; padding-bottom: 18px; }
+/* خانة المجموعة ما تتمددش راسيًا لما الشاشة تطول (كانت بتاخد المساحة الفاضية) */
+#view-listen .listen-group-field { flex: 0 0 auto; }
+#view-listen .upload-log-wrap { flex: 1 1 auto; min-height: 0; width: 100%; max-width: 716px; }
+#view-listen .upload-log { min-height: 150px; flex: 1 1 auto; }

@@ -32,7 +32,7 @@ const state = {
   editing: null,
   selected: new Set(),
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [] },
+  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -230,6 +230,8 @@ async function refreshInfo() {
 
 // ---------- الرسم ----------
 function setView(view) {
+  // تبويب التهيئة مقفول: مفيش فتح ليه من أي مكان
+  if (view === 'setup') return;
   state.view = view;
   document.querySelectorAll('.rail-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.view === view);
@@ -245,7 +247,7 @@ function setView(view) {
   if (view === 'setup') renderSetupPreview();
   if (view === 'approve') renderApprove();
   if (view === 'upload') renderUpload();
-  if (view === 'listen') { renderListen(); autoConnectListener(); }
+  if (view === 'listen') renderListen();
   if (view === 'settings') renderSetup();
 }
 
@@ -690,6 +692,15 @@ function donorRow(donor = {}) {
   });
   const sookEl = row.querySelector('[data-f="sook"]');
   let sookTimer = null; let sookLong = false;
+  // قيمة الصك: مينفعش تتحدد بالماوس ولا بـCtrl+A، ومينفعش يفتح عليها كليك يمين.
+  // الحقل نفسه شغال زي ما هو: الضغط بيلفّ الرقم في وضع أضاحي، ومقفول في وضع ذبائح.
+  const sookNoSelect = (e) => e.preventDefault();
+  sookEl.addEventListener('contextmenu', sookNoSelect);
+  sookEl.addEventListener('selectstart', sookNoSelect);
+  sookEl.addEventListener('dragstart', sookNoSelect);
+  sookEl.addEventListener('select', () => {
+    try { sookEl.setSelectionRange(0, 0); } catch (err) { /* مش مؤثر */ }
+  });
   // في وضع الذبائح الصك مقفول: القيمة تفضل 0 ومينفعش تتعدل
   sookEl.addEventListener('pointerdown', () => {
     if (sookLocked()) return;
@@ -1139,7 +1150,7 @@ function renderApprove() {
   list.forEach((rec) => {
     const card = document.createElement('article');
     const missing = recordMissingFields(rec);
-    card.className = 'approve-card' + (missing.length ? ' needs-gender' : '');
+    card.className = 'approve-card';
     card.dataset.code = rec.code || '';
     const lines = cardLines(rec);
     let donorIdx = -1;
@@ -1158,9 +1169,8 @@ function renderApprove() {
         <span class="paper-date">${dateLabel(rec.timestamp)}</span>
       </div>
       <div class="approve-body">${body}</div>
-      ${missing.length ? '<p class="approve-warn">مش هينفع يتعمد، ناقص: ' + escapeHtml(missing.join('، ')) + '</p>' : ''}
       <div class="approve-actions">
-        <button class="primary small" data-act="approve"${missing.length ? ' disabled title="ناقص: ' + escapeHtml(missing.join('، ')) + '"' : ''}>اعتماد</button>
+        <button class="primary small" data-act="approve"${missing.length ? ' disabled' : ''}>اعتماد</button>
         <button class="secondary small" data-act="drop">حذف</button>
       </div>`;
     card.querySelector('[data-act="approve"]').addEventListener('click', () => approveRecord(rec));
@@ -1464,11 +1474,10 @@ function renderApproveMessages() {
       <p class="msg-title-line">${escapeHtml(titleLine(m.rec || {}))}</p>
       ${donorsBlock(m.rec || {})}
       ${notesBlock(m.rec || {})}
-      ${msgMiss.length ? '<p class="approve-warn">مش هينفع يتعمد، ناقص: ' + escapeHtml(msgMiss.join('، ')) + '</p>' : ''}
       <div class="msg-actions">
         <span class="msg-slaughter">${escapeHtml(slaughterText(m.rec || {}))}</span>
         <span class="msg-actions-btns">
-          <button class="primary small" data-act="approve"${msgMiss.length ? ' disabled title="ناقص: ' + escapeHtml(msgMiss.join('، ')) + '"' : ''}>اعتماد</button>
+          <button class="primary small" data-act="approve"${msgMiss.length ? ' disabled' : ''}>اعتماد</button>
           <button class="secondary small" data-act="edit">تعديل</button>
           <button class="secondary small danger" data-act="delete">حذف</button>
         </span>
@@ -1785,9 +1794,9 @@ function slaughterFutureDay(msg) {
 
 async function approveMessage(msg) {
   if (demo) return toast('وضع المعاينة: الاعتماد بيشتغل داخل التطبيق على ويندوز.', true);
-  // مفيش اعتماد لرسالة فيها سجل ناقص بيانات
+  // مفيش اعتماد لرسالة فيها سجل ناقص بيانات — وبنسكت: الزرار بس بيبقى مقفول
   const miss = messageMissingFields(msg);
-  if (miss.length) return toast('مش هينفع يتعمد، ناقص: ' + miss.join('، '), true);
+  if (miss.length) { renderApprove(); return; }
   // توصية الذبح فيها يوم لسه ما جاش: نسأل قبل الاعتماد
   const later = slaughterFutureDay(msg);
   if (later) {
@@ -1823,9 +1832,9 @@ async function approveMessage(msg) {
 async function approveRecord(rec) {
   const miss = recordMissingFields(rec);
   if (miss.length) {
-    const card = document.querySelector('.approve-card[data-code="' + (rec.code || '') + '"]');
-    if (card) card.classList.add('needs-gender');
-    return toast('مش هينفع يتعمد، ناقص: ' + miss.join('، '), true);
+    // مفيش شرح على الشاشة: بنعيد الرسم فزرار الاعتماد يبقى مقفول بس
+    renderApprove();
+    return;
   }
   approveUndoPush({
     kind: 'approve', label: 'اعتماد ' + (rec.code || 'بطاقة'),
@@ -1944,15 +1953,16 @@ function uploadLog(text, kind) {
 }
 
 function uploadRenderLog() {
-  const box = el('upload-log');
-  if (!box) return;
-  if (!upload.log.length) {
-    box.innerHTML = '<div class="empty small">سجل الرفع هيظهر هنا.</div>';
-    return;
-  }
-  box.innerHTML = upload.log.map((l) =>
-    '<div class="' + (l.kind || '') + '">' + escapeHtml(l.text) + '</div>').join('');
-  box.scrollTop = box.scrollHeight;
+  // نفس السجل بيترسم في تبويب الرفع وتبويب اعتماد (المصدر واحد: upload.log)
+  const html = upload.log.length
+    ? upload.log.map((l) => '<div class="' + (l.kind || '') + '">' + escapeHtml(l.text) + '</div>').join('')
+    : '<div class="empty small">سجل الرفع هيظهر هنا.</div>';
+  ['upload-log', 'listen-log'].forEach((id) => {
+    const box = el(id);
+    if (!box) return;
+    box.innerHTML = html;
+    box.scrollTop = box.scrollHeight;
+  });
 }
 
 // مسح السجل اللي على الشاشة بس — مش بيوقف ولا بيأثر على عملية شغالة
@@ -2201,22 +2211,24 @@ async function uploadStart() {
   let ok = 0;
   let bad = 0;
   let needLogin = false;
-  const numberOf = (rec) => uploadLive().findIndex((r) => String(r.code) === String(rec.code)) + 1;
   for (const rec of list) {
     if (upload.stop) {
       uploadLog('اتوقف بأمر منك عند ' + done + ' من ' + list.length + '.', 'dim');
       break;
     }
     done += 1;
+    // رقم السجل في اللوج = ترتيبه في الدفعة (١، ٢، ٣…). مش بنجيبه بالكود بعد
+    // الرفع لأن الكود بيتغيّر لكود الموقع في نفس الدورة، فالبحث كان بيرجع ٠.
+    const pos = done;
     el('upload-progress').textContent = done + ' من ' + list.length;
     try {
       if (demo) {
         await new Promise((r) => setTimeout(r, 220));
-        uploadLog('معاينة: سجل ' + numberOf(rec) + ' (كود ' + rec.code + ') — اترفع.', 'ok');
+        uploadLog('معاينة: سجل ' + pos + ' (كود ' + rec.code + ') — اترفع.', 'ok');
         ok += 1;
         continue;
       }
-      const res = await tauri.invoke('site_upload_one', { record: rec, user, pass, engine: eng.engine, headless: eng.headless, first: done === 1 });
+      const res = await tauri.invoke('site_upload_one', { record: rec, user, pass, engine: eng.engine, headless: eng.headless, first: done === 1, last: done === list.length });
       if (res && res.ok) {
         // الموقع (في مسار المتصفح) بيولّد كوده بنفسه: بنكتبه مكان الكود المحلي
         let code = String(rec.code || '').trim();
@@ -2234,20 +2246,20 @@ async function uploadStart() {
         }
         state.records = await tauri.invoke('set_status', { code, status: 'مرفوع' });
         ok += 1;
-        uploadLog('تم رفع سجل ' + numberOf(rec) + ' (كود ' + code + ').', 'ok');
+        uploadLog('تم رفع سجل ' + pos + ' (كود ' + code + ').', 'ok');
         // كلام الموقع نفسه لو قال حاجة (نجاح/تنبيه) — عشان يبان في السجل
         const said = uploadSiteSaid(res);
         if (said) uploadLog('الموقع قال: ' + said, 'dim');
       } else {
         bad += 1;
-        uploadLog('فشل سجل ' + numberOf(rec) + ' (كود ' + rec.code + '): ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');
+        uploadLog('فشل سجل ' + pos + ' (كود ' + rec.code + '): ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');
         uploadSiteDetail(res, rec);
         // مفيش تسجيل دخول: بنوقف الرفع كله من أول محاولة بدل ما نلف على السجلات
         if (res && res.needs_login) { needLogin = true; break; }
       }
     } catch (err) {
       bad += 1;
-      uploadLog('فشل سجل ' + numberOf(rec) + ' (كود ' + rec.code + '): ' + err, 'bad');
+      uploadLog('فشل سجل ' + pos + ' (كود ' + rec.code + '): ' + err, 'bad');
     }
   }
   upload.running = false;
@@ -2590,7 +2602,6 @@ async function refreshListenerState() {
     console.error(err);
   }
   renderListen();
-  if (state.view === 'listen') autoConnectListener();
 }
 
 async function installListener(path) {
@@ -2643,37 +2654,59 @@ function resumeSavedGroup() {
   });
 }
 
-// أول ما تفتح تبويب استماع وهو مش متصل: بنجيب الكود لوحده، من غير ما يدوس أي زرار
-let listenAutoTried = false;
-function autoConnectListener() {
-  const st = state.listen;
-  if (demo || listenAutoTried || !st.installed) return;
-  if (st.status === 'connected' || st.status === 'listening' || st.status === 'connecting') return;
-  listenAutoTried = true;
-  st.running = true;
-  st.status = 'connecting';
-  renderListen();
-  tauri.invoke('listen_connect').catch((err) => {
-    listenAutoTried = false;
-    st.running = false;
-    st.status = 'offline';
-    renderListen();
-    toast('تعذر تشغيل المستمع: ' + err, true);
-  });
-}
-
 function renderListen() {
   const st = state.listen;
   const online = st.status === 'connected' || st.status === 'listening';
   const listening = st.status === 'listening';
-  // قبل الربط: سطر الحالة ومربع الكود بس. بعد الربط: الحالة والكومبو والمفتاحين والتلات أزرار.
-  el('listen-offline').hidden = online;
-  el('listen-online').hidden = !online;
+  const stopped = !!st.stopped;
+  // الشكل بيتحدد بحالة الدخول مش بحالة الاستماع: مسجّل دخول = الشاشة الكاملة في أي
+  // حالة (شغال / متوقف مؤقت / متوقف نهائي). شاشة الكود بتظهر بس لو مش مسجّل دخول،
+  // أو محتاج مسح كود جديد، أو مكوّن الاستماع مش متثبت.
+  const qrMode = !st.installed || !!st.qr || !!st.loggedOut;
+  el('listen-offline').hidden = !qrMode;
+  el('listen-online').hidden = qrMode;
   el('listen-install').hidden = st.installed;
-  el('listen-qr-box').hidden = !st.installed;
+  // مفيش مربع كود فاضي: المربع بيظهر بس لما يبقى فيه كود فعلي
+  const hasQr = !!st.qr;
+  // كود الربط بالرقم: بياخد مكان الكود وخانة الرقم لحد ما يتم الربط أو يرجع للـ QR
+  const pairCode = st.pairCode || '';
+  const pairing = !!pairCode;
+  el('listen-qr-box').hidden = !hasQr || pairing;
   const qr = el('listen-qr');
-  if (st.qr) { qr.src = st.qr; qr.hidden = false; } else { qr.hidden = true; }
-  el('listen-qr-box').classList.toggle('waiting', !st.qr);
+  if (hasQr) { qr.src = st.qr; qr.hidden = false; } else { qr.hidden = true; qr.removeAttribute('src'); }
+  // خانة الرقم بتظهر مع الكود بس (يعني بعد ما الاتصال يجهز ويبقى فيه QR فعلي)
+  const showPairForm = hasQr && !pairing && st.installed;
+  el('listen-pair-or').hidden = !showPairForm;
+  el('listen-pair-form').hidden = !showPairForm;
+  el('listen-pair-note').hidden = !showPairForm;
+  const pairBtn = el('btn-listen-pair');
+  if (pairBtn) pairBtn.disabled = !!st.pairBusy;
+  el('listen-pair-code').hidden = !pairing;
+  if (pairing) {
+    el('listen-pair-value').textContent = pairCode;
+    const meta = el('listen-pair-meta');
+    meta.textContent = 'الكود صالح لدقيقتين تقريبًا';
+    if (st.pairPhone) {
+      meta.appendChild(document.createTextNode(' · الرقم '));
+      const num = document.createElement('b');
+      num.dir = 'ltr';
+      num.textContent = '+' + st.pairPhone;
+      meta.appendChild(num);
+    }
+  }
+  const connectBtn = el('btn-listen-connect');
+  const connecting = st.status === 'connecting';
+  if (connectBtn) {
+    // زرار البدء بيختفي بعد ما الاتصال يقوم (الكود ظهر) أو بنبقى بنربط برقم
+    connectBtn.hidden = !st.installed || hasQr || pairing;
+    connectBtn.disabled = connecting;
+    connectBtn.textContent = connecting ? 'بيجهّز الاتصال…' : 'بدء الاستماع';
+  }
+  const offChip = el('listen-offline-status');
+  // «غير متصل» مع الكود (حالة تسجيل الخروج)، و«بيتصل…» بس وهو لسه بيجهّز
+  if (offChip) offChip.textContent = pairing ? 'مستني الكود' : (connecting && !hasQr ? 'بيتصل…' : 'غير متصل');
+  const hint = el('listen-logout-hint');
+  if (hint) hint.hidden = hasQr || !st.installed;
   const sel = el('listen-group-select');
   sel.disabled = !(st.groups || []).length;
   // نص زر البدء ثابت («بدء الاستماع»)، اللي بيتغيّر شكله وحالة الشيب
@@ -2681,15 +2714,23 @@ function renderListen() {
   const startBtn = el('btn-listen-start');
   const active = listening || !!st.pendingStart;
   startBtn.classList.toggle('listening', active);
-  startBtn.disabled = active || !sel.value;
+  // قبل الربط مش محتاج مجموعة (ضغطته بتبدأ الربط)، وبعد الربط لازم يختار مجموعة
+  startBtn.disabled = active || (online && !sel.value);
   startBtn.setAttribute('aria-busy', active ? 'true' : 'false');
   el('btn-listen-pause').disabled = !listening;
   el('btn-listen-logout').disabled = !st.running && !online;
   const chip = el('listen-status');
   if (chip) {
-    chip.textContent = listening ? 'بيسمع دلوقتي' : 'متصل';
-    chip.classList.toggle('listening', listening);
+    const connecting = st.status === 'connecting';
+    chip.textContent = listening
+      ? 'جاري الاستماع'
+      : (connecting ? 'بيتصل…' : (online ? 'متصل' : (stopped ? 'متوقف' : 'غير متصل')));
+    // غير متصل/بيتصل: شكل محايد زي شيب «غير متصل» القديم
+    chip.classList.toggle('review', !online && !stopped);
   }
+  // سجل الاستماع: نفس سجل الرفع، وبيظهر بس وقت الاستماع
+  const listenLog = el('listen-log-wrap');
+  if (listenLog) listenLog.hidden = !listening;
   document.querySelectorAll('#listen-modes .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === st.mode);
   });
@@ -2701,23 +2742,45 @@ function listenPayload(p) {
   if (p.ev === 'qr') {
     st.qr = p.png ? 'data:image/png;base64,' + p.png : '';
     st.status = 'connecting';
+    st.stopped = false;
+    st.pairCode = '';
+  } else if (p.ev === 'pair_code') {
+    // المستمع رجّع كود 8 خانات: بيتعرض بدل الكود، والمستخدم بيكتبه على الموبايل
+    st.pairCode = p.code || '';
+    if (p.phone) st.pairPhone = String(p.phone);
+    st.pairBusy = false;
+    st.status = 'connecting';
+  } else if (p.ev === 'pair_error') {
+    st.pairBusy = false;
+    toast(p.message || 'تعذر الربط بالرقم', true);
   } else if (p.ev === 'status') {
     // أي حالة جاية من المستمع بتبقى هي الحقيقة، وبتلغي انتظار الضغط
     st.pendingStart = false;
+    st.stopped = false;
+    // الدخول بيتحدد بالحالة الجاية من المستمع: مسجّل دخول لحد ما يعمل logout
+    if (p.state === 'connected' || p.state === 'listening' || p.state === 'paused') st.loggedOut = false;
+    if (p.state === 'logged_out') st.loggedOut = true;
     if (p.state === 'connected') {
       st.status = 'connected';
       st.qr = '';
+      st.pairCode = '';
+      st.pairPhone = '';
+      st.pairBusy = false;
       st.groupSent = false;
       if (!demo) tauri.invoke('listen_groups').catch(() => {});
     } else if (p.state === 'listening') {
       st.status = 'listening';
       st.running = true;
       st.qr = '';
+      st.pairCode = '';
     } else if (p.state === 'paused') {
       st.status = 'connected';
     } else if (p.state === 'logged_out') {
       st.status = 'logged_out';
       st.qr = '';
+      st.pairCode = '';
+      st.pairPhone = '';
+      st.pairBusy = false;
       st.running = false;
       st.groups = [];
       st.groupSent = false;
@@ -2744,8 +2807,9 @@ function listenPayload(p) {
     st.running = false;
     st.status = 'offline';
     st.qr = '';
+    st.pairCode = '';
+    st.pairBusy = false;
     st.groupSent = false;
-    listenAutoTried = false;
   } else if (p.message) {
     console.log('[listener]', p.message);
   }
@@ -2969,12 +3033,73 @@ function wireEvents() {
   // اختيار مجموعة من الكومبو لازم يحدّث حالة الزر فورًا (كان بيفضل مقفول
   // من غير ما المستخدم يعرف ليه)
   el('listen-group-select').addEventListener('change', () => renderListen());
+  // زرار البدء في شاشة الكود (مش مسجّل دخول): ربط بس، ومفيش أي بدء تلقائي
+  el('btn-listen-connect').addEventListener('click', async () => {
+    const st = state.listen;
+    if (demo) return toast('وضع المعاينة: الاستماع بيشتغل داخل التطبيق على ويندوز.', true);
+    if (!st.installed) return toast('نزّل مكوّن الاستماع الأول.', true);
+    st.stopped = false;
+    st.running = true;
+    st.status = 'connecting';
+    renderListen();
+    try {
+      await tauri.invoke('listen_connect');
+      toast('بيجهّز الاتصال… امسح الكود اللي هيظهر.');
+    } catch (err) {
+      st.running = false;
+      st.status = 'offline';
+      renderListen();
+      toast('تعذر تشغيل المستمع: ' + err, true);
+    }
+  });
+  // ربط بالرقم: الكود بيجي من المستمع (whatsmeow) بدل ما يتمسح
+  async function startPair(phone) {
+    const st = state.listen;
+    if (demo) return toast('وضع المعاينة: الربط بيشتغل داخل التطبيق على ويندوز.', true);
+    if (!st.installed) return toast('نزّل مكوّن الاستماع الأول.', true);
+    // whatsmeow بياخد أرقام بس، بكود الدولة، ومن غير صفر في الأول
+    const digits = (phone || '').replace(/\D/g, '');
+    if (digits.length <= 6) return toast('اكتب الرقم بكود الدولة (مثال 201002105151).', true);
+    if (digits.startsWith('0')) return toast('شيل الصفر اللي في الأول واكتب كود الدولة.', true);
+    st.pairPhone = digits;
+    st.pairBusy = true;
+    st.stopped = false;
+    st.status = 'connecting';
+    renderListen();
+    try {
+      if (!st.running) {
+        await tauri.invoke('listen_connect');
+        st.running = true;
+      }
+      await tauri.invoke('listen_pair', { phone: digits });
+    } catch (err) {
+      st.pairBusy = false;
+      renderListen();
+      toast('تعذر الربط بالرقم: ' + err, true);
+    }
+  }
+  el('btn-listen-pair').addEventListener('click', () => startPair(el('listen-phone').value));
+  el('listen-phone').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      startPair(el('listen-phone').value);
+    }
+  });
+  // كود جديد: نفس الرقم اللي اتكتب، من غير ما المستخدم يعيده
+  el('btn-pair-new').addEventListener('click', () => startPair(state.listen.pairPhone));
+  // رجوع للـ QR: بنسيب شاشة الكود، ولو الـ QR القديم انتهى المستمع بيبعت واحد جديد
+  el('btn-pair-back').addEventListener('click', () => {
+    state.listen.pairCode = '';
+    state.listen.pairBusy = false;
+    renderListen();
+  });
   el('btn-listen-start').addEventListener('click', async () => {
     const st = state.listen;
     const online = st.status === 'connected' || st.status === 'listening';
     if (demo) return toast('وضع المعاينة: الاستماع بيشتغل داخل التطبيق على ويندوز.', true);
     // الخطوة الأولى: الربط. مفيش مجموعة لسه لأن القائمة بتيجي بعد الاتصال.
     if (!online) {
+      st.stopped = false;
       st.running = true;
       st.status = 'connecting';
       renderListen();
@@ -3031,11 +3156,12 @@ function wireEvents() {
       toast('تعذر إيقاف المستمع: ' + err, true);
       return;
     }
+    // المستمع بيقف بس: الشاشة بتفضل زي ما هي (مفيش رجوع لشاشة الكود)
     state.listen.running = false;
     state.listen.status = 'offline';
     state.listen.qr = '';
     state.listen.groupSent = false;
-    listenAutoTried = false;
+    state.listen.stopped = true;
     renderListen();
     toast('اتوقف الاستماع، والجلسة لسه متصلة.');
   });
@@ -3052,11 +3178,14 @@ function wireEvents() {
     state.listen.status = 'logged_out';
     state.listen.qr = '';
     state.listen.groupSent = false;
-    listenAutoTried = false;
+    state.listen.loggedOut = true;
     renderListen();
     toast('تم تسجيل الخروج. المرة الجاية هيظهر كود جديد.');
   });
 
+  // زرار مسح سجل الاستماع: نفس زرار سجل الرفع (بيمسح اللي على الشاشة بس)
+  const listenClear = el('btn-listen-log-clear');
+  if (listenClear) listenClear.addEventListener('click', uploadClearLog);
   el('import-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (file) doImport(file);

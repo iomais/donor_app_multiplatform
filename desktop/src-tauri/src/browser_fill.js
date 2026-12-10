@@ -242,20 +242,32 @@ window.__donorsCodeState = function () {
   };
 };
 
-// الإرسال: بنضغط زرار الحفظ بعد ما الشرط يتحقق.
-window.__donorsSubmit = function () {
+// الإرسال: بنختار الزرار بنصه بالظبط مش بأول تطابق فيه «حفظ»، لأن في الصفحة
+// تلات أزرار كلها فيها «حفظ»: «حفظ» و«حفظ و إضافة آخر» و«حفظ و معاينة».
+// mode = 'add'  → «حفظ و إضافة آخر» (بيفضل على صفحة الإنشاء بفورم جديد للسجل اللي بعده)
+// mode = 'save' → «حفظ» العادي (بيرجّع لصفحة الذبائح)
+window.__donorsSubmit = function (mode) {
   const byName = (n) => document.querySelector('[name="' + n + '"]');
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const codeEl = byName('code');
   const form = (byName('category_id') || byName('category') || codeEl || document.body).closest('form');
-  const submit = (form && (form.querySelector('button[type="submit"]') ||
-    Array.from(form.querySelectorAll('button')).find((b) => /حفظ|إرسال|ارسال|تسجيل|submit|save/i.test(b.textContent || '')))) || null;
-  if (form) {
-    if (submit && typeof form.requestSubmit === 'function') form.requestSubmit(submit);
-    else if (submit) submit.click();
-    else form.submit();
-  } else if (submit) submit.click();
-  else return { ok: false, submitted: false, message: 'مفيش زرار إرسال في صفحة الإنشاء.' };
-  return { ok: true, submitted: true };
+  const scope = form || document;
+  const btns = Array.from(scope.querySelectorAll('button')).filter(
+    (b) => !b.disabled && (b.offsetParent !== null || scope === form)
+  );
+  const exact = (want) => btns.find((b) => norm(b.textContent) === want) || null;
+  let want = mode === 'save' ? 'حفظ' : 'حفظ و إضافة آخر';
+  let submit = exact(want);
+  let matched = !!submit;
+  if (!submit && want !== 'حفظ') {
+    // الزرار مش موجود بنصه؟ بنرجع للحفظ العادي بدل ما ندوس زرار غلط
+    want = 'حفظ';
+    submit = exact(want);
+  }
+  if (!submit) return { ok: false, submitted: false, message: 'مفيش زرار «حفظ» في صفحة الإنشاء.' };
+  if (form && typeof form.requestSubmit === 'function') form.requestSubmit(submit);
+  else submit.click();
+  return { ok: true, submitted: true, button: want, matched };
 };
 
 // أخطاء الموقع من props بتاعة Inertia (errors) + رسايل الفلاش + أي نص خطأ ظاهر

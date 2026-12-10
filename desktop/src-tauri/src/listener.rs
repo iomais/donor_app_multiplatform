@@ -253,6 +253,13 @@ pub fn listen_groups(listener: tauri::State<'_, Listener>) -> Result<Value, Stri
     Ok(json!({"ok": true}))
 }
 
+/// ربط بالرقم بدل مسح الكود: الرقم بيروح للمستمع، والكود بيرجع كحدث `pair_code`.
+#[tauri::command]
+pub fn listen_pair(listener: tauri::State<'_, Listener>, phone: String) -> Result<Value, String> {
+    send(&listener, json!({"cmd": "pair", "phone": phone}))?;
+    Ok(json!({"ok": true}))
+}
+
 #[tauri::command]
 pub fn listen_logout(listener: tauri::State<'_, Listener>) -> Result<Value, String> {
     let _ = send(&listener, json!({"cmd": "logout"}));

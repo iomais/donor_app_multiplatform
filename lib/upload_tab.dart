@@ -82,7 +82,7 @@ class UploadTabState extends State<UploadTab> {
     setState(() {
       _records = records;
       _start = "1";
-      _end = records.isEmpty ? "1" : records.length.toString();
+      _end = records.isEmpty ? "" : records.length.toString();
       _scatter = "";
       _scatterCtrl.text = "";
     });
@@ -272,10 +272,13 @@ class UploadTabState extends State<UploadTab> {
 
   Future<void> _startDelete() async {
     // متفرقة (لو فيها قيمة) ليها الأولوية، وبعدها من/إلى لو مش المدى الكامل.
+    // مخزن فاضي = مفيش مدى مطلوب: الحذف بيمسح كل اللي على الموقع (زي الديسكتوب)،
+    // وإلا كان «إلى» الافتراضي (1) بيتحسب مدى مختار فيفشل الحذف.
     final total = _records.length;
     final a = int.tryParse(_start) ?? 1;
     final b = int.tryParse(_end) ?? total;
-    final specified = _scatter.trim().isNotEmpty || a != 1 || b != total;
+    final specified =
+        _scatter.trim().isNotEmpty || (total > 0 && (a != 1 || b != total));
     if (specified) {
       final jobs = _buildJobs();
       if (jobs == null) return;
