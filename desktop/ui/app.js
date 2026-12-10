@@ -281,7 +281,9 @@ function setView(view) {
   if (view === 'settings') renderSetup();
 }
 
-function filteredRecords() {
+// opts.skipAnimals: نحسب بباقي الفلاتر من غير فلتر النوع (لأرقام كروت النوع)
+function filteredRecords(opts) {
+  const skipAnimals = !!(opts && opts.skipAnimals);
   const q = state.search.trim().toLowerCase();
   const animals = state.animalFilters || [];
   return state.records.filter((rec) => {
@@ -290,7 +292,7 @@ function filteredRecords() {
     if (state.typeFilter === 'ذبائح' && isAdahi) return false;
     if (state.typeFilter === 'أضاحي' && !isAdahi) return false;
     // كروت النوع: مختار واحد أو أكتر = السجلات من الأنواع دي بس
-    if (animals.length && !animals.includes(String(rec.animal || '').trim())) return false;
+    if (!skipAnimals && animals.length && !animals.includes(String(rec.animal || '').trim())) return false;
     if (state.agentFilter && String(rec.category || '').trim() !== state.agentFilter) return false;
     if (state.coopFilter && String(rec.coop || '').trim() !== state.coopFilter) return false;
     if (!q) return true;
@@ -321,14 +323,20 @@ const STAT_CARDS = [
   { key: 'بقرة', title: 'بقرة', emoji: '🐄', color: '#c2571a' },
 ];
 
+// أرقام الكروت على السجلات المفلترة (مش كل السجلات).
+// كل كارت نوع بيتحسب بباقي الفلاتر من غير فلتر النوع نفسه، عشان تقدر تعزل
+// نوع تاني أو تلغي من غير ما أرقام الكروت تتصفّر.
 function statValues() {
-  const all = state.records;
-  const out = { records: all.length, donors: 0, 'خروف': 0, 'ماعز': 0, 'بقرة': 0 };
-  all.forEach((rec) => {
-    out.donors += Array.isArray(rec.donors) ? rec.donors.length : 0;
+  const out = { records: 0, donors: 0, 'خروف': 0, 'ماعز': 0, 'بقرة': 0 };
+  filteredRecords({ skipAnimals: true }).forEach((rec) => {
     const animal = String(rec.animal || '').trim();
     if (animal in out) out[animal] += Number(rec.quantity) || 1;
   });
+  const shown = filteredRecords();
+  shown.forEach((rec) => {
+    out.donors += Array.isArray(rec.donors) ? rec.donors.length : 0;
+  });
+  out.records = shown.length;
   return out;
 }
 
