@@ -578,8 +578,11 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .ask-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
 /* تبويب الرفع: صندوق سجل الرفع */
+/* scrollbar-gutter: مساحة السكرول محجوزة دايماً، فظهوره أو اختفاؤه مبيزحّش
+   النص ولا أيقونة المسح اللي فوق شمال */
 .upload-log { margin-top: 12px; max-height: 280px; min-height: 110px; overflow: auto; background: #0f1115; color: #d8dee9;
-  border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.9; direction: rtl; }
+  border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.9; direction: rtl;
+  scrollbar-gutter: stable; }
 .upload-log .ok { color: #7ee2a8; }
 .upload-log .bad { color: #ff8f8f; }
 .upload-log .dim { color: #8b93a1; }
@@ -653,8 +656,10 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 /* زرار مسح السجل: دايرة صغيرة جوه الصندوق الأسود في الركن الشمال فوق */
 .upload-log-wrap { position: relative; }
 .upload-log-clear {
-  /* نفس المسافة من فوق ومن الشمال: الصندوق جواه 12px هامش علوي، فـ 12 + 10 */
-  position: absolute; top: 22px; left: 10px; z-index: 2;
+  /* نفس المسافة من فوق: الصندوق جواه 12px هامش علوي، فـ 12 + 10.
+     من الشمال: مساحة السكرول المحجوزة (~17px على ويندوز) + 9، عشان الأيقونة
+     تبقى بعيدة عن السكرول بار ومكانها ما يتغيّرش لما يظهر أو يختفي. */
+  position: absolute; top: 22px; left: 26px; z-index: 2;
   width: 28px; height: 28px; padding: 0; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
   background: #ffffff; color: #14161a;
