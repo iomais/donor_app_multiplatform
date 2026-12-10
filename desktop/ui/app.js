@@ -1268,26 +1268,41 @@ async function parseReport(text) {
     const list = await tauri.invoke('parse_whatsapp_text', { text: text || '' });
     return { records: list || [], reasons: [] };
   } catch (err) {
-    return { records: [], reasons: [] };
+    // الاتنين وقعوا: مش معناها إن الرسالة مش سجل — بنعلّمها عشان ماتضيعش بصمت
+    return { records: [], reasons: [], failed: true, error: String(err || '') };
   }
 }
 
 async function parseAndQueue(p) {
   const st = state.listen;
   if (demo) return;
-  const res = await parseReport(p.text || '');
+  const text = p.text || '';
+  // نفس الرسالة بترجع تتسلّم تاني (واتس اب بيعيد تسليم الرسايل اللي متأكدش
+  // منها كل مرة الاتصال يقوم): بنتجاهلها لو بنفس الرقم، زي السكريبت القديم.
+  if (p.id && st.feed.some((it) => it.id && it.id === p.id)) return;
+  // رسالة فاضية أو غير نصية (صورة/ملف/صوت): مالهاش كارت في تبويب اعتماد
+  if (!text.trim() || text.indexOf('[رسالة غير نصية') === 0) return;
+  const res = await parseReport(text);
   const list = res.records || [];
-  // صك أكبر من الحد الأقصى: الرسالة كلها بتتحسب فاشلة، ومش بتتقبل بصمت
-  const overSook = sookOverLimit(list);
-  if (overSook.length) {
-    st.feed.push({ id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text, raw: p.text, failed: true, reasons: overSook });
+  if (!list.length) {
+    // مش سجل تبرع: كلام بين الناس في الجروب، أو رسالة مفيهاش سطر «عدد ونوع».
+    // نفس قاعدة السكريبت القديم (home_record_from_message): البطاقة بتتعمل بس
+    // لو التحليل طلّع سجل، والكور أصلاً بيرمي أي سجل من غير أسماء متبرعين.
+    // فمفيش كارت ولا «فشل التحليل» هنا — النص الخام بيفضل في سجل الاستماع.
+    if (!res.failed) return;
+    // التحليل نفسه وقع (الأمر مش موجود أو خطأ داخلي): كارت أحمر عشان ماتضيعش
+    st.feed.push({
+      id: p.id || '', time: p.time, name: p.name, number: p.number, text: text, raw: text,
+      failed: true, reasons: ['تعذر تحليل الرسالة' + (res.error ? ': ' + res.error : '')],
+    });
     if (st.feed.length > 300) st.feed.shift();
     if (state.view === 'approve') renderApprove();
     return;
   }
-  if (!list.length) {
-    // التحليل فشل: كارت أحمر من غير اعتماد، عشان الرسالة ماتضيعش
-    st.feed.push({ id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text, raw: p.text, failed: true, reasons: res.reasons || [] });
+  // صك أكبر من الحد الأقصى: الرسالة كلها بتتحسب فاشلة، ومش بتتقبل بصمت
+  const overSook = sookOverLimit(list);
+  if (overSook.length) {
+    st.feed.push({ id: p.id || '', time: p.time, name: p.name, number: p.number, text: text, raw: text, failed: true, reasons: overSook });
     if (st.feed.length > 300) st.feed.shift();
     if (state.view === 'approve') renderApprove();
     return;
