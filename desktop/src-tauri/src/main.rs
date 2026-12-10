@@ -20,9 +20,16 @@ struct AppState {
     gender_memory: Mutex<Value>,
 }
 
-/// أماكن ملف ذاكرة الأسماء: جانب التطبيق، وجانب مجلد data اللي جواه.
-fn gender_memory_paths() -> Vec<std::path::PathBuf> {
-    let mut out = Vec::new();
+/// المسار الأساسي لملف ذاكرة الأسماء: جوه مجلد بيانات التطبيق (جنب records.json)،
+/// مش جانب الـexe — عشان يفضل بعد التحديث/إعادة التثبيت.
+fn gender_memory_primary(app_dir: &std::path::Path) -> std::path::PathBuf {
+    app_dir.join("gender_by_name.json")
+}
+
+/// ترتيب قراءة ذاكرة الأسماء: مجلد بيانات التطبيق الأول، وبعده الأماكن القديمة
+/// جانب الـexe (وجانب مجلد data اللي جواه) للتوافق مع النسخ القديمة.
+fn gender_memory_paths(app_dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = vec![gender_memory_primary(app_dir)];
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             out.push(dir.join("gender_by_name.json"));
@@ -32,19 +39,43 @@ fn gender_memory_paths() -> Vec<std::path::PathBuf> {
     out
 }
 
+/// كتابة JSON بشكل آمن: ملف مؤقت في نفس المجلد ثم استبدال.
+fn write_json_atomic(path: &std::path::Path, value: &Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text.as_bytes())
+        .map_err(|e| format!("تعذر الكتابة في {}: {}", tmp.display(), e))?;
+    std::fs::rename(&tmp, path)
+        .map_err(|e| format!("تعذر استبدال {}: {}", path.display(), e))
+}
+
 /// بيقرا الملف مرة واحدة عند التشغيل. لو مش موجود أو مش مقروء بيرجع {} وبنشتغل
 /// بترجيح المحلل زي الأول.
-fn load_gender_memory() -> Value {
-    for path in gender_memory_paths() {
+fn load_gender_memory(app_dir: &std::path::Path) -> Value {
+    let primary = gender_memory_primary(app_dir);
+    let mut found: Option<Value> = None;
+    let mut from_legacy = false;
+    for path in gender_memory_paths(app_dir) {
         if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(value) = serde_json::from_str::<Value>(&text) {
                 if value.is_object() {
-                    return value;
+                    if path != primary {
+                        from_legacy = true;
+                    }
+                    found = Some(value);
+                    break;
                 }
             }
         }
     }
-    json!({})
+    let value = found.unwrap_or_else(|| json!({}));
+    if from_legacy && !primary.exists() {
+        let _ = write_json_atomic(&primary, &value);
+    }
+    value
 }
 
 #[tauri::command]
@@ -311,11 +342,20 @@ async fn site_options(site: tauri::State<'_, site::SiteState>) -> Result<Value, 
     site.load_create_page().await
 }
 
-/// سطر لكل اسم مكرر، جانب البيانات (زي duplicate_names.txt في السكريبت القديم).
-fn write_duplicate_log(state: &tauri::State<'_, AppState>, names: &str, date: &str, record: &Value) {
-    let path = match state.store.lock() {
-        Ok(store) => store.dir().join("duplicate_names.txt"),
-        Err(_) => return,
+/// سطر لكل اسم مكرر. المكان الأول جانب الـexe (زي duplicate_names.txt في
+/// السكريبت القديم). لو المكان ده مش قابل للكتابة (مجلد محمي مثلًا) بنكتب في
+/// مجلد بيانات التطبيق بدل ما السطر يضيع، وبنوضّح ده جوه السطر نفسه.
+/// بيرجع المسار اللي اتكتب فيه فعلًا.
+fn write_duplicate_log(
+    state: &tauri::State<'_, AppState>,
+    names: &str,
+    date: &str,
+    record: &Value,
+) -> Option<std::path::PathBuf> {
+    use std::io::Write;
+    let app_dir = match state.store.lock() {
+        Ok(store) => store.dir().to_path_buf(),
+        Err(_) => return None,
     };
     let code = record
         .get("code")
@@ -324,10 +364,27 @@ fn write_duplicate_log(state: &tauri::State<'_, AppState>, names: &str, date: &s
         .trim()
         .to_string();
     let line = format!("الأسماء: {} | التاريخ: {} | السجل: {}\n", names, date, code);
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        use std::io::Write;
-        let _ = f.write_all(line.as_bytes());
+    let exe_path = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("duplicate_names.txt")));
+    if let Some(path) = exe_path {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            if f.write_all(line.as_bytes()).is_ok() {
+                return Some(path);
+            }
+        }
     }
+    let fallback = app_dir.join("duplicate_names.txt");
+    let note = format!(
+        "[مجلد البرنامج مش قابل للكتابة — السطر ده اتسجل في مجلد بيانات التطبيق] {}",
+        line
+    );
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&fallback) {
+        if f.write_all(note.as_bytes()).is_ok() {
+            return Some(fallback);
+        }
+    }
+    None
 }
 
 /// رفع سجل واحد. بيرجّع الكود لما ينجح، والسبب لما يفشل.
@@ -362,6 +419,7 @@ async fn site_upload_one(
             Ok(v) => {
                 let ok = v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false);
                 // زي البايثون: كل اسم مكرر بيتسجل في duplicate_names.txt
+                let mut dup_log = Value::Null;
                 let dup = v.get("duplicate_accepted").and_then(|b| b.as_bool()).unwrap_or(false);
                 if ok && dup {
                     let date = v
@@ -376,7 +434,9 @@ async fn site_upload_one(
                         .unwrap_or("")
                         .trim()
                         .to_string();
-                    write_duplicate_log(&state, &names, &date, &record);
+                    dup_log = write_duplicate_log(&state, &names, &date, &record)
+                        .map(|p| json!(p.to_string_lossy()))
+                        .unwrap_or(Value::Null);
                 }
                 let site_code = v.get("site_code").cloned().unwrap_or(Value::Null);
                 let has_site_code = site_code
@@ -390,6 +450,7 @@ async fn site_upload_one(
                 };
                 Ok(json!({ "ok": ok, "code": code,
                     "site_code": if ok && has_site_code { site_code } else { Value::Null },
+                    "duplicate_log": dup_log,
                     "reason": if ok { Value::Null } else { v.get("message").cloned().unwrap_or(json!("رفض الموقع السجل.")) },
                     "detail": v }))
             }
@@ -610,37 +671,12 @@ fn parse_whatsapp_report(
     Ok(donor_core::parse_whatsapp_report_with(&text, &options, &memory))
 }
 
-/// كتابة ذاكرة الأسماء بشكل آمن: ملف مؤقت في نفس المجلد ثم استبدال،
-/// عشان لو التطبيق اتقفل في النص الملف مايبقاش ناقص.
-fn save_gender_memory(value: &Value) -> Result<std::path::PathBuf, String> {
-    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
-    for path in gender_memory_paths() {
-        if path.exists() {
-            candidates.push(path);
-        }
-    }
-    for path in gender_memory_paths() {
-        candidates.push(path);
-    }
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    let mut last_err = String::from("لا يوجد مسار متاح لملف ذاكرة الأسماء");
-    for path in candidates {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let tmp = path.with_file_name("gender_by_name.json.tmp");
-        if std::fs::write(&tmp, text.as_bytes()).is_err() {
-            last_err = format!("تعذر الكتابة في {}", path.display());
-            continue;
-        }
-        if std::fs::rename(&tmp, &path).is_err() {
-            let _ = std::fs::remove_file(&tmp);
-            last_err = format!("تعذر استبدال {}", path.display());
-            continue;
-        }
-        return Ok(path);
-    }
-    Err(last_err)
+/// كتابة ذاكرة الأسماء في مجلد بيانات التطبيق (ملف مؤقت ثم استبدال، عشان لو
+/// التطبيق اتقفل في النص الملف مايبقاش ناقص).
+fn save_gender_memory(app_dir: &std::path::Path, value: &Value) -> Result<std::path::PathBuf, String> {
+    let path = gender_memory_primary(app_dir);
+    write_json_atomic(&path, value)?;
+    Ok(path)
 }
 
 /// حفظ نوع المتبرع في ذاكرة الأسماء: الاسم بيتنقل لقائمة males أو females
@@ -694,7 +730,13 @@ fn remember_gender(
     }
     let snapshot = mem.clone();
     drop(mem);
-    match save_gender_memory(&snapshot) {
+    let app_dir = state
+        .store
+        .lock()
+        .map_err(|e| e.to_string())?
+        .dir()
+        .to_path_buf();
+    match save_gender_memory(&app_dir, &snapshot) {
         Ok(path) => Ok(json!({ "key": key, "path": path.to_string_lossy() })),
         Err(err) => Err(err),
     }
@@ -819,7 +861,7 @@ fn main() {
                 .unwrap_or_else(|_| std::path::PathBuf::from("."));
             app.manage(AppState {
                 store: Mutex::new(Store::new(dir.clone())),
-                gender_memory: Mutex::new(load_gender_memory()),
+                gender_memory: Mutex::new(load_gender_memory(&dir)),
             });
             app.manage(listener::Listener::new());
             app.manage(site::SiteState::new(dir.clone()));
