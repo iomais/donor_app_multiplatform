@@ -829,6 +829,11 @@ impl Browser {
         // صفوف الحذف بكودها وأسماء متبرعيها — عشان الواجهة تكتب سطر لكل سجل.
         let mut deleted_rows: Vec<Value> = Vec::new();
         let mut failed_rows: Vec<Value> = Vec::new();
+        // الأكواد المختارة اللي اتطابقت مع صف (اتحذف أو فشل) — عشان نعرف في الآخر
+        // السجلات اللي ملقيناش لها صف خالص، ومفيش سجل يختفي من العد.
+        let mut handled_codes: Vec<String> = Vec::new();
+        // الحلقة وقفت عند حد الـ50 لفة قبل ما تخلص الأكواد المختارة؟
+        let mut rounds_out = true;
         for _round in 0..50 {
             if cancel.load(Ordering::SeqCst) {
                 stopped = true;
@@ -850,11 +855,21 @@ impl Browser {
                     || (!code.is_empty() && wanted.iter().any(|w| *w == code))
                     || wanted.iter().any(|w| !w.is_empty() && text.contains(w.as_str()));
                 if hit {
+                    if !all {
+                        for w in &wanted {
+                            if (*w == code || text.contains(w.as_str())) && !handled_codes.contains(w) {
+                                handled_codes.push(w.clone());
+                            }
+                        }
+                    }
                     target = Some((id, raw_code, raw_names));
                     break;
                 }
             }
-            let Some((id, code, names)) = target else { break };
+            let Some((id, code, names)) = target else {
+                rounds_out = false;
+                break;
+            };
             let script = format!(
                 "window.__donorsDeleteOne({})",
                 serde_json::to_string(&id).map_err(|e| e.to_string())?
@@ -865,7 +880,27 @@ impl Browser {
                         deleted += 1;
                         deleted_rows.push(json!({"id": &id, "code": &code, "names": &names}));
                     } else {
-                        errors.push(format!("{id}: {}", v.get("status").cloned().unwrap_or(Value::Null)));
+                        // سبب الفشل الحقيقي زي ما رجع من الموقع (حالة HTTP أو رسالة JS)
+                        let msg = v
+                            .get("error")
+                            .and_then(|e| e.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                        let status = match v.get("status") {
+                            Some(Value::Number(n)) => n.to_string(),
+                            Some(Value::String(s)) => s.clone(),
+                            _ => String::new(),
+                        };
+                        let why = if !msg.is_empty() {
+                            msg
+                        } else if !status.is_empty() {
+                            format!("HTTP {status}")
+                        } else {
+                            "سبب غير معروف".to_string()
+                        };
+                        let label = if code.is_empty() { format!("#{id}") } else { code.clone() };
+                        errors.push(format!("{label}: {why}"));
                         failed_rows.push(json!({"id": &id, "code": &code, "names": &names}));
                     }
                     done.push(id);
@@ -879,8 +914,23 @@ impl Browser {
             let _ = self.navigate(&format!("{}/sacrifices", site()));
             let _ = self.install();
         }
+        // أكواد مختارة ملقيناش لها صف على الموقع خالص (مش موجودة أو الكود مختلف).
+        // لو الحلقة وقفت عند حد الـ50 لفة، اللي فاضل بنقول عليه «لسه مااتحذفش» مش
+        // «مش موجود»، عشان مفيش سجل يختفي ولا يتوسم غلط في العد.
+        let mut missing_codes: Vec<String> = Vec::new();
+        let mut pending_codes: Vec<String> = Vec::new();
+        if !all {
+            let target = if rounds_out { &mut pending_codes } else { &mut missing_codes };
+            for w in &wanted {
+                if !handled_codes.contains(w) && !target.contains(w) {
+                    target.push(w.clone());
+                }
+            }
+        }
         Ok(json!({ "ok": errors.is_empty(), "deleted": deleted,
-                   "failed": failed_rows.len(), "missing": 0,
+                   "failed": failed_rows.len(), "missing": missing_codes.len(),
+                   "missing_codes": missing_codes, "pending": pending_codes.len(),
+                   "pending_codes": pending_codes,
                    "stopped": stopped, "errors": errors,
                    "rows": deleted_rows, "failed_rows": failed_rows }))
     }

@@ -323,6 +323,16 @@ window.__donorsRowsFrom = function (root) {
   doc.querySelectorAll('form[action*="sacrifices/"]').forEach((f) => {
     els.add(f.closest('tr') || f.parentElement || f);
   });
+  // عمود الكود: من هيدر الجدول نفسه (العمود اللي عنوانه فيه «كود»). العمود
+  // الأول في جدول الموقع خانة تحديد فاضية، فمينفعش ناخد أول خانة ككود.
+  const codeIdx = (() => {
+    const ths = Array.from(doc.querySelectorAll('table thead tr th'));
+    for (let i = 0; i < ths.length; i++) {
+      const t = (ths[i].innerText || ths[i].textContent || '').trim();
+      if (t.indexOf('كود') !== -1) return i;
+    }
+    return 1;
+  })();
   // أسماء المتبرعين لكل صف: من نفس مصدر الكور (props بتاعة Inertia)، مش من
   // شكل الجدول — عشان لوج الحذف يقول كود + أسماء زي لوج الرفع.
   const namesById = (() => {
@@ -350,9 +360,10 @@ window.__donorsRowsFrom = function (root) {
     }
     const cells = row.querySelectorAll ? Array.from(row.querySelectorAll('td')).map((td) => (td.innerText || td.textContent || '').trim()) : [];
     const inp = row.querySelector ? row.querySelector('input[name="code"]') : null;
+    const cellCode = (cells[codeIdx] || '').trim() || (cells[1] || '').trim() || (cells[0] || '').trim();
     return {
       id,
-      code: inp ? String(inp.value || '').trim() : (cells[0] || ''),
+      code: inp && String(inp.value || '').trim() ? String(inp.value).trim() : cellCode,
       names: namesById[String(id)] || '',
       cells,
       // المستند المتحلل مالوش layout، فـinnerText بيرجع فاضي — بنرجع لـtextContent
@@ -422,14 +433,32 @@ window.__donorsListIds = function () {
     .filter((x) => x && /^\d+$/.test(x));
 };
 
+// توكن الحماية بتاع الموقع: صفحة السجلات مفيهاش أي <form> ولا input مخفي
+// اسمه _token، فالتوكن لازم يتقري من props بتاعة الصفحة (csrf_token).
+// لو مش موجود بنرجع للخانة المخفية وبعدها للميتا.
+window.__donorsCsrf = function () {
+  try {
+    const el = document.querySelector('[data-page]') || document.getElementById('app');
+    if (el) {
+      const page = JSON.parse(el.getAttribute('data-page') || '{}');
+      const t = page && page.props ? page.props.csrf_token : '';
+      if (t) return String(t);
+    }
+  } catch (e) { /* props مش موجودة: بنكمل للاحتياطي */ }
+  const inp = document.querySelector('input[name="_token"]');
+  if (inp && inp.value) return String(inp.value);
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  return meta ? String(meta.getAttribute('content') || '') : '';
+};
+
 // حذف صف واحد. الحلقة والتحقق من الإيقاف بيحصلوا في راست عشان الإيقاف يشتغل بين الصفوف.
 window.__donorsDeleteOne = async function (id) {
-  const tokenEl = document.querySelector('input[name="_token"]');
-  const token = tokenEl ? tokenEl.value : '';
+  const token = window.__donorsCsrf();
+  if (!token) return { ok: false, error: 'مفيش توكن حماية في الصفحة.' };
   const body = new URLSearchParams({ _method: 'DELETE', _token: token });
   try {
     const r = await fetch('/sacrifices/' + id, { method: 'POST', body, credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': token } });
     return { ok: r.ok || r.status === 302 || r.status === 0, status: r.status };
   } catch (e) {
     return { ok: false, error: String(e) };

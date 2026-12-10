@@ -2469,6 +2469,27 @@ function uploadRowLabel(row) {
   return names ? (head + ' — ' + names) : head;
 }
 
+// مفتاح مقارنة للأكواد: بيشيل علامات الاتجاه والمسافات زي norm_code في الكور
+function normCodeKey(s) {
+  return String(s == null ? '' : s).replace(/[\u200b-\u200f\u2066-\u2069\u061c\s]/g, '').toLowerCase();
+}
+
+// سبب فشل الحذف زي ما رجع من الموقع (مثلاً «HTTP 419») + ترجمة قصيرة للحالة
+function deleteErrorText(raw) {
+  const s = String(raw || '').trim();
+  const m = /(\d{3})\s*$/.exec(s);
+  const hints = {
+    '419': 'توكن الحماية مرفوض من الموقع',
+    '403': 'الحساب مش مسموح له بالحذف',
+    '404': 'السجل مش موجود على الموقع',
+    '405': 'الطريقة مش مقبولة',
+    '500': 'خطأ في الموقع',
+  };
+  const hint = m ? hints[m[1]] : '';
+  if (!s) return hint || 'سبب غير معروف';
+  return hint ? (s + ' - ' + hint) : s;
+}
+
 async function uploadDelete() {
   // وهو شغال بيبقى زرار الإيقاف (زي السكريبت القديم)
   if (upload.mode === 'delete') { uploadStop(); return; }
@@ -2495,14 +2516,38 @@ async function uploadDelete() {
     const delRows = Array.isArray(res.rows) ? res.rows : [];
     delRows.forEach((row) => uploadLog('🗑 تم حذف الذبيحة (كود ' + uploadRowLabel(row) + ').', 'ok'));
     const failRows = Array.isArray(res.failed_rows) ? res.failed_rows : [];
-    failRows.forEach((row) => uploadLog('⚠️ لم تُحذف الذبيحة (كود ' + uploadRowLabel(row) + ').', 'bad'));
-    if (res.missing) uploadLog('⚠️ ' + arCount(res.missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ' على الموقع.', 'dim');
+    const errs = Array.isArray(res.errors) ? res.errors : [];
+    failRows.forEach((row, i) => {
+      uploadLog('⚠️ لم تُحذف الذبيحة (كود ' + uploadRowLabel(row) + ').', 'bad');
+      // سبب الفشل الحقيقي اللي جاي من الراست (حالة HTTP من الموقع)
+      if (errs[i]) uploadLog('سبب الفشل: ' + deleteErrorText(errs[i]), 'bad');
+    });
+    for (let i = failRows.length; i < errs.length; i++) uploadLog('سبب الفشل: ' + deleteErrorText(errs[i]), 'bad');
+    // كود مختار بالاسم من قائمة التطبيق (أسماء المتبرعين في donors مش في names)
+    const codeLabel = (c) => {
+      const key = normCodeKey(c);
+      const rec = list.find((r) => normCodeKey(r.code) === key);
+      if (!rec) return String(c);
+      const names = String(rec.names || (rec.donors || []).map((d) => (d && d.name) || '').filter(Boolean).join('، ')).trim();
+      return uploadRowLabel({ code: rec.code, names: names });
+    };
+    // أكواد مختارة ملقيناش لها صف على الموقع
+    const missCodes = Array.isArray(res.missing_codes) ? res.missing_codes : [];
+    missCodes.forEach((c) => uploadLog('⚠️ مش موجود على الموقع: ' + codeLabel(c), 'bad'));
+    // أكواد لسه مااتحذفتش لأن الحلقة وقفت عند حدها
+    const pendCodes = Array.isArray(res.pending_codes) ? res.pending_codes : [];
+    pendCodes.forEach((c) => uploadLog('⚠️ لسه مااتحذفش: ' + codeLabel(c), 'bad'));
+    // كل سجل مختار لازم يبان في العد: اتحذف أو فشل أو مش موجود أو لسه
+    const accounted = (Number(res.deleted) || 0) + (Number(res.failed) || 0) + (Number(res.missing) || 0) + (Number(res.pending) || 0);
+    if (codes.length && accounted !== codes.length) {
+      uploadLog('⚠️ ' + arCount(codes.length - accounted, 'سجل واحد من المختارين مش محسوب', 'سجلين من المختارين مش محسوبين', 'سجلات من المختارين مش محسوبة', 'سجلًا من المختارين مش محسوب') + ' في النتيجة.', 'bad');
+    }
     if (res.stopped) {
       uploadLog('توقف الحذف بعد ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + '.', 'dim');
       toast('توقف الحذف بعد ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + '.', true);
       return;
     }
-    uploadLog(codes.length ? ('تم حذف ' + res.deleted + ' من ' + arCount(codes.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.') : ('تم حذف ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.'), 'ok');
+    uploadLog(codes.length ? ('تم حذف ' + res.deleted + ' من ' + arCount(codes.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.' + (res.failed ? ' (' + arCount(res.failed, 'سجل فشل', 'سجلين فشلوا', 'سجلات فشلت', 'سجلًا فشل') + ')' : '') + (res.missing ? ' (' + arCount(res.missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ')' : '') + (res.pending ? ' (لسه مااتحذفش ' + res.pending + ')' : '')) : ('تم حذف ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.'), 'ok');
     toast(codes.length
       ? ('تم حذف ' + res.deleted + ' من ' + arCount(codes.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.' + (res.missing ? ' (' + arCount(res.missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ')' : ''))
       : ('تم حذف ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.'));
