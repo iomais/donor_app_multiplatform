@@ -515,7 +515,11 @@ function renderRecords() {
 
   el('chip-status').textContent = 'الحالة: ' + state.statusFilter;
   el('chip-type').textContent = 'الوضع: ' + state.typeFilter;
-  el('records-empty').hidden = rows.length > 0;
+  const emptyBox = el('records-empty');
+  emptyBox.hidden = rows.length > 0;
+  emptyBox.textContent = state.records.length
+    ? 'لا توجد سجلات مطابقة للفلتر'
+    : 'لا توجد سجلات بعد. ابدأ من «إضافة».';
   el('records-table').hidden = rows.length === 0;
 
   const body = el('records-body');
