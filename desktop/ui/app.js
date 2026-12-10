@@ -1390,6 +1390,40 @@ function slaughterText(rec) {
   return 'توصيات الذبح: ' + list.join(' - ');
 }
 
+// رصف كروت الرسائل (masonry): كل كارت بارتفاع محتواه هو، وكل كارت بيروح لأقصر
+// عمود، فالكارت اللي بعده بيطلع ياخد الفراغ اللي تحت الكارت الأقصر. الترتيب
+// بيفضل زي ما هو (كارت يمين، اللي بعده شمال، وهكذا) — المكان بس هو اللي بيتحسب.
+let msgGridWidth = -1;
+function msgGridLayout() {
+  const grid = el('msg-grid');
+  if (!grid) return;
+  const cards = [...grid.children];
+  if (!cards.length) { grid.style.height = ''; msgGridWidth = -1; return; }
+  const width = grid.clientWidth;
+  if (!width) return;                        // الشبكة مخفية — هتترصف أول ما تظهر
+  msgGridWidth = width;
+  const gap = 12;
+  const cols = width >= 560 ? 2 : 1;
+  const colW = Math.floor((width - gap * (cols - 1)) / cols);
+  const heights = new Array(cols).fill(0);
+  // العرض الأول لكل كارت قبل القياس، عشان الارتفاع يتقاس على العرض الصح
+  cards.forEach((card) => {
+    card.style.position = 'absolute';
+    card.style.width = colW + 'px';
+    card.style.margin = '0';
+  });
+  cards.forEach((card) => {
+    const h = card.offsetHeight;
+    let col = 0;
+    for (let i = 1; i < cols; i += 1) if (heights[i] < heights[col] - 0.5) col = i;
+    card.style.top = heights[col] + 'px';
+    card.style.right = (col * (colW + gap)) + 'px';
+    card.style.left = 'auto';
+    heights[col] += h + gap;
+  });
+  grid.style.height = (Math.max(...heights) - gap) + 'px';
+}
+
 function renderApproveMessages() {
   const box = el('approve-messages');
   const grid = el('msg-grid');
@@ -1503,6 +1537,7 @@ function renderApproveMessages() {
     });
     grid.appendChild(card);
   });
+  msgGridLayout();
 }
 
 // مفتاح الاسم زي ذاكرة الأسماء في المحلل (أول كلمة، و«عبد/ابو/ام/ابي» كلمتين)
@@ -3361,6 +3396,17 @@ function wireEvents() {
     const field = holder.closest('.field');
     if (field && field.querySelector('input[readonly]')) sel.removeAllRanges();
   });
+
+  // إعادة رصف كروت الرسائل لما عرض الشبكة يتغير (تكبير النافذة أو ظهور التبويب)
+  if (window.ResizeObserver) {
+    const grid = el('msg-grid');
+    if (grid) {
+      new ResizeObserver(() => {
+        if (grid.clientWidth === msgGridWidth) return;
+        msgGridLayout();
+      }).observe(grid);
+    }
+  }
 
   el('import-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
