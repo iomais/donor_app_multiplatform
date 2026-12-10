@@ -72,14 +72,14 @@ jobs:
         with:
           python-version: '3.11'
 
-      # كاش ملف المستمع: لو desktop/sidecar/listener.py ما اتغيرش، منعيدش بناءه
+      # كاش ملف المستمع: لو desktop/sidecar/listener.py أو الأيقونة ما اتغيروش، منعيدش بناءه
       # (الخطوة دي أطول خطوة في الجوب، وكانت بتشتغل في كل push حتى لتغييرات الأندرويد)
       - name: كاش المستمع
         id: cache-listener
         uses: actions/cache@v4
         with:
           path: dist/donor_listener.exe
-          key: listener-exe-${{ hashFiles('desktop/sidecar/listener.py') }}
+          key: listener-exe-${{ hashFiles('desktop/sidecar/listener.py', 'desktop/sidecar/donor_listener.ico') }}
 
       - name: بناء المستمع (sidecar)
         if: steps.cache-listener.outputs.cache-hit != 'true'
@@ -87,7 +87,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install pyinstaller neonize==0.12.4 segno
-          python -m PyInstaller --onefile --noconfirm --clean --name donor_listener --collect-all neonize --hidden-import segno desktop/sidecar/listener.py
+          python -m PyInstaller --onefile --noconfirm --clean --name donor_listener --icon desktop/sidecar/donor_listener.ico --collect-all neonize --hidden-import segno desktop/sidecar/listener.py
           if (-not (Test-Path dist/donor_listener.exe)) { throw "بناء المستمع فشل" }
 
       - name: تجهيز Tauri CLI
