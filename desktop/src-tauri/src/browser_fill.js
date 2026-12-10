@@ -265,8 +265,11 @@ window.__donorsSubmit = function (mode) {
     submit = exact(want);
   }
   if (!submit) return { ok: false, submitted: false, message: 'مفيش زرار «حفظ» في صفحة الإنشاء.' };
-  if (form && typeof form.requestSubmit === 'function') form.requestSubmit(submit);
-  else submit.click();
+  // كليك حقيقي على الزرار: الموقع بيحط فلاج «حفظ و إضافة آخر» في onClick بتاعه،
+  // وrequestSubmit بينفّذ submit بس من غير onClick — فالفلاج كان بيضيع والموقع
+  // يرجع لصفحة السجلات. لو الكليك نفسه مش متاح، requestSubmit احتياطي.
+  if (typeof submit.click === 'function') submit.click();
+  else if (form && typeof form.requestSubmit === 'function') form.requestSubmit(submit);
   return { ok: true, submitted: true, button: want, matched };
 };
 

@@ -3007,7 +3007,9 @@ function renderListen() {
   const prep = el('listen-prep');
   if (prep) prep.hidden = !(awaitingQr && st.installed);
   const sel = el('listen-group-select');
-  sel.disabled = !(st.groups || []).length;
+  // المجموعة بتتقفل طول ما الاستماع شغال أو متوقف مؤقتًا، وبترجع تتفتح لما
+  // الاستماع يقف خالص (idle/stopped) — عشان المستخدم ما يغيّرش الجروب في النص.
+  sel.disabled = !(st.groups || []).length || listening || !!st.paused;
   // نص زر البدء بيتغيّر بحسب الحالة: قبل الربط «ربط واتساب»، وبعده «بدء الاستماع»
   // «شغال» = بيسمع فعلًا، أو لسه بيبدأ (ضغط المستخدم دلوقتي) — الزر بيفضل مليان ومقفول
   const startBtn = el('btn-listen-start');
@@ -3524,6 +3526,8 @@ function wireEvents() {
     state.listen.qr = '';
     state.listen.groupSent = false;
     state.listen.stopped = true;
+    // الإيقاف النهائي مش «متوقف مؤقتًا»: بنفكّ علامة الإيقاف المؤقت كمان
+    state.listen.paused = false;
     renderListen();
     toast('تم إيقاف الاستماع، والجلسة ما زالت متصلة.');
   });

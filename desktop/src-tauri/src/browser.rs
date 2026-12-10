@@ -612,6 +612,16 @@ impl Browser {
                 }
             }
         }
+        // لو الموقع رجّعنا لصفحة تانية بعد الحفظ (مش صفحة الإضافة)، بنرجع
+        // لصفحة الإضافة على طول قبل قراءة الكود — من غير أي قراءة زيادة.
+        let still_on_create = self
+            .eval("location.pathname")
+            .ok()
+            .and_then(|v| v.as_str().map(|p| p.contains("/sacrifices/create")))
+            .unwrap_or(true);
+        if !still_on_create {
+            let _ = self.navigate(&format!("{}/sacrifices/create", site()));
+        }
         // لو الحفظ عمل تحميل للصفحة (مستند جديد)، الدوال اللي حقنّاها راحت —
         // بنعيد حقنها عشان السجل اللي بعده يلاقيها. الحقن بيتكرر بأمان.
         let _ = self.install();
@@ -688,6 +698,9 @@ impl Browser {
     }
 
     /// صفوف صفحة السجلات: (الكود، نص الصف).
+    /// مش مستخدمة في مسار الرفع خلاص (مفيش أي تنقّل لصفحة السجلات): الأكواد
+    /// بتتقري بـfetch من جوه الصفحة عن طريق remote_rows.
+    #[allow(dead_code)]
     fn list_rows(&mut self) -> Result<Vec<(String, String)>, String> {
         self.navigate(&format!("{}/sacrifices", site()))?;
         self.install()?;
@@ -762,15 +775,13 @@ impl Browser {
     }
 
     /// كود الموقع للسجل اللي لسه اترفع: الفرق بين أكواد صفحة السجلات قبل وبعد
-    /// الحفظ. بيتقري من صفحة السجلات بس، لأن صفحة الإنشاء فيها كود معاينة مش
-    /// كود السجل. لو مش واضح بيرجّع None (مبنخمّنش).
+    /// الحفظ. بيتقري بـfetch من جوه الصفحة (من غير تنقّل) لأن صفحة الإنشاء فيها
+    /// كود معاينة مش كود السجل. لو مش واضح بيرجّع None (مبنخمّنش).
     fn match_new_code(&mut self, before: &[String], record: &Value) -> Option<String> {
-        // القراءة من غير ما نسيب صفحة الإنشاء؛ لو فشلت (أو رجعت فاضية) بنرجع
-        // للطريقة القديمة اللي بتنقّل لصفحة السجلات كاحتياطي أخير.
-        let rows = match self.remote_rows() {
-            Ok(rows) if !rows.is_empty() => rows,
-            _ => self.list_rows().ok()?,
-        };
+        // مفيش أي تنقّل هنا: لو القراءة فشلت بنرجّع None، واللي بينادي بيقول
+        // في اللوج إن كود الموقع ماتحددش. props الأول والجدول احتياطي جوه
+        // __donorsRowsRemote نفسها.
+        let rows = self.remote_rows().unwrap_or_default();
         let fresh: Vec<(String, String)> = rows
             .into_iter()
             .filter(|(c, _)| !before.contains(&crate::site::norm_code(c)))
