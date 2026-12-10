@@ -240,6 +240,19 @@ impl SiteState {
         .await
     }
 
+    /// قراءة سجلات الموقع (كود + أسماء) — قراءة بس، من غير أي كتابة أو حذف.
+    pub async fn list_rows(&self) -> Result<Value, String> {
+        let (user, pass) = self.creds()?;
+        self.run(&user, &pass, move |client| {
+            let (rows, _token) = client.page_rows()?;
+            Ok(serde_json::json!(rows
+                .iter()
+                .map(|r| serde_json::json!({"id": r.id, "code": r.code, "names": r.names}))
+                .collect::<Vec<_>>()))
+        })
+        .await
+    }
+
     /// ملف الطباعة من الموقع (نفس `/sacrifices/preview?ids[]=...`).
     /// لينك صفحة المعاينة + عدد الصفوف (الطباعة بتحصل في المتصفح).
     /// `codes` فاضية = كل اليوم، وغير كده السجلات المختارة بس.

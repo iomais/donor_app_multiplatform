@@ -2491,66 +2491,129 @@ function deleteErrorText(raw) {
   return hint ? (s + ' - ' + hint) : s;
 }
 
+// السجل اللي اتحذف من الموقع بيرجع «معتمد» في تبويب السجل (مش مرفوع)
+async function uploadMarkDeleted(rows) {
+  const keys = (rows || []).map((r) => normCodeKey(r && r.code)).filter(Boolean);
+  if (!keys.length) return;
+  let changed = false;
+  for (const key of keys) {
+    const rec = (state.records || []).find((r) => normCodeKey(r.code) === key);
+    if (!rec) continue;
+    if (statusOf(rec) !== 'مرفوع') continue;
+    try {
+      state.records = await tauri.invoke('set_status', { code: rec.code, status: 'معتمد' });
+      changed = true;
+    } catch (e) {
+      uploadLog('⚠️ الحالة في تبويب السجل مااتغيرتش (' + (rec.code || '') + '): ' + e, 'bad');
+    }
+  }
+  if (changed) renderRecords();
+}
+
 async function uploadDelete() {
   // زرار الحذف مش بيوقف العملية — الإيقاف من زرار «إيقاف»
   if (upload.mode !== 'idle') return toast('توجد عملية قيد التشغيل، انتظر انتهاءها أو أوقفها.', true);
   if (demo) return toast('وضع المعاينة: الحذف يعمل في التطبيق.', true);
-  // بيحذف السجلات المختارة بس: نفس تحديد «متفرقة» أو «من/إلى»
+  // بيحذف السجلات المختارة بس: نفس تحديد «متفرقة» أو «من/إلى».
+  // مفيش تحديد (المدى كامل) = كل السجلات اللي على الموقع.
   const list = uploadTargets();
-  const codes = list.map((r) => String(r.code || '').trim()).filter(Boolean);
-  // مفيش تحديد؟ بيحذف كل اللي على الموقع، صف ورا صف
-  if (!codes.length && !confirm('لا توجد سجلات مختارة، لذا سيحذف الحذف كل السجلات الموجودة على الموقع. هل تريد المتابعة؟')) return;
-  if (codes.length && !confirm('حذف ' + codes.length + ' سجل مختار من الموقع؟ يقارن الحذف كود كل سجل بالكود الموجود على الموقع.')) return;
+  const picked = list
+    .map((r) => ({ rec: r, code: String(r.code || '').trim() }))
+    .filter((t) => t.code);
+  const all = !uploadRangeCodes().length;
+  if (all && !confirm('لا توجد سجلات مختارة، لذا سيحذف الحذف كل السجلات الموجودة على الموقع. هل تريد المتابعة؟')) return;
+  if (!all && !confirm('حذف ' + picked.length + ' سجل مختار من الموقع؟ يقارن الحذف كود كل سجل بالكود الموجود على الموقع.')) return;
   const eng = uploadEngine();
   const { user, pass } = siteCreds();
   if (!user || !pass) return toast('اكتب حساب الموقع أولًا.', true);
   upload.mode = 'delete';
   upload.stop = false;
   uploadRefreshButtons();
-  uploadLog(codes.length ? ('=== بدء حذف ' + codes.length + ' سجل من الموقع ===') : '=== بدء حذف كل سجلات الموقع ===');
+  uploadLog(all ? '=== بدء حذف كل سجلات الموقع ===' : ('=== بدء حذف ' + picked.length + ' سجل من الموقع ==='));
   uploadLog(eng.useApi ? '(الحذف عن طريق API)' : ('(الحذف عن طريق المتصفح' + (eng.headless ? ' في الخلفية)' : ' ظاهر)')), 'dim');
+  let targets = picked;
+  let deleted = 0;
+  let failed = 0;
+  let missing = 0;
+  let pending = 0;
+  let stopped = false;
   try {
-    const res = await tauri.invoke('site_delete_codes', { user, pass, engine: eng.engine, headless: eng.headless, codes });
-    if (!eng.useApi) { try { await tauri.invoke('site_browser_stop'); } catch (e) { /* ignore */ } }
-    // سطر لكل سجل اتحذف، وسطر لكل سجل فشل — بنفس شكل سطر الرفع
-    const delRows = Array.isArray(res.rows) ? res.rows : [];
-    delRows.forEach((row) => uploadLog('🗑 تم حذف الذبيحة (كود ' + uploadRowLabel(row) + ').', 'ok'));
-    const failRows = Array.isArray(res.failed_rows) ? res.failed_rows : [];
-    const errs = Array.isArray(res.errors) ? res.errors : [];
-    failRows.forEach((row, i) => {
-      uploadLog('⚠️ لم تُحذف الذبيحة (كود ' + uploadRowLabel(row) + ').', 'bad');
-      // سبب الفشل الحقيقي اللي جاي من الراست (حالة HTTP من الموقع)
-      if (errs[i]) uploadLog('سبب الفشل: ' + deleteErrorText(errs[i]), 'bad');
-    });
-    for (let i = failRows.length; i < errs.length; i++) uploadLog('سبب الفشل: ' + deleteErrorText(errs[i]), 'bad');
-    // كود مختار بالاسم من قائمة التطبيق (أسماء المتبرعين في donors مش في names)
-    const codeLabel = (c) => {
-      const key = normCodeKey(c);
-      const rec = list.find((r) => normCodeKey(r.code) === key);
-      if (!rec) return String(c);
-      const names = String(rec.names || (rec.donors || []).map((d) => (d && d.name) || '').filter(Boolean).join('، ')).trim();
-      return uploadRowLabel({ code: rec.code, names: names });
-    };
-    // أكواد مختارة ملقيناش لها صف على الموقع
-    const missCodes = Array.isArray(res.missing_codes) ? res.missing_codes : [];
-    missCodes.forEach((c) => uploadLog('⚠️ مش موجود على الموقع: ' + codeLabel(c), 'bad'));
-    // أكواد لسه مااتحذفتش لأن الحلقة وقفت عند حدها
-    const pendCodes = Array.isArray(res.pending_codes) ? res.pending_codes : [];
-    pendCodes.forEach((c) => uploadLog('⚠️ لسه مااتحذفش: ' + codeLabel(c), 'bad'));
-    // كل سجل مختار لازم يبان في العد: اتحذف أو فشل أو مش موجود أو لسه
-    const accounted = (Number(res.deleted) || 0) + (Number(res.failed) || 0) + (Number(res.missing) || 0) + (Number(res.pending) || 0);
-    if (codes.length && accounted !== codes.length) {
-      uploadLog('⚠️ ' + arCount(codes.length - accounted, 'سجل واحد من المختارين مش محسوب', 'سجلين من المختارين مش محسوبين', 'سجلات من المختارين مش محسوبة', 'سجلًا من المختارين مش محسوب') + ' في النتيجة.', 'bad');
+    if (all) {
+      // بنقرا قائمة سجلات الموقع الأول (قراءة بس) عشان نحذف سجل سجل وكل سطر يطلع في وقته
+      uploadLog('(بنقرا قائمة سجلات الموقع الأول — قراءة بس)', 'dim');
+      const rows = await tauri.invoke('site_rows', { user, pass, engine: eng.engine, headless: eng.headless });
+      const siteRows = Array.isArray(rows) ? rows : [];
+      targets = siteRows
+        .map((r) => {
+          const code = String((r && r.code) || '').trim();
+          const key = normCodeKey(code);
+          const rec = (state.records || []).find((x) => normCodeKey(x.code) === key);
+          return { code, rec: rec || { code, names: String((r && r.names) || '') } };
+        })
+        .filter((t) => t.code);
+      if (!targets.length) {
+        uploadLog('مفيش سجلات على الموقع — مفيش حاجة تتحذف.', 'dim');
+        toast('مفيش سجلات على الموقع.');
+        return;
+      }
+      uploadLog('الموقع فيه ' + targets.length + ' سجل — بنحذفهم واحد ورا واحد.', 'dim');
     }
-    if (res.stopped) {
-      uploadLog('توقف الحذف بعد ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + '.', 'dim');
-      toast('توقف الحذف بعد ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + '.', true);
+    // سجل ورا سجل زي الرفع: السطر بيتكتب وحالة السجل بتتغير في نفس اللحظة
+    for (let i = 0; i < targets.length; i++) {
+      if (upload.stop) { stopped = true; break; }
+      const rec = targets[i].rec || { code: targets[i].code };
+      const code = targets[i].code;
+      el('upload-progress').textContent = (i + 1) + ' من ' + targets.length;
+      let res;
+      try {
+        res = await tauri.invoke('site_delete_codes', { user, pass, engine: eng.engine, headless: eng.headless, codes: [code] });
+      } catch (err) {
+        failed += 1;
+        uploadLog('⚠️ لم تُحذف الذبيحة (كود ' + uploadRowLabel(rec) + '): ' + err, 'bad');
+        continue;
+      }
+      const row = (Array.isArray(res.rows) && res.rows[0]) || null;
+      const failRow = (Array.isArray(res.failed_rows) && res.failed_rows[0]) || null;
+      const errText = (Array.isArray(res.errors) && res.errors[0]) || '';
+      if (Number(res.deleted) > 0) {
+        deleted += 1;
+        uploadLog('🗑 تم حذف الذبيحة (كود ' + uploadRowLabel(row || rec) + ').', 'ok');
+        await uploadMarkDeleted([row || { code }]);
+      } else if (Number(res.failed) > 0) {
+        failed += 1;
+        uploadLog('⚠️ لم تُحذف الذبيحة (كود ' + uploadRowLabel(failRow || rec) + ').', 'bad');
+        if (errText) uploadLog('سبب الفشل: ' + deleteErrorText(errText), 'bad');
+      } else if (Number(res.missing) > 0) {
+        missing += 1;
+        uploadLog('⚠️ مش موجود على الموقع: ' + uploadRowLabel(rec), 'bad');
+      } else {
+        failed += 1;
+        uploadLog('⚠️ لم تُحذف الذبيحة (كود ' + uploadRowLabel(rec) + '): سبب غير معروف.', 'bad');
+      }
+      if (res.stopped) { stopped = true; break; }
+    }
+    if (!eng.useApi) { try { await tauri.invoke('site_browser_stop'); } catch (e) { /* ignore */ } }
+    if (stopped) {
+      uploadLog('توقف الحذف بعد ' + arCount(deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + '.', 'dim');
+      el('upload-progress').textContent = 'توقف الحذف عند ' + deleted + ' من ' + targets.length + '.';
+      toast('توقف الحذف بعد ' + arCount(deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + '.', true);
       return;
     }
-    uploadLog(codes.length ? ('تم حذف ' + res.deleted + ' من ' + arCount(codes.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.' + (res.failed ? ' (' + arCount(res.failed, 'سجل فشل', 'سجلين فشلوا', 'سجلات فشلت', 'سجلًا فشل') + ')' : '') + (res.missing ? ' (' + arCount(res.missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ')' : '') + (res.pending ? ' (لسه مااتحذفش ' + res.pending + ')' : '')) : ('تم حذف ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.'), 'ok');
-    toast(codes.length
-      ? ('تم حذف ' + res.deleted + ' من ' + arCount(codes.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.' + (res.missing ? ' (' + arCount(res.missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ')' : ''))
-      : ('تم حذف ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.'));
+    // كل سجل مستهدف لازم يبان في العد: اتحذف أو فشل أو مش موجود أو لسه
+    const accounted = deleted + failed + missing + pending;
+    if (accounted !== targets.length) {
+      uploadLog('⚠️ ' + arCount(targets.length - accounted, 'سجل واحد مش محسوب', 'سجلين مش محسوبين', 'سجلات مش محسوبة', 'سجلًا مش محسوب') + ' في النتيجة.', 'bad');
+    }
+    const summary = all
+      ? ('تم حذف ' + arCount(deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.' + (failed ? ' (' + arCount(failed, 'سجل فشل', 'سجلين فشلوا', 'سجلات فشلت', 'سجلًا فشل') + ')' : '') + (missing ? ' (' + arCount(missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ')' : ''))
+      : ('تم حذف ' + deleted + ' من ' + arCount(targets.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.' + (failed ? ' (' + arCount(failed, 'سجل فشل', 'سجلين فشلوا', 'سجلات فشلت', 'سجلًا فشل') + ')' : '') + (missing ? ' (' + arCount(missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ')' : ''));
+    uploadLog(summary, 'ok');
+    el('upload-progress').textContent = all
+      ? ('تم حذف ' + deleted + ' من الموقع.')
+      : ('تم حذف ' + deleted + ' من ' + targets.length + '.');
+    toast(all
+      ? ('تم حذف ' + arCount(deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.')
+      : ('تم حذف ' + deleted + ' من ' + arCount(targets.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.' + (missing ? ' (' + arCount(missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ')' : '')));
   } catch (err) {
     uploadLog('الحذف فشل: ' + err, 'bad');
     toast('الحذف فشل: ' + err, true);
@@ -2558,6 +2621,8 @@ async function uploadDelete() {
     upload.mode = 'idle';
     upload.stop = false;
     uploadRefreshButtons();
+    renderRecords();
+    renderUpload();
   }
 }
 

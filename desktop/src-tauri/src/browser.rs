@@ -140,6 +140,13 @@ impl BrowserState {
         b.delete_codes(codes, &self.cancel)
     }
 
+    /// قراءة سجلات الموقع (كود + نص الصف) — قراءة بس، من غير أي كتابة.
+    pub fn rows(&self) -> Result<Value, String> {
+        let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
+        let b = guard.as_mut().ok_or("المتصفح غير قيد التشغيل.")?;
+        b.rows()
+    }
+
     pub fn stop(&self) {
         if let Ok(mut guard) = self.inner.lock() {
             if let Some(mut b) = guard.take() {
@@ -750,6 +757,19 @@ impl Browser {
     }
 
     /// صفوف صفحة السجلات من غير ما نسيب صفحة الإنشاء: fetch جوه الصفحة نفسها.
+    /// قراءة سجلات صفحة السجلات (كود + نص الصف). قراءة بس: بتنقّل للصفحة
+    /// وتحقن السكربت، وما بتبعتش أي طلب كتابة أو حذف.
+    pub fn rows(&mut self) -> Result<Value, String> {
+        self.navigate(&format!("{}/sacrifices", site()))?;
+        self.install()?;
+        let rows = self.remote_rows()?;
+        let out: Vec<Value> = rows
+            .into_iter()
+            .map(|(code, text)| json!({ "id": 0, "code": code, "names": text }))
+            .collect();
+        Ok(json!(out))
+    }
+
     fn remote_rows(&mut self) -> Result<Vec<(String, String)>, String> {
         let v = self.eval(
             "window.__donorsRowsRemote ? window.__donorsRowsRemote() : { ok: false, error: 'سكربت الصفحة مش محقون.' }",

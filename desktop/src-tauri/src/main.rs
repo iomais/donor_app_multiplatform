@@ -441,12 +441,47 @@ async fn site_delete_codes(
         .map_err(|e| e.to_string())?;
         let v = out?;
         let n = v.get("deleted").and_then(|x| x.as_u64()).unwrap_or(0);
-        return Ok(json!({ "deleted": n, "stopped": v.get("stopped").cloned().unwrap_or(json!(false)),
-            "missing": 0,
+        // نفس حقول مسار الـAPI: أسباب الفشل والأكواد اللي مش موجودة ولسه مااتحذفتش
+        return Ok(json!({ "deleted": n,
+            "stopped": v.get("stopped").cloned().unwrap_or(json!(false)),
+            "failed": v.get("failed").cloned().unwrap_or(json!(0)),
+            "missing": v.get("missing").cloned().unwrap_or(json!(0)),
+            "pending": v.get("pending").cloned().unwrap_or(json!(0)),
             "rows": v.get("rows").cloned().unwrap_or(json!([])),
-            "failed_rows": v.get("failed_rows").cloned().unwrap_or(json!([])) }));
+            "failed_rows": v.get("failed_rows").cloned().unwrap_or(json!([])),
+            "errors": v.get("errors").cloned().unwrap_or(json!([])),
+            "missing_codes": v.get("missing_codes").cloned().unwrap_or(json!([])),
+            "pending_codes": v.get("pending_codes").cloned().unwrap_or(json!([])) }));
     }
     site.delete_codes(&codes).await
+}
+
+/// قائمة سجلات الموقع (كود + أسماء) — قراءة بس. بتتستخدم قبل «حذف الكل»
+/// عشان الحذف يمشي سجل سجل وسطر لكل سجل يطلع في وقته.
+#[tauri::command]
+async fn site_rows(
+    site: tauri::State<'_, site::SiteState>,
+    br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>,
+    user: Option<String>,
+    pass: Option<String>,
+    engine: Option<String>,
+    headless: Option<bool>,
+) -> Result<Value, String> {
+    site.reset_cancel();
+    br.reset_cancel();
+    if engine.as_deref() == Some("browser") {
+        let arc = br.inner().clone();
+        let user = user.unwrap_or_default();
+        let pass = pass.unwrap_or_default();
+        let headless = headless.unwrap_or(true);
+        return tauri::async_runtime::spawn_blocking(move || {
+            arc.ensure(headless, &user, &pass)?;
+            arc.rows()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    site.list_rows().await
 }
 
 /// إيقاف: بيوقف الرفع والحذف في المسارين (API والمتصفح) بين السجلات.
@@ -677,6 +712,8 @@ fn set_status(state: tauri::State<'_, AppState>, code: String, status: String) -
                 obj.insert("status".into(), Value::String(status.clone()));
                 if status == "معتمد" {
                     obj.remove("deleted");
+                    // «معتمد» = مش مرفوع: نشيل علامة الرفع القديمة لو موجودة
+                    obj.remove("uploaded");
                 }
             }
         }
@@ -811,6 +848,7 @@ fn main() {
             site_options,
             site_upload_one,
             site_delete_codes,
+            site_rows,
             site_browser_stop,
             site_cancel,
             site_open_today_preview,
