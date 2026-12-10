@@ -35,7 +35,7 @@ const state = {
   editing: null,
   selected: new Set(),
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
+  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -2676,10 +2676,11 @@ async function listenQuietCheck() {
   if (!st.installed) return;
   st.checked = true;
   // مش عارفين الجلسة: بنوري «بيتصل…» على شاشة الكود لحد ما المستمع يرد
-  if (!st.linked) { st.status = 'connecting'; renderListen(); }
+  if (!st.linked) { st.status = 'connecting'; st.awaitQr = true; renderListen(); }
   try {
     await tauri.invoke('listen_connect');
   } catch (err) {
+    st.awaitQr = false;
     st.status = 'offline';
     renderListen();
   }
@@ -2828,17 +2829,27 @@ function renderListen() {
   }
   const connectBtn = el('btn-listen-connect');
   const connecting = st.status === 'connecting';
+  // بنجهّز كود جديد (بعد تسجيل الخروج أو أول ما التبويب يفتح): مفيش زرار خالص،
+  // بنقول للمستخدم إننا بنجهّز الكود لحد ما الكود يوصل.
+  const awaitingQr = !!st.awaitQr && !hasQr && !pairing;
   if (connectBtn) {
     // زرار البدء بيختفي بعد ما الاتصال يقوم (الكود ظهر) أو بنبقى بنربط برقم
-    connectBtn.hidden = !st.installed || hasQr || pairing;
+    connectBtn.hidden = !st.installed || hasQr || pairing || awaitingQr;
     connectBtn.disabled = connecting;
     connectBtn.textContent = connecting ? 'بيجهّز الاتصال…' : 'ربط واتساب';
   }
   const offChip = el('listen-offline-status');
   // «غير متصل» مع الكود (حالة تسجيل الخروج)، و«بيتصل…» بس وهو لسه بيجهّز
-  if (offChip) offChip.textContent = pairing ? 'مستني الكود' : (connecting && !hasQr ? 'بيتصل…' : 'غير متصل');
+  if (offChip) {
+    // إحنا بنجهّز كود جديد: الشيب يقول «بيتصل…» مش «غير متصل» (مفيش شاشة فاضية في النص)
+    offChip.textContent = awaitingQr
+      ? 'بيتصل…'
+      : (pairing ? 'مستني الكود' : (connecting && !hasQr ? 'بيتصل…' : 'غير متصل'));
+  }
   const hint = el('listen-logout-hint');
-  if (hint) hint.hidden = hasQr || !st.installed;
+  if (hint) hint.hidden = hasQr || !st.installed || awaitingQr;
+  const prep = el('listen-prep');
+  if (prep) prep.hidden = !(awaitingQr && st.installed);
   const sel = el('listen-group-select');
   sel.disabled = !(st.groups || []).length;
   // نص زر البدء بيتغيّر بحسب الحالة: قبل الربط «ربط واتساب»، وبعده «بدء الاستماع»
@@ -2889,6 +2900,7 @@ function listenPayload(p) {
   if (p.ev === 'qr') {
     // كود جديد = مفيش جلسة سارية، فبنرجع لشاشة الكود
     st.qr = p.png ? 'data:image/png;base64,' + p.png : '';
+    st.awaitQr = false;                   // الكود وصل
     st.status = 'connecting';
     st.stopped = false;
     st.paused = false;
@@ -2909,7 +2921,7 @@ function listenPayload(p) {
     st.stopped = false;
     st.paused = false;
     // الدخول بيتحدد بالحالة الجاية من المستمع: مسجّل دخول لحد ما يعمل logout
-    if (p.state === 'connected' || p.state === 'listening' || p.state === 'paused') st.loggedOut = false;
+    if (p.state === 'connected' || p.state === 'listening' || p.state === 'paused') { st.loggedOut = false; st.awaitQr = false; }
     if (p.state === 'logged_out') st.loggedOut = true;
     if (p.state === 'connected') {
       st.linked = true;
@@ -2975,9 +2987,11 @@ function listenPayload(p) {
   } else if (p.ev === 'delete') {
     listenRemoveMessage(p.id);
   } else if (p.ev === 'error') {
+    st.awaitQr = false;                   // فشل التجهيز: نرجّع زرار المحاولة
     toast(p.message || 'خطأ في المستمع', true);
   } else if (p.ev === 'exit') {
     st.running = false;
+    st.awaitQr = false;
     st.status = 'offline';
     st.stopped = true;
     st.paused = false;
@@ -3217,12 +3231,14 @@ function wireEvents() {
     st.stopped = false;
     st.running = true;
     st.status = 'connecting';
+    st.awaitQr = true;
     renderListen();
     try {
       await tauri.invoke('listen_connect');
       toast('بيجهّز الاتصال… امسح الكود اللي هيظهر.');
     } catch (err) {
       st.running = false;
+      st.awaitQr = false;
       st.status = 'offline';
       renderListen();
       toast('تعذر تشغيل المستمع: ' + err, true);
@@ -3355,15 +3371,28 @@ function wireEvents() {
       toast('تعذر تسجيل الخروج: ' + err, true);
       return;
     }
-    state.listen.running = false;
-    state.listen.status = 'logged_out';
-    state.listen.qr = '';
-    state.listen.groupSent = false;
-    state.listen.loggedOut = true;
-    state.listen.linked = false;
-    state.listen.stopped = false;
+    // الخروج بيوّدي على شاشة الكود على طول: بنجهّز كود جديد فورًا من غير
+    // شاشة فاضية في النص ومن غير ما نستنى المستخدم يدوس زرار.
+    const st = state.listen;
+    st.running = false;
+    st.status = 'connecting';
+    st.qr = '';
+    st.groupSent = false;
+    st.loggedOut = true;
+    st.linked = false;
+    st.stopped = false;
+    st.paused = false;
+    st.awaitQr = true;
     renderListen();
-    toast('تم تسجيل الخروج. المرة الجاية هيظهر كود جديد.');
+    toast('تم تسجيل الخروج. جاري اعداد الكود');
+    try {
+      await tauri.invoke('listen_connect');
+    } catch (err) {
+      st.awaitQr = false;
+      st.status = 'offline';
+      renderListen();
+      toast('تعذر تجهيز كود جديد: ' + err, true);
+    }
   });
 
   // زرار مسح سجل الاستماع: بيمسح سجل الاستماع بس (اللي على الشاشة)، مش سجل الرفع
