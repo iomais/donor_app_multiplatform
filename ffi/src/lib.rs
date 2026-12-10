@@ -473,6 +473,27 @@ pub extern "C" fn donor_site_search(handle: i64, codes_ptr: *const c_char) -> *m
     })
 }
 
+/// صفوف صفحة السجلات من الموقع (كود + أسماء) -> {"ok":bool,"rows":[{id,code,names}]}
+///
+/// قراءة بس، وبتنادي نفس `page_rows` اللي سطح المكتب بينادي عليها في `site_rows`.
+/// زيادة على الواجهة فقط: مفيش أي منطق جديد هنا ولا تغيير في الكور.
+#[no_mangle]
+pub extern "C" fn donor_site_rows(handle: i64) -> *mut c_char {
+    with_client(handle, |client, _cancel| {
+        let mut guard = match client.lock() {
+            Ok(g) => g,
+            Err(_) => return err_json("client poisoned"),
+        };
+        guard.reset_cancel();
+        match guard.page_rows() {
+            Ok((rows, _token)) => into_c(
+                serde_json::json!({"ok": true, "rows": rows_json(&rows)}).to_string(),
+            ),
+            Err(e) => into_c(serde_json::json!({"ok": false, "error": e}).to_string()),
+        }
+    })
+}
+
 /// حذف بأكواد (فاضي = كل اللي على الموقع)
 /// -> {"ok","deleted","failed","stopped","missing","codes","rows","failed_rows"}
 #[no_mangle]
