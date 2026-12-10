@@ -652,6 +652,25 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .stat-card .strip { display: block; width: 100%; height: 4px; }
 .stat-card .num { font-size: 22px; font-weight: 700; line-height: 1.2; margin-top: 4px; }
 .stat-card .cap { font-size: 12px; color: #55606e; padding: 2px 0 6px; }
+/* كروت النوع (خروف/ماعز/بقرة) شغالة كفلتر: المختار باين بإطار بلونه وعلامة ✓ */
+.stat-card.filterable { position: relative; cursor: pointer; transition: background .12s ease, box-shadow .12s ease; }
+.stat-card.filterable:hover { background: #f2f7f3; }
+.stat-card.filterable.sel { background: #f4f8f5; background: color-mix(in srgb, var(--c) 9%, #fff);
+  box-shadow: inset 0 0 0 2px var(--c); border-color: var(--c); }
+.stat-card.filterable.sel .strip { height: 6px; }
+.stat-card.filterable.sel .cap { color: var(--c); font-weight: 700; }
+.stat-card.filterable.sel::after { content: '✓'; position: absolute; top: 8px; inset-inline-end: 7px;
+  width: 17px; height: 17px; border-radius: 50%; background: var(--c); color: #fff;
+  font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+/* فلاتر رأس تبويب السجل + سطر البحث فوق الجدول */
+.view-head .head-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.view-head .head-filters .chip { height: 34px; display: inline-flex; align-items: center; }
+.filter-select { height: 34px; min-width: 158px; max-width: 210px;
+  border: 1px solid var(--line); border-radius: 10px; background: #fff;
+  color: var(--ink); font: inherit; font-size: 12px; padding: 0 10px; }
+.filter-select:focus { outline: 2px solid #bcd9c8; border-color: var(--green); }
+.search-line { display: flex; margin: 10px 0 8px; }
 
 /* خانات الدخول اللي بتظهر في تاب الرفع لما الرفع يلاقي مفيش تسجيل دخول */
 .upload-login {

@@ -43,6 +43,10 @@ const state = {
   sort: { col: 'code', dir: 'desc' },
   statusFilter: 'الكل',
   typeFilter: 'الكل',
+  // فلتر النوع بالكروت: أكتر من نوع مع بعض = اتحاد، وفاضي = الكل
+  animalFilters: [],
+  agentFilter: '',
+  coopFilter: '',
   search: '',
   editing: null,
   selected: new Set(),
@@ -279,11 +283,16 @@ function setView(view) {
 
 function filteredRecords() {
   const q = state.search.trim().toLowerCase();
+  const animals = state.animalFilters || [];
   return state.records.filter((rec) => {
     if (state.statusFilter !== 'الكل' && statusOf(rec) !== state.statusFilter) return false;
     const isAdahi = (rec.purpose || '').trim() === 'أضحية';
     if (state.typeFilter === 'ذبائح' && isAdahi) return false;
     if (state.typeFilter === 'أضاحي' && !isAdahi) return false;
+    // كروت النوع: مختار واحد أو أكتر = السجلات من الأنواع دي بس
+    if (animals.length && !animals.includes(String(rec.animal || '').trim())) return false;
+    if (state.agentFilter && String(rec.category || '').trim() !== state.agentFilter) return false;
+    if (state.coopFilter && String(rec.coop || '').trim() !== state.coopFilter) return false;
     if (!q) return true;
     const haystack = [rec.code, peopleOf(rec), rec.category, rec.coop].join(' ').toLowerCase();
     return haystack.includes(q);
@@ -323,16 +332,53 @@ function statValues() {
   return out;
 }
 
+// كروت النوع (خروف/ماعز/بقرة) هي فلتر السجل: ضغطة تعزل النوع، ضغطة تانية تلغيه،
+// وأكتر من كارت مع بعض = الأنواع دي مع بعض. كروت المتبرعين والسجلات للعرض بس.
+const FILTER_CARDS = ['خروف', 'ماعز', 'بقرة'];
+
 function renderStatCards() {
   const box = el('stat-cards');
   if (!box) return;
   const values = statValues();
-  box.innerHTML = STAT_CARDS.map((card) =>
-    '<div class="stat-card">' +
+  const picked = state.animalFilters || [];
+  box.innerHTML = STAT_CARDS.map((card) => {
+    const filterable = FILTER_CARDS.includes(card.key);
+    const sel = filterable && picked.includes(card.key);
+    return '<div class="stat-card' + (filterable ? ' filterable' : '') + (sel ? ' sel' : '') + '"' +
+      (filterable ? ' data-animal="' + card.key + '"' : '') +
+      ' style="--c:' + card.color + '">' +
       '<span class="strip" style="background:' + card.color + '"></span>' +
       '<span class="num" style="color:' + card.color + '">' + values[card.key] + '</span>' +
       '<span class="cap">' + card.emoji + ' ' + card.title + '</span>' +
-    '</div>').join('');
+    '</div>';
+  }).join('');
+}
+
+// قيم فلتر الوكلاء/المتعاونين: من السجلات الموجودة بس
+function uniqueFieldOf(pick) {
+  const out = [];
+  (state.records || []).forEach((rec) => {
+    const v = String(pick(rec) || '').trim();
+    if (v && !out.includes(v)) out.push(v);
+  });
+  return out.sort((a, b) => a.localeCompare(b, 'ar'));
+}
+
+function fillFilterSelect(sel, allLabel, values, current) {
+  if (!sel) return;
+  sel.innerHTML = '<option value="">' + escapeHtml(allLabel) + '</option>' +
+    values.map((v) => '<option value="' + escapeHtml(v) + '">' + escapeHtml(v) + '</option>').join('');
+  sel.value = values.includes(current || '') ? current : '';
+}
+
+function renderFilters() {
+  // الوكيل = فئة السجل (مفيش حقل وكيل مخزّن في السجل)، والمتعاون = خانة «التعاون»
+  const agents = uniqueFieldOf((rec) => rec.category);
+  const coops = uniqueFieldOf((rec) => rec.coop);
+  if (state.agentFilter && !agents.includes(state.agentFilter)) state.agentFilter = '';
+  if (state.coopFilter && !coops.includes(state.coopFilter)) state.coopFilter = '';
+  fillFilterSelect(el('filter-agent'), 'كل الوكلاء', agents, state.agentFilter);
+  fillFilterSelect(el('filter-coop'), 'كل المتعاونين', coops, state.coopFilter);
 }
 
 // ---------- تحديد السجلات ----------
@@ -452,6 +498,7 @@ function renderRecords() {
   });
 
   renderStatCards();
+  renderFilters();
 
   document.querySelectorAll('thead th.sortable').forEach((th) => {
     th.classList.remove('sorted-asc', 'sorted-desc');
@@ -3369,6 +3416,23 @@ function wireEvents() {
   el('chip-type').addEventListener('click', () => {
     const i = TYPE_CYCLE.indexOf(state.typeFilter);
     state.typeFilter = TYPE_CYCLE[(i + 1) % TYPE_CYCLE.length];
+    renderRecords();
+  });
+  el('filter-agent').addEventListener('change', (e) => {
+    state.agentFilter = e.target.value || '';
+    renderRecords();
+  });
+  el('filter-coop').addEventListener('change', (e) => {
+    state.coopFilter = e.target.value || '';
+    renderRecords();
+  });
+  // كروت النوع: ضغطة = عزل/إلغاء
+  el('stat-cards').addEventListener('click', (e) => {
+    const card = e.target.closest('.stat-card.filterable');
+    if (!card) return;
+    const key = card.dataset.animal;
+    const list = state.animalFilters || [];
+    state.animalFilters = list.includes(key) ? list.filter((k) => k !== key) : list.concat([key]);
     renderRecords();
   });
   el('search').addEventListener('input', (e) => {

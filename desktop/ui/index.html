@@ -23,9 +23,12 @@
     <main class="content">
       <section id="view-records" class="view">
         <header class="view-head">
-          <h1>السجل</h1>
-          <div class="spacer"></div>
-          <input id="search" class="search" type="search" placeholder="بحث بالكود أو الاسم…" />
+          <div class="head-filters">
+            <select id="filter-agent" class="filter-select" title="الوكيل"></select>
+            <select id="filter-coop" class="filter-select" title="المتعاون"></select>
+            <button class="chip" id="chip-status">الحالة: الكل</button>
+            <button class="chip" id="chip-type">الوضع: الكل</button>
+          </div>
         </header>
         <div class="stat-cards" id="stat-cards"></div>
         <div class="toolbar">
@@ -36,9 +39,10 @@
           <button id="btn-select-all" class="secondary small">تحديد الكل</button>
           <button id="btn-invert" class="secondary small">عكس التحديد</button>
           <button id="btn-move-upload" class="secondary small" disabled>نقل إلى تبويب رفع</button>
-          <button class="chip" id="chip-status">الحالة: الكل</button>
-          <button class="chip" id="chip-type">الوضع: الكل</button>
           <span class="count" id="record-count"></span>
+        </div>
+        <div class="search-line">
+          <input id="search" class="search" type="search" placeholder="بحث بالكود أو الاسم…" />
         </div>
         <div class="table-wrap">
           <table id="records-table">
