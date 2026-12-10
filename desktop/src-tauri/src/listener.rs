@@ -94,7 +94,7 @@ fn sidecar(app: &AppHandle) -> Result<(PathBuf, Vec<String>), String> {
             }
         }
     }
-    Err("مكوّن الاستماع مش منزّل على الجهاز. اسحب ملف donor_listener.exe على تبويب استماع.".into())
+    Err("مكوّن الاستماع غير مثبَّت على الجهاز. اسحب ملف donor_listener.exe إلى تبويب الاستماع.".into())
 }
 
 /// تثبيت مكوّن الاستماع: نسخة واحدة في مجلد بيانات التطبيق، مع رقم إصدار.
@@ -102,7 +102,7 @@ fn sidecar(app: &AppHandle) -> Result<(PathBuf, Vec<String>), String> {
 pub fn install_listener(app: AppHandle, path: String) -> Result<Value, String> {
     let src = PathBuf::from(path.trim());
     if !src.exists() {
-        return Err("الملف مش موجود.".into());
+        return Err("الملف غير موجود.".into());
     }
     let name = src
         .file_name()
@@ -110,7 +110,7 @@ pub fn install_listener(app: AppHandle, path: String) -> Result<Value, String> {
         .unwrap_or("")
         .to_lowercase();
     if !name.ends_with(".exe") {
-        return Err("اختار ملف donor_listener.exe.".into());
+        return Err("اختر ملف donor_listener.exe.".into());
     }
     let dir = listener_dir(&app);
     let dest = dir.join("donor_listener.exe");
@@ -210,7 +210,7 @@ fn spawn(app: &AppHandle, listener: &Listener) -> Result<(), String> {
 
 fn send(listener: &Listener, value: Value) -> Result<(), String> {
     let mut guard = listener.stdin.lock().map_err(|e| e.to_string())?;
-    let pipe = guard.as_mut().ok_or("المستمع مش شغال.")?;
+    let pipe = guard.as_mut().ok_or("المستمع غير قيد التشغيل.")?;
     let line = serde_json::to_string(&value).map_err(|e| e.to_string())?;
     pipe.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
     pipe.write_all(b"\n").map_err(|e| e.to_string())?;

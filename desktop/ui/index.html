@@ -136,7 +136,7 @@
             <button id="btn-listen-signout" class="secondary small">تسجيل خروج</button>
           </div>
           <label class="field listen-group-field">
-            <span>المجموعة اللي بيتسمع لها</span>
+            <span>المجموعة التي يتم الاستماع إليها</span>
             <select id="listen-group-select"><option value="">— اختر مجموعة —</option></select>
           </label>
           <div class="mode-pills" id="listen-modes">
@@ -152,7 +152,7 @@
                المجموعة زي ما وصلت، وبيظهر وقت الاستماع أو الإيقاف المؤقت بس -->
           <div class="upload-log-wrap" id="listen-log-wrap" hidden>
             <!-- أيقونة المكنسة: SVG بحت (خطوط) + ٣ نقط لمعان -->
-            <button id="btn-listen-log-clear" class="upload-log-clear" type="button" title="مسح السجل (اللي على الشاشة بس)" aria-label="مسح السجل">
+            <button id="btn-listen-log-clear" class="upload-log-clear" type="button" title="مسح السجل (المعروض على الشاشة فقط)" aria-label="مسح السجل">
               <svg viewBox="5.2 5.2 13.0 13.0" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M16.95 5.85 L15.5 10.1" stroke-width="1.55"/>
   <path d="M13.4 10.35 L16.85 11.85" stroke-width="1.7"/>
@@ -165,50 +165,49 @@
   <circle cx="8.15" cy="8.65" r="0.38" fill="currentColor" stroke="none"/>
             </svg>
             </button>
-            <div id="listen-log" class="upload-log"><div class="empty small">رسائل المجموعة هتظهر هنا.</div></div>
+            <div id="listen-log" class="upload-log"><div class="empty small">ستظهر رسائل المجموعة هنا.</div></div>
           </div>
         </div>
 
         <!-- مش مسجّل دخول (أو محتاج مسح كود): «غير متصل» والكود بس -->
         <div id="listen-offline" class="listen-offline" hidden>
           <span class="status review" id="listen-offline-status">غير متصل</span>
-          <p class="muted" id="listen-logout-hint" hidden>مش مربوط — دوس «ربط واتساب» عشان يظهر كود جديد.</p>
+          <p class="muted" id="listen-logout-hint" hidden>لم يتم الربط — اضغط «ربط واتساب» ليظهر كود جديد.</p>
           <!-- بنجهّز كود جديد (بعد الخروج أو أول ما التبويب يفتح): رسالة بدل الزرار -->
-          <p class="muted" id="listen-prep" hidden>جاري اعداد الكود</p>
+          <p class="muted" id="listen-prep" hidden>جارٍ إعداد الكود</p>
           <button id="btn-listen-connect" class="primary" hidden>ربط واتساب</button>
           <div class="qr-box" id="listen-qr-box" hidden>
             <img id="listen-qr" class="qr-img" alt="كود الربط" hidden />
           </div>
           <!-- ربط بالرقم بدل مسح الكود -->
-          <div class="pair-or" id="listen-pair-or" hidden>أو اربط برقم الموبايل</div>
+          <div class="pair-or" id="listen-pair-or" hidden>أو الربط برقم الهاتف</div>
           <div class="pair-phone" id="listen-pair-form" hidden>
             <label class="field">
-              <span>رقم واتساب بكود الدولة</span>
+              <span>رقم واتساب مع رمز الدولة</span>
               <input id="listen-phone" type="tel" dir="ltr" placeholder="+20 100 210 5151" />
             </label>
             <button id="btn-listen-pair" class="primary">ربط بالرقم</button>
           </div>
-          <p class="muted pair-note" id="listen-pair-note" hidden>هنعرضلك كود من 8 خانات تكتبه على الموبايل، بدل ما تمسح الكود.</p>
+          <p class="muted pair-note" id="listen-pair-note" hidden>سنعرض لك رمزًا من 8 خانات تكتبه على الهاتف، بدلًا من مسح الكود.</p>
           <!-- كود الربط بالرقم: بيحل مكان الكود والخانة لحد ما يتم الربط أو يرجع -->
           <div class="pair-code-wrap" id="listen-pair-code" hidden>
-            <p class="listen-status-line">اكتب الكود ده على الموبايل</p>
+            <p class="listen-status-line">اكتب هذا الكود على الهاتف</p>
             <div class="pair-code" id="listen-pair-value">—</div>
             <span class="pair-meta" id="listen-pair-meta"></span>
             <div class="pair-steps">
-              <h3>على الموبايل الأساسي</h3>
+              <h3>خطوات الربط</h3>
               <ol>
-                <li>اضغط إشعار «ادخل الكود لربط جهاز جديد».</li>
-                <li>أو: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلًا من ذلك».</li>
-                <li>اكتب الكود اللي فوق.</li>
+                <li>الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف».</li>
+                <li>اكتب الكود الظاهر أعلاه.</li>
               </ol>
             </div>
             <div class="pair-actions">
               <button id="btn-pair-new" class="primary">كود جديد</button>
-              <button id="btn-pair-back" class="secondary">رجوع للـ QR</button>
+              <button id="btn-pair-back" class="secondary">رجوع إلى رمز QR</button>
             </div>
           </div>
           <div id="listen-install" class="install-box" hidden>
-            <p class="muted">مكوّن الاستماع مش منزّل على الجهاز. نزّله مرة واحدة واسحبه هنا، وبعد كده مش هتحتاجه تاني إلا لو اتغير.</p>
+            <p class="muted">مكوّن الاستماع غير مثبَّت على الجهاز. ثبّته مرة واحدة واسحبه هنا، ولن تحتاجه مرة أخرى إلا إذا تغيَّر.</p>
             <div id="listen-drop" class="dropzone">اسحب ملف donor_listener.exe هنا</div>
           </div>
         </div>
@@ -222,10 +221,9 @@
           <button id="btn-approve-all" class="primary">اعتماد الكل</button>
         </header>
         <div id="approve-messages" hidden>
-          <h2 class="msg-title">رسائل واتس اب <span class="count" id="msg-count"></span></h2>
+          <h2 class="msg-title" id="msg-title">رسائل واتساب <span class="count" id="msg-count"></span></h2>
           <div id="msg-grid" class="msg-grid"></div>
         </div>
-        <div id="approve-grid" class="cards-grid"></div>
         <div id="approve-empty" class="empty" hidden>لا توجد بطاقات بانتظار الاعتماد.</div>
       </section>
 
@@ -241,7 +239,7 @@
         <div class="setup-grid">
           <div class="card">
             <h2>النص</h2>
-            <p class="muted">الصق نص رسائل واتس اب أو محتوى ملف TXT مُصدَّر من البرنامج.</p>
+            <p class="muted">الصق نص رسائل واتساب أو محتوى ملف TXT مُصدَّر من البرنامج.</p>
             <div id="setup-drop" class="dropzone">
               <textarea id="setup-text" rows="14" spellcheck="false" placeholder="الصق النص هنا…"></textarea>
             </div>
@@ -250,7 +248,7 @@
           </div>
           <div class="card">
             <h2>النتيجة</h2>
-            <div id="setup-preview" class="preview-list"><div class="empty small">النتيجة هتظهر هنا بعد التحليل.</div></div>
+            <div id="setup-preview" class="preview-list"><div class="empty small">ستظهر النتيجة هنا بعد التحليل.</div></div>
           </div>
         </div>
       </section>
@@ -261,7 +259,7 @@
             <div class="records-row">
               <div class="field btn"><label>&nbsp;</label><button id="btn-upload-file" class="secondary">اختيار ملف</button></div>
               <div class="field path"><label for="upload-file-path">الملف المختار</label>
-                <input id="upload-file-path" type="text" readonly placeholder="مفيش ملف مختار" dir="ltr"></div>
+                <input id="upload-file-path" type="text" readonly placeholder="لم يتم اختيار ملف" dir="ltr"></div>
               <div class="field btn"><label>&nbsp;</label><button id="btn-upload-today" class="secondary">سجل اليوم</button></div>
               <div class="field count"><label for="upload-count">عدد السجلات</label>
                 <input id="upload-count" type="text" value="0" readonly></div>
@@ -290,9 +288,9 @@
             <span id="upload-progress" class="muted small-note">جاهز.</span>
           </div>
           <div id="upload-login" class="upload-login" hidden>
-            <p class="upload-login-note">مفيش تسجيل دخول للموقع. سجّل الدخول هنا وبعدها اضغط «بدء الرفع» تاني.</p>
+            <p class="upload-login-note">لا يوجد تسجيل دخول للموقع. سجّل الدخول هنا ثم اضغط «بدء الرفع» مرة أخرى.</p>
             <div class="field"><label for="upload-user">اسم المستخدم</label><input id="upload-user" type="text" autocomplete="off" dir="ltr"></div>
-            <div class="field"><label for="upload-pass">كلمة السر</label><input id="upload-pass" type="password" autocomplete="off" dir="ltr"></div>
+            <div class="field"><label for="upload-pass">كلمة المرور</label><input id="upload-pass" type="password" autocomplete="off" dir="ltr"></div>
             <div class="row-end">
               <button id="btn-upload-login" class="primary">دخول الموقع</button>
               <span id="upload-login-state" class="muted small-note"></span>
@@ -300,7 +298,7 @@
           </div>
           <div class="upload-log-wrap">
             <!-- أيقونة المكنسة: SVG بحت (خطوط) + ٣ نقط لمعان -->
-            <button id="btn-upload-log-clear" class="upload-log-clear" type="button" title="مسح السجل (اللي على الشاشة بس)" aria-label="مسح السجل">
+            <button id="btn-upload-log-clear" class="upload-log-clear" type="button" title="مسح السجل (المعروض على الشاشة فقط)" aria-label="مسح السجل">
               <svg viewBox="5.2 5.2 13.0 13.0" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M16.95 5.85 L15.5 10.1" stroke-width="1.55"/>
   <path d="M13.4 10.35 L16.85 11.85" stroke-width="1.7"/>
@@ -313,7 +311,7 @@
   <circle cx="8.15" cy="8.65" r="0.38" fill="currentColor" stroke="none"/>
             </svg>
             </button>
-            <div id="upload-log" class="upload-log"><div class="empty small">سجل الرفع هيظهر هنا.</div></div>
+            <div id="upload-log" class="upload-log"><div class="empty small">سيظهر سجل الرفع هنا.</div></div>
           </div>
         </div>
 
@@ -324,18 +322,18 @@
         <div class="setup-grid">
           <div class="card">
             <h2>حساب الموقع</h2>
-            <p class="muted">الحساب بيتحفظ في الإعدادات على جهازك، ومش مكتوب جوه البرنامج.</p>
+            <p class="muted">يُحفظ الحساب في الإعدادات على جهازك، وهو غير مكتوب داخل البرنامج.</p>
             <div class="field"><label for="site-user">اسم المستخدم</label><input id="site-user" type="text" autocomplete="off" dir="ltr"></div>
-            <div class="field"><label for="site-pass">كلمة السر</label><input id="site-pass" type="password" autocomplete="off" dir="ltr"></div>
+            <div class="field"><label for="site-pass">كلمة المرور</label><input id="site-pass" type="password" autocomplete="off" dir="ltr"></div>
             <div class="row-end">
               <button id="btn-site-login" class="secondary">دخول الموقع</button>
               <button id="btn-site-logout" class="secondary" hidden>إلغاء الاتصال</button>
-              <span id="site-state" class="muted small-note">لسه مسجلش دخول.</span>
+              <span id="site-state" class="muted small-note">لم يتم تسجيل الدخول بعد.</span>
             </div>
           </div>
           <div class="card">
             <h2>مكان البيانات</h2>
-            <p class="muted">كل السجلات محفوظة على جهازك في المجلد ده:</p>
+            <p class="muted">كل السجلات محفوظة على جهازك في هذا المجلد:</p>
             <div class="copy-row">
               <code id="data-dir">…</code>
               <button type="button" id="btn-copy-dir" class="icon-copy" title="نسخ المسار" aria-label="نسخ المسار">

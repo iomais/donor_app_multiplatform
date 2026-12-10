@@ -87,7 +87,7 @@ impl BrowserState {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
         if let Some(b) = guard.as_mut() {
             if b.headless == headless && b.alive() {
-                return Ok(format!("المتصفح شغال على المنفذ {}.", b.port));
+                return Ok(format!("المتصفح يعمل على المنفذ {}.", b.port));
             }
         }
         if let Some(mut old) = guard.take() {
@@ -100,43 +100,43 @@ impl BrowserState {
         let info = b.login(user, pass)?;
         let port = b.port;
         *guard = Some(b);
-        Ok(format!("المتصفح اتشغّل ({}) على المنفذ {port} — {info}",
+        Ok(format!("تم تشغيل المتصفح ({}) على المنفذ {port} — {info}",
             if headless { "في الخلفية" } else { "ظاهر" }))
     }
 
     /// يفتح معاينة ذبائح اليوم على الموقع بالمتصفح ويرجّع عددهم.
     pub fn open_preview(&self, codes: &[String]) -> Result<(String, usize), String> {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
-        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        let b = guard.as_mut().ok_or("المتصفح غير قيد التشغيل.")?;
         b.open_preview(codes)
     }
 
     /// طباعة صفحة PDF بالمتصفح (لازم يكون شغال ومسجل دخول).
     pub fn print_pdf(&self, url: &str) -> Result<Vec<u8>, String> {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
-        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        let b = guard.as_mut().ok_or("المتصفح غير قيد التشغيل.")?;
         b.print_pdf(url)
     }
 
     /// طباعة الصفحة المفتوحة دلوقتي PDF.
     pub fn print_current_pdf(&self) -> Result<Vec<u8>, String> {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
-        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        let b = guard.as_mut().ok_or("المتصفح غير قيد التشغيل.")?;
         b.print_current_pdf()
     }
 
     pub fn upload(&self, record: &Value, on_behalf: &str, first: bool, last: bool) -> Result<Value, String> {
         if self.cancelled() {
-            return Err("اتوقف.".into());
+            return Err("توقف.".into());
         }
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
-        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        let b = guard.as_mut().ok_or("المتصفح غير قيد التشغيل.")?;
         b.upload(record, on_behalf, first, last, &self.cancel)
     }
 
     pub fn delete_codes(&self, codes: &[String]) -> Result<Value, String> {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
-        let b = guard.as_mut().ok_or("المتصفح مش شغال.")?;
+        let b = guard.as_mut().ok_or("المتصفح غير قيد التشغيل.")?;
         b.delete_codes(codes, &self.cancel)
     }
 
@@ -181,7 +181,7 @@ impl Browser {
     /// `profile` = مجلد بروفايل ثابت (بيحفظ الدخول)، ولو مفيش بيبقى مؤقت.
     pub fn launch_at(headless: bool, profile: Option<PathBuf>) -> Result<Browser, String> {
         let exe = find_browser().ok_or(
-            "مفيش كروم ولا إيدج على الجهاز. نصّب واحد منهم أو حدّد المسار في DONORS_BROWSER.",
+            "لا يوجد كروم أو إيدج على الجهاز. ثبّت أحدهما أو حدّد المسار في DONORS_BROWSER.",
         )?;
         let port = free_port()?;
         let profile = match profile {
@@ -235,7 +235,7 @@ impl Browser {
         }
         if ws_url.is_empty() {
             let _ = Command::new("kill").arg("-9").arg(format!("{}", child.id())).output();
-            return Err("المتصفح اتشغّل بس منفذ التنقيح مردّش.".into());
+            return Err("تم تشغيل المتصفح لكن منفذ التنقيح لم يستجب.".into());
         }
         let (ws, _resp) = tungstenite::connect(&ws_url).map_err(|e| format!("تعذر الاتصال بالمتصفح: {e}"))?;
         let mut b = Browser {
@@ -274,11 +274,11 @@ impl Browser {
             let m = self
                 .ws
                 .read()
-                .map_err(|e| format!("مفيش رد من المتصفح: {e}"))?;
+                .map_err(|e| format!("لا يوجد رد من المتصفح: {e}"))?;
             let text = match m {
                 tungstenite::Message::Text(t) => t.to_string(),
                 tungstenite::Message::Binary(b) => String::from_utf8_lossy(&b).to_string(),
-                tungstenite::Message::Close(_) => return Err("المتصفح قفل الاتصال.".into()),
+                tungstenite::Message::Close(_) => return Err("المتصفح أغلق الاتصال.".into()),
                 _ => continue,
             };
             let v: Value = match serde_json::from_str(&text) {
@@ -336,7 +336,7 @@ impl Browser {
                 }
             }
         }
-        Err(format!("الصفحة {url} مفتحتش في الوقت."))
+        Err(format!("لم تُفتح الصفحة {url} في الوقت المحدد."))
     }
 
     pub fn login(&mut self, user: &str, pass: &str) -> Result<String, String> {
@@ -381,11 +381,11 @@ impl Browser {
             if let Ok(v) = self.eval("location.href + '|' + (document.querySelector('input[type=password]') ? 'pwd' : 'ok')") {
                 let s = v.as_str().unwrap_or("");
                 if s.ends_with("|ok") {
-                    return Ok("اتسجل دخول.".to_string());
+                    return Ok("تم تسجيل الدخول.".to_string());
                 }
             }
         }
-        Err("NEEDS_LOGIN:المتصفح لسه على صفحة الدخول — الحساب أو كلمة السر مش مقبولين.".into())
+        Err("NEEDS_LOGIN:المتصفح ما زال على صفحة الدخول — الحساب أو كلمة المرور غير مقبولين.".into())
     }
 
     /// يفتح صفحة السجلات (بتفتح على ذبائح اليوم)، يعلّم «تحديد الكل»،
@@ -394,7 +394,7 @@ impl Browser {
         self.navigate(&format!("{}/sacrifices", site()))?;
         if let Ok(v) = self.eval("location.pathname") {
             if v.as_str().map(|s| s.contains("/login")).unwrap_or(false) {
-                return Err("NEEDS_LOGIN:الجلسة خلصت والموقع طلب تسجيل دخول تاني.".to_string());
+                return Err("NEEDS_LOGIN:انتهت الجلسة وطلب الموقع تسجيل الدخول مرة أخرى.".to_string());
             }
         }
         self.install()?;
@@ -409,7 +409,7 @@ impl Browser {
             .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
             .unwrap_or_default();
         if codes.is_empty() {
-            return Err("مفيش ذبائح لليوم على الموقع.".to_string());
+            return Err("لا توجد ذبائح لليوم على الموقع.".to_string());
         }
         let query: Vec<String> = codes
             .iter()
@@ -448,10 +448,10 @@ impl Browser {
         let data = v
             .get("data")
             .and_then(|d| d.as_str())
-            .ok_or("المتصفح مرجّعش بيانات الطباعة.")?;
+            .ok_or("لم يُرجِع المتصفح بيانات الطباعة.")?;
         let bytes = b64_decode(data).ok_or("تعذر فك بيانات الطباعة.")?;
         if !bytes.starts_with(b"%PDF") {
-            return Err("المتصفح مرجّعش ملف PDF صالح.".to_string());
+            return Err("لم يُرجِع المتصفح ملف PDF صالح.".to_string());
         }
         Ok(bytes)
     }
@@ -469,7 +469,7 @@ impl Browser {
         // بدل ما نحاول نعبّي صفحة الإنشاء
         if let Ok(v) = self.eval("location.pathname") {
             if v.as_str().map(|s| s.contains("/login")).unwrap_or(false) {
-                return Err("NEEDS_LOGIN:الجلسة خلصت والموقع طلب تسجيل دخول تاني.".to_string());
+                return Err("NEEDS_LOGIN:انتهت الجلسة وطلب الموقع تسجيل الدخول مرة أخرى.".to_string());
             }
         }
         self.install()?;
@@ -494,7 +494,7 @@ impl Browser {
             let mut seen = false;
             while Instant::now() < wait_until {
                 if cancel.load(Ordering::SeqCst) {
-                    return Ok(json!({ "ok": false, "submitted": false, "message": "اتوقف قبل الحفظ." }));
+                    return Ok(json!({ "ok": false, "submitted": false, "message": "توقف قبل الحفظ." }));
                 }
                 if let Ok(st) = self.eval("window.__donorsCodeState ? window.__donorsCodeState() : {}") {
                     let ready = st.get("ready").and_then(|b| b.as_bool()).unwrap_or(false);
@@ -513,7 +513,7 @@ impl Browser {
                 return Ok(json!({
                     "ok": false,
                     "submitted": false,
-                    "message": "لا رسالة «سيتم توليد الكود تلقائياً» ولا خانة كود جاهزة خلال 15 ثانية، فالسجل ده اتخطى."
+                    "message": "لا رسالة «سيتم توليد الكود تلقائياً» ولا خانة كود جاهزة خلال 15 ثانية، لذا تم تخطي هذا السجل."
                 }));
             }
         }
@@ -610,7 +610,7 @@ impl Browser {
         let message = if bad {
             format!("الموقع رفض السجل: {err_text}")
         } else if !settled {
-            "الصفحة مردّتش بعد الإرسال، بس مفيش رسالة رفض من الموقع.".to_string()
+            "لم تستجب الصفحة بعد الإرسال، لكن لا توجد رسالة رفض من الموقع.".to_string()
         } else {
             String::new()
         };

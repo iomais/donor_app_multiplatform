@@ -140,7 +140,7 @@ fn replace_record_code(
             .unwrap_or(false)
     });
     if clash {
-        return Err(format!("الكود {new_code} موجود عند سجل تاني."));
+        return Err(format!("الكود {new_code} موجود في سجل آخر."));
     }
     let mut found = false;
     for rec in records.iter_mut() {
@@ -158,7 +158,7 @@ fn replace_record_code(
         }
     }
     if !found {
-        return Err(format!("مفيش سجل بكود {old_code}."));
+        return Err(format!("لا يوجد سجل بالكود {old_code}."));
     }
     store.save(&records)?;
     // العداد المحلي بيتعلم بكود الموقع (رقمه ووكيله) عشان ميتولّدش تاني
@@ -222,7 +222,7 @@ fn print_pdf(
     records: Vec<Value>,
 ) -> Result<String, String> {
     if site.cancelled() {
-        return Err("اتوقف إنشاء الـ PDF.".into());
+        return Err("توقف إنشاء ملف PDF.".into());
     }
     let store = state.store.lock().map_err(|e| e.to_string())?;
     let list = if records.is_empty() { store.load()? } else { records };
@@ -406,7 +406,7 @@ async fn site_upload_one(
         };
     }
     if site.cancelled() {
-        return Ok(json!({ "ok": false, "reason": "اتوقف." }));
+        return Ok(json!({ "ok": false, "reason": "توقف." }));
     }
     match site.upload_one(&record, &user, &pass).await {
         Ok(code) => Ok(json!({ "ok": true, "code": code })),
@@ -588,7 +588,7 @@ fn save_gender_memory(value: &Value) -> Result<std::path::PathBuf, String> {
         candidates.push(path);
     }
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    let mut last_err = String::from("مفيش مسار متاح لملف ذاكرة الأسماء");
+    let mut last_err = String::from("لا يوجد مسار متاح لملف ذاكرة الأسماء");
     for path in candidates {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -619,7 +619,7 @@ fn remember_gender(
 ) -> Result<Value, String> {
     let key = donor_core::name_key(&name);
     if key.is_empty() {
-        return Err("الاسم فاضي".to_string());
+        return Err("الاسم فارغ".to_string());
     }
     let female = gender.trim() == "أنثى";
     let mut mem = state.gender_memory.lock().map_err(|e| e.to_string())?;

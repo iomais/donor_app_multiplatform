@@ -129,7 +129,7 @@ impl SiteState {
             }
             let client = match guard.client.as_mut() {
                 Some(c) => c,
-                None => return Err("عميل الموقع مش جاهز.".to_string()),
+                None => return Err("عميل الموقع غير جاهز.".to_string()),
             };
             f(client)
         })

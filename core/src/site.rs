@@ -320,7 +320,7 @@ impl SiteClient {
                 disposition,
             });
         }
-        Err("الموقع لفّ على تحويلات كتير.".to_string())
+        Err("أعاد الموقع تحويلات كثيرة.".to_string())
     }
 
     fn get(&mut self, url: &str) -> Result<Resp, String> {
@@ -373,7 +373,7 @@ impl SiteClient {
             res = self.get(&format!("{SITE}/sacrifices/create"))?;
             if res.is_login() {
                 self.logged_in = false;
-                return Err("الجلسة انتهت، ادخل الموقع تاني.".to_string());
+                return Err("انتهت الجلسة، سجّل الدخول إلى الموقع مرة أخرى.".to_string());
             }
         }
         if res.status >= 400 {
@@ -527,7 +527,7 @@ impl SiteClient {
         let mut saw_password_error = false;
         for field in ["email", "username", "login"] {
             if self.cancelled() {
-                return Err("اتوقف.".to_string());
+                return Err("توقف.".to_string());
             }
             let mut obj = serde_json::Map::new();
             obj.insert(field.to_string(), Value::String(self.user.clone()));
@@ -563,7 +563,7 @@ impl SiteClient {
             }
         }
         if saw_password_error {
-            Err("كلمة المرور مش مقبولة، راجع بيانات الدخول في الإعدادات.".to_string())
+            Err("كلمة المرور غير مقبولة، راجع بيانات الدخول في الإعدادات.".to_string())
         } else {
             Err("تعذر تسجيل الدخول: تحقق من اسم المستخدم وكلمة المرور.".to_string())
         }
@@ -608,7 +608,7 @@ impl SiteClient {
             reason,
         };
         if code.is_empty() {
-            return fail("السجل مالوش كود وتعذر توليد كود.".to_string());
+            return fail("السجل بلا كود وتعذر توليد كود.".to_string());
         }
         let record = &rec;
         if let Err(e) = self.ensure_login() {
@@ -617,7 +617,7 @@ impl SiteClient {
         let mut last = String::new();
         for attempt in 1..=2 {
             if self.cancelled() {
-                return fail("اتوقف.".to_string());
+                return fail("توقف.".to_string());
             }
             if let Err(e) = self.load_create_page() {
                 return fail(e);
@@ -632,7 +632,7 @@ impl SiteClient {
             };
             if res.status == 419 {
                 self.logged_in = false;
-                last = "الموقع مش راضي يقبل الجلسة (419).".to_string();
+                last = "الموقع يرفض قبول الجلسة (419).".to_string();
                 let _ = self.login();
                 continue;
             }
@@ -667,7 +667,7 @@ impl SiteClient {
             return fail(format!("السيرفر أعاد حالة ({}).", res.status));
         }
         if last.is_empty() {
-            fail("الموقع مش راضي يقبل الجلسة (419).".to_string())
+            fail("الموقع يرفض قبول الجلسة (419).".to_string())
         } else {
             fail(last)
         }
@@ -680,7 +680,7 @@ impl SiteClient {
         let res = self.get(&format!("{SITE}/sacrifices"))?;
         if res.is_login() {
             self.logged_in = false;
-            return Err("الجلسة انتهت، ادخل الموقع تاني.".to_string());
+            return Err("انتهت الجلسة، سجّل الدخول إلى الموقع مرة أخرى.".to_string());
         }
         let html = res.text();
         let token = self.page_token(&html);
@@ -706,7 +706,7 @@ impl SiteClient {
             let res = self.get(&url)?;
             if res.is_login() {
                 self.logged_in = false;
-                return Err("الجلسة انتهت، ادخل الموقع تاني.".to_string());
+                return Err("انتهت الجلسة، سجّل الدخول إلى الموقع مرة أخرى.".to_string());
             }
             let wanted = norm_code(c);
             for row in sacrifice_rows(&res.text()) {
@@ -843,9 +843,9 @@ impl SiteClient {
         };
         if rows.is_empty() {
             return Err(if codes.is_empty() {
-                "مفيش ذبائح في الصفحة عشان تتحمّل.".to_string()
+                "لا توجد ذبائح في الصفحة لتحميلها.".to_string()
             } else {
-                "مفيش سجلات من المدى المختار على الموقع.".to_string()
+                "لا توجد سجلات من المدى المختار على الموقع.".to_string()
             });
         }
         let query: Vec<String> = rows.iter().map(|r| format!("ids[]={}", r.id)).collect();
@@ -861,7 +861,7 @@ impl SiteClient {
     pub fn print_download(&mut self) -> Result<(Vec<u8>, bool, usize), String> {
         let (rows, _token) = self.page_rows()?;
         if rows.is_empty() {
-            return Err("مفيش ذبائح في الصفحة عشان تتحمّل.".to_string());
+            return Err("لا توجد ذبائح في الصفحة لتحميلها.".to_string());
         }
         let query: Vec<String> = rows.iter().map(|r| format!("ids[]={}", r.id)).collect();
         let url = format!("{SITE}/sacrifices/preview?{}", query.join("&"));

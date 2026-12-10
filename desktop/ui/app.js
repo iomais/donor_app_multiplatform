@@ -4,6 +4,18 @@
 const tauri = window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__.core : null;
 const demo = !tauri;
 
+// الحد الأقصى لعدد الصكوك في السجل الواحد (وفي المتبرع الواحد كمان)
+const MAX_SOOK = 7;
+
+// ---------- صيغة العدد بالعربية الفصحى: مفرد / مثنى / جمع قلة (3-10) / تمييز مفرد (11+) ----------
+function arCount(n, one, two, few, many) {
+  const v = Number(n) || 0;
+  if (v === 1) return one;
+  if (v === 2) return two;
+  if (v >= 3 && v <= 10) return v + ' ' + few;
+  return v + ' ' + many;
+}
+
 // ---------- إحساس البرنامج الأصلي: مفيش كليك يمين ولا تحديد نص ----------
 // القائمة والتحديد مسموحين بس في خانات الكتابة/التعديل (input, textarea, contenteditable).
 const EDITABLE_SEL = 'textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]), [contenteditable=""], [contenteditable="true"]';
@@ -196,7 +208,7 @@ async function loadAll() {
 async function copyDataDir() {
   const btn = el('btn-copy-dir');
   const text = el('data-dir').textContent.trim();
-  if (!text || text === '…') return toast('المسار لسه ما اتحمّلش.', true);
+  if (!text || text === '…') return toast('لم يتم تحميل المسار بعد.', true);
   let ok = false;
   try {
     await navigator.clipboard.writeText(text);
@@ -213,7 +225,7 @@ async function copyDataDir() {
   }
   if (!ok) return toast('تعذر نسخ المسار.', true);
   btn.classList.add('copied');
-  btn.title = 'اتنسخ';
+  btn.title = 'تم النسخ';
   clearTimeout(copyDataDir._t);
   copyDataDir._t = setTimeout(() => { btn.classList.remove('copied'); btn.title = 'نسخ المسار'; }, 1000);
 }
@@ -337,7 +349,7 @@ function updateSelectionUI(rows) {
     btn.classList.toggle('active', all);
     btn.disabled = total === 0;
   }
-  el('record-count').textContent = total + ' سجل' + (picked ? ' · محدد: ' + picked : '');
+  el('record-count').textContent = arCount(total, 'سجل واحد', 'سجلان', 'سجلات', 'سجلًا') + (picked ? ' · المحدد: ' + picked : '');
   const move = el('btn-move-upload');
   if (move) move.disabled = state.selected.size === 0;
 }
@@ -357,7 +369,7 @@ function moveSelectedToUpload() {
   const uniq = Array.from(new Set(numbers)).sort((a, b) => a - b);
   setView('upload');
   if (!uniq.length) {
-    toast('السجلات المحددة مش في قائمة الرفع (محذوفة)، مفيش حاجة تتنقل.', true);
+    toast('السجلات المحددة ليست في قائمة الرفع (محذوفة)، ولا يوجد ما يمكن نقله.', true);
     return;
   }
   // متتالية = من/إلى، ومتفرقة = أرقام بينها فجوات
@@ -377,10 +389,10 @@ function moveSelectedToUpload() {
     (contiguous ? 'من ' + uniq[0] + ' إلى ' + uniq[uniq.length - 1] : 'أرقام ' + uniq.join('، ')));
   if (missing.length) {
     const codes = missing.map((r) => String(r.code || '')).filter(Boolean).join('، ');
-    uploadLog('اتخطى ' + missing.length + ' سجل مش في قائمة الرفع (محذوف): ' + codes, 'bad');
-    toast('اتنقل ' + targets.length + ' سجل، و' + missing.length + ' سجل محذوف اتخطى.', true);
+    uploadLog('تم تخطي ' + missing.length + ' سجل ليس في قائمة الرفع (محذوف): ' + codes, 'bad');
+    toast('تم نقل ' + targets.length + ' سجل، وتم تخطي ' + missing.length + ' سجل محذوف.', true);
   } else {
-    toast('اتنقل ' + targets.length + ' سجل لتبويب الرفع.');
+    toast('تم نقل ' + targets.length + ' سجل إلى تبويب الرفع.');
   }
 }
 
@@ -677,7 +689,7 @@ function donorRow(donor = {}) {
     <button type="button" class="icon-btn danger" title="حذف المتبرع">✕</button>`;
   row.querySelector('.icon-btn.danger').addEventListener('click', () => {
     if (el('donors-list').children.length === 1) {
-      toast('لازم متبرع واحد على الأقل.', true);
+      toast('يلزم متبرع واحد على الأقل.', true);
       return;
     }
     row.remove();
@@ -716,7 +728,7 @@ function donorRow(donor = {}) {
   sookEl.addEventListener('click', () => {
     if (sookLocked()) return;
     if (sookLong) { sookLong = false; return; }
-    const max = Math.max(0, Math.min(7, 7 - sookTotal(row)));
+    const max = Math.max(0, Math.min(MAX_SOOK, MAX_SOOK - sookTotal(row)));
     const v = (parseInt(sookEl.value, 10) || 0) + 1;
     sookEl.value = String(v > max ? 0 : v);
     sookChanged();
@@ -817,8 +829,8 @@ function sookTotal(exceptRow) {
 function sookChanged() {
   const t = sookTotal();
   const node = el('sook-total');
-  node.textContent = 'الصكوك: ' + t + ' من 7';
-  node.classList.toggle('over', t > 7);
+  node.textContent = 'الصكوك: ' + t + ' من ' + MAX_SOOK;
+  node.classList.toggle('over', t > MAX_SOOK);
   renderPreview();
 }
 
@@ -911,7 +923,7 @@ function renderPreview() {
     </div>`;
   const body = lines.length
     ? lines.map((line) => `<div class="paper-line ${line.cls}">${escapeHtml(line.text)}</div>`).join('')
-    : '<div class="paper-empty">اكتب بيانات الذبيحة في النموذج، والمعاينة هتتحدّث هنا.</div>';
+    : '<div class="paper-empty">اكتب بيانات الذبيحة في النموذج، وستتحدث المعاينة هنا.</div>';
   box.innerHTML = head + '<div class="paper-body">' + body + '</div>';
 }
 
@@ -955,10 +967,10 @@ async function saveRecord() {
   const rec = formRecord();
   if (!rec.category) return toast('يرجى اختيار أو كتابة الوكيل.', true);
   const qty = quantityOf(rec);
-  if (!(qty >= 1 && qty <= 999)) return toast('العدد لازم يكون رقمًا صحيحًا من 1 إلى 999.', true);
+  if (!(qty >= 1 && qty <= 999)) return toast('يجب أن يكون العدد رقمًا صحيحًا من 1 إلى 999.', true);
   if (!rec.donors.some((d) => d.name || d.title2)) return toast('يرجى إدخال اسم أو لقب لمتبرع واحد على الأقل.', true);
   const sookSum = rec.donors.reduce((a, d) => a + (/^[0-9]+$/.test(d.sook) ? parseInt(d.sook, 10) : 0), 0);
-  if (sookSum > 7) return toast('مجموع أرقام الصكوك للمتبرعين يتجاوز الحد الأقصى (7 صكوك). راجع وعدّل أرقام الصكوك.', true);
+  if (sookSum > MAX_SOOK) return toast('مجموع أرقام الصكوك للمتبرعين يتجاوز الحد الأقصى (' + MAX_SOOK + ' صكوك). راجع وعدّل أرقام الصكوك.', true);
 
   if (rec.code) {
     const prevRec = (state.records || []).find((r) => r.code === rec.code);
@@ -1002,17 +1014,13 @@ function renderSetup() {
 }
 
 // ---------- تهيئة: لصق نص وتحليله ----------
-function pendingRecords() {
-  return state.records.filter((rec) => statusOf(rec) === 'مراجعة');
-}
-
 function setupParse() {
   const text = el('setup-text').value;
   if (!text.trim()) return toast('الصق النص الأول.', true);
   if (demo) {
     state.parsed = [];
     renderSetupPreview();
-    toast('وضع المعاينة: التحليل بيشتغل داخل التطبيق على ويندوز.', true);
+    toast('وضع المعاينة: التحليل يعمل داخل التطبيق على ويندوز.', true);
     return;
   }
   tauri.invoke('parse_whatsapp_text', { text }).then((list) => {
@@ -1027,7 +1035,7 @@ function renderSetupPreview() {
   const list = state.parsed;
   el('setup-parsed-count').textContent = list.length ? list.length + ' سجل جاهز للحفظ' : '';
   if (!list.length) {
-    box.innerHTML = '<div class="empty small">النتيجة هتظهر هنا بعد التحليل.</div>';
+    box.innerHTML = '<div class="empty small">ستظهر النتيجة هنا بعد التحليل.</div>';
     return;
   }
   box.innerHTML = list.map((rec) => {
@@ -1038,8 +1046,8 @@ function renderSetupPreview() {
 }
 
 async function setupSave() {
-  if (!state.parsed.length) return toast('مفيش سجلات محتاجة حفظ.', true);
-  if (demo) return toast('الحفظ بيشتغل داخل التطبيق على ويندوز.', true);
+  if (!state.parsed.length) return toast('لا توجد سجلات تحتاج إلى حفظ.', true);
+  if (demo) return toast('الحفظ يعمل داخل التطبيق على ويندوز.', true);
   let saved = 0;
   for (const rec of state.parsed) {
     const copy = Object.assign({}, rec);
@@ -1079,7 +1087,7 @@ function refreshApproveUndo() {
   btn.disabled = approveUndo.length === 0;
   btn.title = approveUndo.length
     ? 'تراجع عن آخر خطوة (' + approveUndo[approveUndo.length - 1].label + ')'
-    : 'مفيش خطوة تترجع';
+    : 'لا توجد خطوة للتراجع';
 }
 
 // خطوة واحدة للخلف: بترجع حالة السجلات اللي اتغيرت في آخر خطوة
@@ -1095,7 +1103,7 @@ async function approveUndoLast() {
     }
     renderApprove();
     refreshApproveUndo();
-    toast('اتراجعت آخر خطوة (' + step.label + ').');
+    toast('تم التراجع عن آخر خطوة (' + step.label + ').');
     return;
   }
   // كروت الرسائل اللي اتعمدت في الخطوة دي بترجع للانتظار زي ما كانت
@@ -1117,7 +1125,7 @@ async function approveUndoLast() {
       }
     }
   }
-  for (const item of step.items) {
+  for (const item of (step.items || [])) {
     if (demo) {
       const rec = state.records.find((r) => (r.code || '') === item.code);
       if (rec) {
@@ -1138,56 +1146,18 @@ async function approveUndoLast() {
   }
   renderApprove();
   refreshApproveUndo();
-  toast('اتراجعت آخر خطوة (' + step.label + ').');
+  toast('تم التراجع عن آخر خطوة (' + step.label + ').');
 }
 
 function renderApprove() {
+  // تبويب الاعتماد: رسائل واتساب الواصلة من المجموعة بس. السجلات المحفوظة
+  // مالهاش كروت هنا خالص.
   renderApproveMessages();
-  const list = pendingRecords();
-  const grid = el('approve-grid');
-  el('approve-count').textContent = list.length ? list.length + ' بطاقة' : '';
-  const msgShown = state.listen.mode === 'approve' && state.listen.feed.length > 0;
-  el('approve-empty').hidden = list.length > 0 || msgShown;
-  grid.innerHTML = '';
+  const msgs = state.listen.mode === 'approve' ? state.listen.feed : [];
+  el('approve-count').textContent = '';
+  el('approve-messages').hidden = msgs.length === 0;
+  el('approve-empty').hidden = msgs.length > 0;
   refreshApproveUndo();
-  list.forEach((rec) => {
-    const card = document.createElement('article');
-    const missing = recordMissingFields(rec);
-    card.className = 'approve-card';
-    card.dataset.code = rec.code || '';
-    const lines = cardLines(rec);
-    let donorIdx = -1;
-    const body = lines.map((l) => {
-      if (l.cls !== 'donor') {
-        return `<div class="paper-line ${l.cls}">${escapeHtml(l.text)}</div>`;
-      }
-      // سطر المتبرع: بنحط جنبه مفتاح النوع (ذكر/أنثى) زي كروت الرسائل
-      donorIdx += 1;
-      const d = (rec.donors || [])[donorIdx] || {};
-      return `<div class="paper-line donor">${escapeHtml(l.text)}${genderToggle(d, donorIdx)}</div>`;
-    }).join('');
-    card.innerHTML = `
-      <div class="approve-head">
-        <span class="approve-code">${escapeHtml(rec.code || 'بدون كود')}</span>
-        <span class="paper-date">${dateLabel(rec.timestamp)}</span>
-      </div>
-      <div class="approve-body">${body}</div>
-      <div class="approve-actions">
-        <button class="primary small" data-act="approve"${missing.length ? ' disabled' : ''}>اعتماد</button>
-        <button class="secondary small" data-act="drop">حذف</button>
-      </div>`;
-    card.querySelector('[data-act="approve"]').addEventListener('click', () => approveRecord(rec));
-    card.querySelector('[data-act="drop"]').addEventListener('click', () => dropRecord(rec));
-    card.querySelectorAll('.msg-gender').forEach((box) => {
-      box.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-g]');
-        if (!btn) return;
-        e.stopPropagation();
-        setRecordDonorGender(rec, Number(box.getAttribute('data-donor')), btn.getAttribute('data-g'));
-      });
-    });
-    grid.appendChild(card);
-  });
 }
 
 // كل رسالة بتتحلل أول ما توصل، والكارت مابيظهرش غير لما التحليل ينجح
@@ -1221,6 +1191,14 @@ async function parseAndQueue(p) {
   if (demo) return;
   const res = await parseReport(p.text || '');
   const list = res.records || [];
+  // صك أكبر من الحد الأقصى: الرسالة كلها بتتحسب فاشلة، ومش بتتقبل بصمت
+  const overSook = sookOverLimit(list);
+  if (overSook.length) {
+    st.feed.push({ id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text, raw: p.text, failed: true, reasons: overSook });
+    if (st.feed.length > 300) st.feed.shift();
+    if (state.view === 'approve') renderApprove();
+    return;
+  }
   if (!list.length) {
     // التحليل فشل: كارت أحمر من غير اعتماد، عشان الرسالة ماتضيعش
     st.feed.push({ id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text, raw: p.text, failed: true, reasons: res.reasons || [] });
@@ -1239,20 +1217,82 @@ async function parseAndQueue(p) {
 }
 
 // رسائل واتس اب اللي بتتجمع في وضع «اعتماد» — كارت مختلف عن كارت الـ PDF
-// سطر العنوان: العدد، النوع، الغرض، النية، اللقب — بنفس حقول المحلل
-function titleLine(rec) {
-  const bits = [];
-  const qty = (rec.quantity || '').toString().trim();
-  const animal = (rec.animal || '').trim();
-  const purpose = (rec.purpose || '').trim();
-  const intention = (rec.intention || '').trim();
-  const title1 = (rec.title1 || '').trim();
-  if (qty) bits.push('العدد ' + qty);
-  if (animal) bits.push('النوع ' + animal);
-  if (purpose) bits.push('الغرض ' + purpose);
-  if (intention) bits.push('النية ' + intention);
-  if (title1) bits.push('اللقب ' + title1);
-  return bits.join(' · ');
+function sookValue(d) {
+  const raw = String((d && d.sook) !== undefined && d.sook !== null ? d.sook : '').trim();
+  return /^[0-9]+$/.test(raw) ? parseInt(raw, 10) : 0;
+}
+
+// مجموع صكوك المتبرعين في السجل أكبر من الحد: بترجع أسباب واضحة، والرسالة
+// بتتحسب «فشل التحليل» ومش بتنزل كارت اعتماد. النص الأصلي بيفضل معروض عشان
+// يتعدل ويتحلل تاني.
+function sookOverLimit(list) {
+  const out = [];
+  (list || []).forEach((rec) => {
+    const donors = Array.isArray(rec && rec.donors) ? rec.donors : [];
+    const sum = donors.reduce((a, d) => a + sookValue(d), 0);
+    if (sum > MAX_SOOK) out.push('مجموع الصكوك ' + sum + ' أكبر من الحد الأقصى ' + MAX_SOOK);
+  });
+  return out;
+}
+
+// ---------- نص الكارت زي الـ PDF بالحرف ----------
+// نفس قواعد pdf/src/texts.rs و core/src/card.rs: المثنى والجمع، «بالاطعام»،
+// «عن كلا من»/«عن»، النية، واللقب الأول.
+const ANIMAL_DUALS = { 'خروف': 'خروفان', 'ماعز': 'ماعزان', 'بقرة': 'بقرتان' };
+const ANIMAL_PLURALS = { 'خروف': 'خراف', 'ماعز': 'ماعز', 'بقرة': 'أبقار' };
+
+function animalText(animal, quantity) {
+  const a = String(animal || '').trim();
+  const raw = parseInt(String(quantity === undefined || quantity === null ? '' : quantity).trim(), 10);
+  const n = (!Number.isFinite(raw) || raw <= 0) ? 1 : raw;
+  if (n <= 1) return a;
+  if (n === 2) return ANIMAL_DUALS[a] || (n + ' ' + a);
+  if (n <= 10) return ANIMAL_PLURALS[a] ? (n + ' ' + ANIMAL_PLURALS[a]) : (n + ' ' + a);
+  return n + ' ' + a;
+}
+
+function purposeText(purpose) {
+  const p = String(purpose || '').trim();
+  if (!p || p === 'أضحية') return 'أضحية';
+  if (p === 'عقيقة' || p === 'نذر' || p === 'صدقة') return p + ' بالاطعام';
+  return p;
+}
+
+function recordTitleSentence(rec) {
+  const r = rec || {};
+  const over = (r.override_title || '').trim();
+  if (over) return over;
+  const donors = Array.isArray(r.donors) ? r.donors : [];
+  const parts = [];
+  parts.push(animalText((r.animal || '').trim(), r.quantity));
+  parts.push(purposeText((r.purpose || '').trim()));
+  const intention = (r.intention || '').trim();
+  if (intention) parts.push('بنية ' + intention);
+  parts.push(donors.length > 1 ? 'عن كلا من' : 'عن');
+  let t1 = (r.title1 || '').trim();
+  if (!t1 && donors.length) t1 = (donors[0].title1 || '').trim();
+  if (t1) {
+    if (t1.indexOf('المغفور') >= 0 && t1.indexOf('بإذن') < 0) t1 += ' بإذن الله';
+    parts.push(t1);
+  }
+  return parts.filter((p) => p).join(' ');
+}
+
+// سطر المتبرع زي الـ PDF بالحرف: اللقب الأول (لمين مش أول متبرع)، اللقب الثاني
+// «/ »، الاسم — الكارت بيعرض اللي الكور رجّعه من غير أي قاعدة زيادة
+function donorText(d, first) {
+  const name = String((d && d.name) || '').trim();
+  const t1 = String((d && d.title1) || '').trim();
+  const t2 = String((d && d.title2) || '').trim();
+  let head = '';
+  if (t1 && !first) head += t1 + ' ';
+  if (t2) head += t2 + '/ ';
+  return (head + name).trim();
+}
+
+function coopLine(rec) {
+  const coop = String((rec && rec.coop) || '').trim();
+  return coop ? '<p class="msg-coop-line">بالتعاون مع: ' + escapeHtml(coop) + '</p>' : '';
 }
 
 // سطر المتبرع: الصك (sook)، التمييز (title2)، الاسم (name) — الفاضي بيتشال
@@ -1318,20 +1358,17 @@ function genderToggle(d, idx) {
     '</span>';
 }
 
-// سطور المتبرعين: كل متبرع في سطر لوحده — الصك، التمييز، الاسم،
+// سطور المتبرعين: كل متبرع في سطر لوحده — مربع الصك، بعده اللقب «/» الاسم،
 // ومفتاح النوع في آخر سطر صاحبه
 function donorLines(rec) {
   const donors = Array.isArray(rec.donors) ? rec.donors : [];
   return donors
     .map((d, idx) => {
-      const sak = (d.sook || '').toString().trim();
-      const title2 = (d.title2 || '').trim();
-      const name = (d.name || '').trim();
-      const seg = [];
-      if (sak) seg.push('الصك ' + escapeHtml(sak));
-      if (title2) seg.push('التمييز ' + escapeHtml(title2));
-      if (name) seg.push('الاسم ' + escapeHtml(name));
-      const text = seg.join(' · ');
+      // مربع الصك بيتفضل جنب الاسم زي الـ PDF (الـ PDF بيرسمه مربع مش نص)
+      const n = parseInt(String((d.sook !== undefined && d.sook !== null) ? d.sook : '').trim(), 10);
+      const box = Number.isFinite(n) && n > 0 ? '<span class="msg-sook">' + escapeHtml(String(n)) + '</span> ' : '';
+      const line = donorText(d, idx === 0);
+      const text = box + escapeHtml(line);
       if (!text) return '';
       return '<span class="msg-donor-text">' + text + '</span>' + genderToggle(d, idx);
     })
@@ -1429,7 +1466,7 @@ function renderApproveMessages() {
   const grid = el('msg-grid');
   const msgs = state.listen.mode === 'approve' ? state.listen.feed : [];
   box.hidden = msgs.length === 0;
-  el('msg-count').textContent = msgs.length ? msgs.length + ' رسالة' : '';
+  el('msg-count').textContent = msgs.length ? arCount(msgs.length, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة') : '';
   grid.innerHTML = '';
   msgs.forEach((m, i) => {
     const card = document.createElement('article');
@@ -1439,12 +1476,7 @@ function renderApproveMessages() {
     const rec = m.rec || {};
     const msgMiss = messageMissingFields(m);
     const agent = (rec.category || '').trim();
-    const coop = (rec.coop || '').trim();
     const agentPart = agent ? '<strong>' + escapeHtml(agent) + '</strong>' : '';
-    const coopPart = coop
-      ? (agent ? '<span class="msg-sep">|</span>' : '') +
-        '<span class="msg-coop">' + escapeHtml(coop) + '</span>'
-      : '';
     // سبب الفشل زي ما المحلل رجّعه (ممكن يكون أكتر من سبب)
     const why = (m.reasons || []).filter((x) => (x || '').trim());
     const whyPart = why.length
@@ -1455,7 +1487,7 @@ function renderApproveMessages() {
     if (m.editing) {
       card.innerHTML = `
         <div class="msg-head">
-          <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}${coopPart}</div>
+          <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}</div>
           <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
         </div>
         ${m.failed ? `<p class="msg-fail">فشل التحليل${whyPart}</p>` : ''}
@@ -1505,10 +1537,11 @@ function renderApproveMessages() {
     }
     card.innerHTML = `
       <div class="msg-head">
-        <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}${coopPart}</div>
+        <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}</div>
         <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
       </div>
-      <p class="msg-title-line">${escapeHtml(titleLine(m.rec || {}))}</p>
+      ${coopLine(m.rec || {})}
+      <p class="msg-title-line">${escapeHtml(recordTitleSentence(m.rec || {}))}</p>
       ${donorsBlock(m.rec || {})}
       ${notesBlock(m.rec || {})}
       <div class="msg-actions">
@@ -1592,7 +1625,7 @@ function setDonorGender(msg, idx, value) {
   if (!demo) {
     tauri
       .invoke('remember_gender', { name: donor.name, gender: value })
-      .catch((err) => toast('اتغيّر على الكارت، بس مش اتكتب في ملف الأسماء: ' + err, true));
+      .catch((err) => toast('تم التغيير على البطاقة، لكن لم يُكتب في ملف الأسماء: ' + err, true));
   }
 }
 
@@ -1636,11 +1669,11 @@ async function setRecordDonorGender(rec, idx, value) {
       state.records = await tauri.invoke('save_record', { record: rec });
       renderApprove();
     } catch (err) {
-      toast('اتغيّر على الكارت، بس مش اتحفظ: ' + err, true);
+      toast('تم التغيير على البطاقة، لكن لم يتم الحفظ: ' + err, true);
     }
     tauri
       .invoke('remember_gender', { name: donor.name, gender: value })
-      .catch((err) => toast('اتغيّر على الكارت، بس مش اتكتب في ملف الأسماء: ' + err, true));
+      .catch((err) => toast('تم التغيير على البطاقة، لكن لم يُكتب في ملف الأسماء: ' + err, true));
   }
 }
 
@@ -1653,7 +1686,7 @@ function deleteMessage(msg) {
     items: [], messages: [{ msg, idx }],
   });
   renderApprove();
-  toast('اتشالت من الانتظار.');
+  toast('تمت إزالتها من الانتظار.');
 }
 
 // تعديل نص رسالة فشل تحليلها، وبعد الحفظ بنحاول نحللها تاني
@@ -1679,17 +1712,25 @@ async function saveEditedMessage(msg) {
     list = res.records || [];
     reasons = res.reasons || [];
   }
+  const overSook = sookOverLimit(list);
+  if (overSook.length) {
+    msg.failed = true;
+    msg.reasons = overSook;
+    renderApprove();
+    toast('لم يتم تحليلها: رقم الصك أكبر من الحد الأقصى (' + MAX_SOOK + ').', true);
+    return;
+  }
   if (list && list.length) {
     const rec = list[0];
     msg.failed = false;
     msg.coop = rec.coop || '';
     msg.rec = rec;
     msg.recs = list;
-    toast('اتحللت. تقدر تعتمدها دلوقتي.');
+    toast('تم التحليل. يمكنك اعتمادها الآن.');
   } else {
     msg.failed = true;
     msg.reasons = reasons;
-    toast('لسه مش متحللة. عدّل النص وحاول تاني.', true);
+    toast('لم يتم تحليلها بعد. عدّل النص وحاول مرة أخرى.', true);
   }
   renderApprove();
 }
@@ -1815,7 +1856,7 @@ function slaughterDues(msg) {
       continue;
     }
     if (toks.some((t) => SLAUGHTER_TODAY.indexOf(t) >= 0)) {
-      dues.push({ date: sent, label: 'النهارده' });
+      dues.push({ date: sent, label: 'اليوم' });
     }
   }
   return dues;
@@ -1831,18 +1872,18 @@ function slaughterFutureDay(msg) {
 }
 
 async function approveMessage(msg) {
-  if (demo) return toast('وضع المعاينة: الاعتماد بيشتغل داخل التطبيق على ويندوز.', true);
+  if (demo) return toast('وضع المعاينة: الاعتماد يعمل داخل التطبيق على ويندوز.', true);
   // مفيش اعتماد لرسالة فيها سجل ناقص بيانات — وبنسكت: الزرار بس بيبقى مقفول
   const miss = messageMissingFields(msg);
   if (miss.length) { renderApprove(); return; }
   // توصية الذبح فيها يوم لسه ما جاش: نسأل قبل الاعتماد
   const later = slaughterFutureDay(msg);
   if (later) {
-    const go = await askConfirm('لسه الوقت ما جاش، تحب تعتمد برضه؟', whenLabel(later.date));
+    const go = await askConfirm('لم يحن الوقت بعد، هل تريد الاعتماد على أي حال؟', whenLabel(later.date));
     if (!go) return;
   }
   const list = (msg.recs && msg.recs.length) ? msg.recs : [];
-  if (!list.length) return toast('الرسالة دي مش متحللة لسجل.', true);
+  if (!list.length) return toast('هذه الرسالة لم تُحلَّل إلى سجل.', true);
   let saved = 0;
   const beforeCodes = new Set((state.records || []).map((r) => r.code || ''));
   const feedIdx = Math.max(0, state.listen.feed.indexOf(msg));
@@ -1864,7 +1905,7 @@ async function approveMessage(msg) {
     createdCodes: (state.records || []).filter((r) => !beforeCodes.has(r.code || '')).map((r) => r.code || ''),
   });
   renderApprove();
-  toast('اتعمد ' + saved + ' سجل، ونزل في السجل.');
+  toast('تم اعتماد ' + saved + ' سجل، وأُضيف إلى السجل.');
 }
 
 async function approveRecord(rec) {
@@ -1909,21 +1950,19 @@ function pendingMessages() {
 }
 
 // «اعتماد الكل» بيعمل على الكروت اللي على الشاشة: كروت الرسائل + كروت
-// السجلات اللي حالتها «مراجعة». الناقص بياناته بيتخطى في الحالتين.
+// «اعتماد الكل» بيعمل على كروت رسائل واتساب بس. الناقص بياناته بيتخطى.
 async function approveAll() {
   const msgs = pendingMessages();
-  const recs = pendingRecords();
-  if (!msgs.length && !recs.length) return toast('مفيش بطاقات بانتظار الاعتماد.', true);
+  if (!msgs.length) return toast('لا توجد بطاقات بانتظار الاعتماد.', true);
   const msgReady = msgs.filter((m) => !messageMissingFields(m).length);
-  const recReady = recs.filter((rec) => !recordMissingFields(rec).length);
-  const blocked = (msgs.length - msgReady.length) + (recs.length - recReady.length);
-  const total = msgReady.length + recReady.length;
-  if (!total) return toast('مفيش بطاقة جاهزة: كل البطاقات ناقصة بيانات.', true);
+  const blocked = msgs.length - msgReady.length;
+  const total = msgReady.length;
+  if (!total) return toast('لا توجد بطاقة جاهزة: كل البطاقات ناقصة بيانات.', true);
   const future = msgReady.filter((m) => slaughterFutureDay(m)).length;
   const notes = [];
-  if (blocked) notes.push(blocked + ' بطاقة ناقصة بيانات هتتخطى');
-  if (future) notes.push(future + ' رسالة فيها يوم ذبح لسه ما جاش');
-  const question = 'اعتماد ' + total + ' بطاقة؟' +
+  if (blocked) notes.push(arCount(blocked, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة') + ' ناقصة بيانات سيتم تخطيها');
+  if (future) notes.push(arCount(future, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة') + ' فيها يوم ذبح لم يحن بعد');
+  const question = 'اعتماد ' + arCount(total, 'رسالة واحدة', 'رسالتين', 'رسائل', 'رسالة') + '؟' +
     (notes.length ? '\n(' + notes.join('، ') + ')' : '');
   if (!confirm(question)) return;
 
@@ -1934,7 +1973,7 @@ async function approveAll() {
   const before = new Set((state.records || []).map((r) => r.code || ''));
   const idxOf = new Map(state.listen.feed.map((m, i) => [m, i]));
 
-  // 1) كروت الرسائل: كل رسالة بتتحول سجلات معتمدة وتنزل السجل
+  // كروت الرسائل: كل رسالة بتتحول سجلات معتمدة وتنزل السجل
   for (const m of msgReady) {
     step.messages.push({ msg: m, idx: idxOf.has(m) ? idxOf.get(m) : 0 });
     const list = (m.recs && m.recs.length) ? m.recs : (m.rec ? [m.rec] : []);
@@ -1955,20 +1994,11 @@ async function approveAll() {
   step.createdCodes = (state.records || [])
     .filter((r) => !before.has(r.code || '')).map((r) => r.code || '');
 
-  // 2) كروت السجلات اللي حالتها «مراجعة»
-  step.items = recReady.map((rec) => ({
-    code: rec.code || '', prevStatus: statusOf(rec), prevDeleted: rec.deleted === true,
-  }));
-  for (const rec of recReady) {
-    if (demo) rec.status = 'معتمد';
-    else state.records = await tauri.invoke('set_status', { code: rec.code, status: 'معتمد' });
-  }
-
   approveUndoPush(step);
   renderApprove();
   toast(blocked
-    ? 'اتعمد ' + total + '، و' + blocked + ' ناقصة بيانات اتخطّت.'
-    : 'تم اعتماد ' + total + ' بطاقة.');
+    ? 'تم اعتماد ' + arCount(total, 'رسالة واحدة', 'رسالتين', 'رسائل', 'رسالة') + '، و' + arCount(blocked, 'بطاقة واحدة', 'بطاقتان', 'بطاقات', 'بطاقة') + ' ناقصة بيانات تم تخطيها.'
+    : 'تم اعتماد ' + arCount(total, 'رسالة واحدة', 'رسالتين', 'رسائل', 'رسالة') + '.');
 }
 
 // ---------- رفع ----------
@@ -1996,7 +2026,7 @@ function uploadRenderLog() {
   if (!box) return;
   box.innerHTML = upload.log.length
     ? upload.log.map((l) => '<div class="' + (l.kind || '') + '">' + escapeHtml(l.text) + '</div>').join('')
-    : '<div class="empty small">سجل الرفع هيظهر هنا.</div>';
+    : '<div class="empty small">سيظهر سجل الرفع هنا.</div>';
   box.scrollTop = box.scrollHeight;
 }
 
@@ -2024,7 +2054,7 @@ function listenLogRender() {
   if (!box) return;
   box.innerHTML = listenLogState.log.length
     ? listenLogState.log.map((l) => '<div>' + escapeHtml(l) + '</div>').join('')
-    : '<div class="empty small">رسائل المجموعة هتظهر هنا.</div>';
+    : '<div class="empty small">ستظهر رسائل المجموعة هنا.</div>';
   box.scrollTop = box.scrollHeight;
 }
 
@@ -2091,7 +2121,7 @@ function uploadTargets() {
     const wanted = uploadStrayNumbers(stray);
     const bad = invalid(wanted);
     if (bad.length) {
-      toast('أرقام السجلات لازم تكون بين 1 و ' + n + ': ' + bad.join('، '), true);
+      toast('يجب أن تكون أرقام السجلات بين 1 و ' + n + ': ' + bad.join('، '), true);
       return [];
     }
     const seen = new Set();
@@ -2102,7 +2132,7 @@ function uploadTargets() {
   const to = el('upload-to').value ? Number(el('upload-to').value) : n;
   const bad = invalid([from, to]);
   if (bad.length) {
-    toast('المدى لازم يكون بين 1 و ' + n + '.', true);
+    toast('يجب أن يكون المدى بين 1 و ' + n + '.', true);
     return [];
   }
   const lo = Math.min(from, to);
@@ -2138,7 +2168,7 @@ function siteCreds() {
 
 // حالة الاتصال بالموقع: نص الحالة + زر إلغاء الاتصال
 function setSiteConnected(on) {
-  el('site-state').textContent = on ? 'متصل بالموقع.' : 'لسه مسجلش دخول.';
+  el('site-state').textContent = on ? 'متصل بالموقع.' : 'لم يتم تسجيل الدخول بعد.';
   el('btn-site-logout').hidden = !on;
 }
 
@@ -2155,12 +2185,12 @@ async function siteSessionCheck() {
 
 // إلغاء الاتصال: بيمسح الجلسة المحفوظة
 async function siteLogout() {
-  if (demo) return toast('وضع المعاينة: مفيش اتصال بالموقع.', true);
+  if (demo) return toast('وضع المعاينة: لا يوجد اتصال بالموقع.', true);
   try {
     await tauri.invoke('site_logout');
     setSiteConnected(false);
     el('upload-login-state').textContent = '';
-    toast('اتلغى الاتصال بالموقع.');
+    toast('تم إلغاء الاتصال بالموقع.');
   } catch (err) {
     toast('تعذر إلغاء الاتصال: ' + err, true);
   }
@@ -2168,12 +2198,12 @@ async function siteLogout() {
 
 async function siteLogin() {
   const { user, pass } = siteCreds();
-  if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة السر الأول.', true);
+  if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة المرور أولًا.', true);
   state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass });
-  el('site-state').textContent = 'بيدخل…';
+  el('site-state').textContent = 'جارٍ الدخول…';
   if (demo) {
-    el('site-state').textContent = 'وضع المعاينة: الدخول بيشتغل في التطبيق.';
-    uploadLog('وضع المعاينة: مفيش اتصال بالموقع.', 'dim');
+    el('site-state').textContent = 'وضع المعاينة: الدخول يعمل في التطبيق.';
+    uploadLog('وضع المعاينة: لا يوجد اتصال بالموقع.', 'dim');
     return;
   }
   try {
@@ -2207,18 +2237,18 @@ function uploadNeedLogin() {
   const { user, pass } = siteCreds();
   if (!el('upload-user').value) el('upload-user').value = user || '';
   if (!el('upload-pass').value) el('upload-pass').value = pass || '';
-  el('upload-login-state').textContent = 'لسه مسجلش دخول.';
+  el('upload-login-state').textContent = 'لم يتم تسجيل الدخول بعد.';
   if (typeof box.scrollIntoView === 'function') box.scrollIntoView({ block: 'nearest' });
   el('upload-user').focus();
 }
 
 async function uploadLogin() {
   const { user, pass } = uploadCreds();
-  if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة السر الأول.', true);
+  if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة المرور أولًا.', true);
   state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass });
-  el('upload-login-state').textContent = 'بيدخل…';
+  el('upload-login-state').textContent = 'جارٍ الدخول…';
   if (demo) {
-    el('upload-login-state').textContent = 'وضع المعاينة: الدخول بيشتغل في التطبيق.';
+    el('upload-login-state').textContent = 'وضع المعاينة: الدخول يعمل في التطبيق.';
     return;
   }
   try {
@@ -2229,8 +2259,8 @@ async function uploadLogin() {
     el('site-user').value = user;
     el('site-pass').value = pass;
     el('upload-login').hidden = true;
-    uploadLog('تم الدخول للموقع — اضغط «بدء الرفع» تاني.', 'ok');
-    toast('تم الدخول. ابدأ الرفع تاني.');
+    uploadLog('تم الدخول إلى الموقع — اضغط «بدء الرفع» مرة أخرى.', 'ok');
+    toast('تم الدخول. ابدأ الرفع مرة أخرى.');
   } catch (err) {
     el('upload-login-state').textContent = 'الدخول فشل: ' + err;
     uploadLog('الدخول فشل: ' + err, 'bad');
@@ -2251,7 +2281,7 @@ function uploadSiteSaid(res) {
 function uploadSiteDetail(res, rec) {
   const det = (res && res.detail) || {};
   const fields = Array.isArray(det.rejected_fields) ? det.rejected_fields.filter(Boolean) : [];
-  if (fields.length) uploadLog('الحقول اللي الموقع رفضها: ' + fields.join(' , '), 'bad');
+  if (fields.length) uploadLog('الحقول التي رفضها الموقع: ' + fields.join(' , '), 'bad');
   const text = det.page_text ? String(det.page_text).trim() : '';
   if (text) uploadLog('نص الصفحة من الموقع: ' + text.slice(0, 200), 'dim');
 }
@@ -2259,9 +2289,9 @@ function uploadSiteDetail(res, rec) {
 async function uploadStart() {
   if (upload.mode !== 'idle') return;
   const list = uploadTargets();
-  if (!list.length) return toast('مفيش سجلات في المدى المختار.', true);
+  if (!list.length) return toast('لا توجد سجلات في المدى المختار.', true);
   const { user, pass } = uploadCreds();
-  if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
+  if (!user || !pass) return toast('اكتب حساب الموقع أولًا.', true);
   upload.mode = 'upload';
   upload.running = true;
   upload.stop = false;
@@ -2276,7 +2306,7 @@ async function uploadStart() {
   let needLogin = false;
   for (const rec of list) {
     if (upload.stop) {
-      uploadLog('اتوقف بأمر منك عند ' + done + ' من ' + list.length + '.', 'dim');
+      uploadLog('توقف بناءً على طلبك عند ' + done + ' من ' + list.length + '.', 'dim');
       break;
     }
     done += 1;
@@ -2287,7 +2317,7 @@ async function uploadStart() {
     try {
       if (demo) {
         await new Promise((r) => setTimeout(r, 220));
-        uploadLog('معاينة: سجل ' + pos + ' (كود ' + rec.code + ') — اترفع.', 'ok');
+        uploadLog('معاينة: سجل ' + pos + ' (كود ' + rec.code + ') — رُفع.', 'ok');
         ok += 1;
         continue;
       }
@@ -2299,13 +2329,13 @@ async function uploadStart() {
         if (siteCode && siteCode !== code) {
           try {
             state.records = await tauri.invoke('replace_record_code', { oldCode: code, newCode: siteCode });
-            uploadLog('الكود بقى ' + siteCode + ' زي ما الموقع ولّده (كان ' + code + ').', 'dim');
+            uploadLog('أصبح الكود ' + siteCode + ' كما أنشأه الموقع (كان ' + code + ').', 'dim');
             code = siteCode;
           } catch (e) {
-            uploadLog('⚠️ كود الموقع (' + siteCode + ') مش اتكتب: ' + e, 'bad');
+            uploadLog('⚠️ لم يُكتب كود الموقع (' + siteCode + '): ' + e, 'bad');
           }
         } else if (!eng.useApi && !siteCode) {
-          uploadLog('⚠️ مش قادر أحدد كود الموقع للسجل ده، الكود سايب زي ما هو.', 'dim');
+          uploadLog('⚠️ تعذر تحديد كود الموقع لهذا السجل، وبقي الكود كما هو.', 'dim');
         }
         state.records = await tauri.invoke('set_status', { code, status: 'مرفوع' });
         ok += 1;
@@ -2333,19 +2363,19 @@ async function uploadStart() {
   uploadRefreshButtons();
   if (needLogin) {
     uploadNeedLogin();
-    el('upload-progress').textContent = 'واقف: محتاج تسجيل دخول.';
+    el('upload-progress').textContent = 'متوقف: يتطلب تسجيل الدخول.';
     renderUpload();
-    uploadLog('=== الرفع وقف: مفيش تسجيل دخول للموقع ===', 'bad');
-    return toast('الرفع وقف: سجّل دخول الموقع من تاب الرفع وبعدها ابدأ تاني.', true);
+    uploadLog('=== توقف الرفع: لا يوجد تسجيل دخول للموقع ===', 'bad');
+    return toast('توقف الرفع: سجّل الدخول إلى الموقع من تبويب الرفع ثم ابدأ مرة أخرى.', true);
   }
-  el('upload-progress').textContent = 'خلص: ' + ok + ' ناجح، ' + bad + ' فاشل.';
+  el('upload-progress').textContent = 'انتهى: ' + ok + ' ناجح، ' + bad + ' فاشل.';
   renderUpload();
-  uploadLog('=== تم الانتهاء: اترفع ' + ok + ' من ' + list.length + ' ===');
-  toast('الرفع خلص: ' + ok + ' ناجح، ' + bad + ' فاشل.', bad > 0);
+  uploadLog('=== تم الانتهاء: رُفع ' + ok + ' من ' + list.length + ' ===');
+  toast('انتهى الرفع: ' + ok + ' ناجح، ' + bad + ' فاشل.', bad > 0);
 }
 
 function uploadStop() {
-  if (upload.mode === 'idle') return toast('مفيش عملية شغالة.', true);
+  if (upload.mode === 'idle') return toast('لا توجد عملية قيد التشغيل.', true);
   upload.stop = true;
   uploadLog('⏹ تم طلب الإيقاف... هيقف بعد الخطوة الحالية.', 'dim');
   if (tauri) {
@@ -2367,17 +2397,17 @@ function uploadRowLabel(row) {
 async function uploadDelete() {
   // وهو شغال بيبقى زرار الإيقاف (زي السكريبت القديم)
   if (upload.mode === 'delete') { uploadStop(); return; }
-  if (upload.mode !== 'idle') return toast('فيه عملية شغالة، استنى تخلص أو وقفها.', true);
-  if (demo) return toast('وضع المعاينة: الحذف بيشتغل في التطبيق.', true);
+  if (upload.mode !== 'idle') return toast('توجد عملية قيد التشغيل، انتظر انتهاءها أو أوقفها.', true);
+  if (demo) return toast('وضع المعاينة: الحذف يعمل في التطبيق.', true);
   // بيحذف السجلات المختارة بس: نفس تحديد «متفرقة» أو «من/إلى»
   const list = uploadTargets();
   const codes = list.map((r) => String(r.code || '').trim()).filter(Boolean);
   // مفيش تحديد؟ بيحذف كل اللي على الموقع، صف ورا صف
-  if (!codes.length && !confirm('مفيش سجلات مختارة، فالحذف هيمسح كل السجلات اللي على الموقع. تكمل؟')) return;
-  if (codes.length && !confirm('حذف ' + codes.length + ' سجل مختار من الموقع؟ الحذف بيقارن كود كل سجل بالكود اللي على الموقع.')) return;
+  if (!codes.length && !confirm('لا توجد سجلات مختارة، لذا سيحذف الحذف كل السجلات الموجودة على الموقع. هل تريد المتابعة؟')) return;
+  if (codes.length && !confirm('حذف ' + codes.length + ' سجل مختار من الموقع؟ يقارن الحذف كود كل سجل بالكود الموجود على الموقع.')) return;
   const eng = uploadEngine();
   const { user, pass } = siteCreds();
-  if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
+  if (!user || !pass) return toast('اكتب حساب الموقع أولًا.', true);
   upload.mode = 'delete';
   upload.stop = false;
   uploadRefreshButtons();
@@ -2390,17 +2420,17 @@ async function uploadDelete() {
     const delRows = Array.isArray(res.rows) ? res.rows : [];
     delRows.forEach((row) => uploadLog('🗑 تم حذف الذبيحة (كود ' + uploadRowLabel(row) + ').', 'ok'));
     const failRows = Array.isArray(res.failed_rows) ? res.failed_rows : [];
-    failRows.forEach((row) => uploadLog('⚠️ ما اتحذفتش الذبيحة (كود ' + uploadRowLabel(row) + ').', 'bad'));
-    if (res.missing) uploadLog('⚠️ ' + res.missing + ' كود مش موجود على الموقع.', 'dim');
+    failRows.forEach((row) => uploadLog('⚠️ لم تُحذف الذبيحة (كود ' + uploadRowLabel(row) + ').', 'bad'));
+    if (res.missing) uploadLog('⚠️ ' + arCount(res.missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ' على الموقع.', 'dim');
     if (res.stopped) {
-      uploadLog('الحذف اتوقف بعد ' + res.deleted + ' صف.', 'dim');
-      toast('الحذف اتوقف بعد ' + res.deleted + ' صف.', true);
+      uploadLog('توقف الحذف بعد ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + '.', 'dim');
+      toast('توقف الحذف بعد ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + '.', true);
       return;
     }
-    uploadLog(codes.length ? ('اتحذف ' + res.deleted + ' من ' + codes.length + ' سجل.') : ('اتحذف ' + res.deleted + ' صف من الموقع.'), 'ok');
+    uploadLog(codes.length ? ('تم حذف ' + res.deleted + ' من ' + arCount(codes.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.') : ('تم حذف ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.'), 'ok');
     toast(codes.length
-      ? ('اتحذف ' + res.deleted + ' من ' + codes.length + ' سجل.' + (res.missing ? ' (' + res.missing + ' مش موجود)' : ''))
-      : ('اتحذف ' + res.deleted + ' صف من الموقع.'));
+      ? ('تم حذف ' + res.deleted + ' من ' + arCount(codes.length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.' + (res.missing ? ' (' + arCount(res.missing, 'كود واحد غير موجود', 'كودان غير موجودين', 'أكواد غير موجودة', 'كودًا غير موجود') + ')' : ''))
+      : ('تم حذف ' + arCount(res.deleted, 'صف واحد', 'صفين', 'صفوف', 'صفًا') + ' من الموقع.'));
   } catch (err) {
     uploadLog('الحذف فشل: ' + err, 'bad');
     toast('الحذف فشل: ' + err, true);
@@ -2427,23 +2457,23 @@ function uploadRangeCodes() {
 
 // «تحميل PDF»: بنجيب ملف الطباعة بتاع الموقع نفسه (صفحة المعاينة) ونحفظه
 async function uploadDownloadPdf() {
-  if (upload.mode !== 'idle') return toast('فيه عملية شغالة، استنى تخلص أو وقفها.', true);
+  if (upload.mode !== 'idle') return toast('توجد عملية قيد التشغيل، انتظر انتهاءها أو أوقفها.', true);
   if (demo) {
-    uploadLog('وضع المعاينة: تحميل PDF بيشتغل في التطبيق.', 'dim');
-    return toast('وضع المعاينة: تحميل PDF بيشتغل في التطبيق.', true);
+    uploadLog('وضع المعاينة: تحميل PDF يعمل في التطبيق.', 'dim');
+    return toast('وضع المعاينة: تحميل PDF يعمل في التطبيق.', true);
   }
   const { user, pass } = uploadCreds();
-  if (!user || !pass) return toast('اكتب حساب الموقع الأول.', true);
+  if (!user || !pass) return toast('اكتب حساب الموقع أولًا.', true);
   upload.mode = 'print';
   uploadRefreshButtons();
   const eng = uploadEngine();
   uploadLog('=== بدء تحميل ملف الطباعة من الموقع ===');
-  uploadLog('(هتفتح صفحة الذبائح في المتصفح — هتشوف المعاينة بنفسك)', 'dim');
+  uploadLog('(ستفتح صفحة الذبائح في المتصفح — وسترى المعاينة بنفسك)', 'dim');
   try {
     const codes = uploadRangeCodes();
     uploadLog(codes.length
-      ? '(هيعلّم على الموقع صفوف المدى المختار بس: ' + codes.length + ')'
-      : '(مفيش مدى: هيعلّم «تحديد الكل» لذبائح اليوم على الموقع)', 'dim');
+      ? '(سيتم تعليم صفوف المدى المختار فقط على الموقع: ' + codes.length + ')'
+      : '(لا يوجد مدى: سيتم تعليم «تحديد الكل» لذبائح اليوم على الموقع)', 'dim');
     const res = await tauri.invoke('site_print_download', { user, pass, headless: eng.headless, codes });
     uploadLog('✅ تم حفظ الملف: ' + res.path + ' (' + res.count + ' ذبيحة)', 'ok');
     toast('تم حفظ ملف الطباعة.');
@@ -2458,12 +2488,12 @@ async function uploadDownloadPdf() {
 
 // «إنشاء PDF»: بيبني ملف PDF من السجلات المختارة (من/إلى أو المتفرقة)
 async function uploadCreatePdf() {
-  if (upload.mode !== 'idle') return toast('فيه عملية شغالة، استنى تخلص أو وقفها.', true);
+  if (upload.mode !== 'idle') return toast('توجد عملية قيد التشغيل، انتظر انتهاءها أو أوقفها.', true);
   const list = uploadTargets();
-  if (!list.length) return toast('مفيش سجلات في المدى المختار.', true);
+  if (!list.length) return toast('لا توجد سجلات في المدى المختار.', true);
   if (demo) {
-    uploadLog('وضع المعاينة: إنشاء PDF بيشتغل في التطبيق.', 'dim');
-    return toast('وضع المعاينة: إنشاء PDF بيشتغل في التطبيق.', true);
+    uploadLog('وضع المعاينة: إنشاء PDF يعمل في التطبيق.', 'dim');
+    return toast('وضع المعاينة: إنشاء PDF يعمل في التطبيق.', true);
   }
   upload.mode = 'pdf';
   upload.stop = false;
@@ -2513,7 +2543,7 @@ async function uploadToday() {
   upload.fileName = '';
   if (demo) {
     el('upload-file-path').value = '(وضع المعاينة) records.json';
-    uploadLog('معاينة: سجل اليوم فيه ' + uploadLive().length + ' سجل.', 'dim');
+    uploadLog('معاينة: سجل اليوم يحتوي على ' + arCount(uploadLive().length, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + '.', 'dim');
     renderUpload();
     return;
   }
@@ -2535,7 +2565,7 @@ let listenBound = false;
 
 function listenStatusText(st) {
   if (st.status === 'connected' || st.status === 'listening') return 'متصل';
-  if (st.status === 'connecting') return 'بيجهّز الاتصال…';
+  if (st.status === 'connecting') return 'جارٍ تجهيز الاتصال…';
   if (st.status === 'logged_out') return 'مسجّل خروج';
   return 'غير متصل';
 }
@@ -2664,7 +2694,7 @@ function listenRemoveMessage(id) {
   }
   const lineGone = setupDropLine(key);
   st.excluded.push({ id: key, at: new Date().toISOString(), feed: hit, line: lineGone });
-  if (hit || lineGone) toast('اتشالت رسالة بأمر «حذف».');
+  if (hit || lineGone) toast('تمت إزالة رسالة بأمر «حذف».');
   return hit > 0 || lineGone;
 }
 
@@ -2702,12 +2732,12 @@ async function refreshListenerState() {
 
 async function installListener(path) {
   if (!path) return;
-  if (demo) return toast('وضع المعاينة: التثبيت بيشتغل داخل التطبيق على ويندوز.', true);
+  if (demo) return toast('وضع المعاينة: التثبيت يعمل داخل التطبيق على ويندوز.', true);
   try {
     await tauri.invoke('install_listener', { path });
     state.listen.installed = true;
     renderListen();
-    toast('اتثبت مكوّن الاستماع.');
+    toast('تم تثبيت مكوّن الاستماع.');
   } catch (err) {
     toast('تعذر تثبيت المستمع: ' + err, true);
   }
@@ -2761,7 +2791,7 @@ function resumeSavedGroup() {
 async function listenStartNow(group) {
   const st = state.listen;
   const g = String(group || '').trim();
-  if (!g) { toast('اختار المجموعة الأول.', true); return false; }
+  if (!g) { toast('اختر المجموعة أولًا.', true); return false; }
   const before = st.status;
   st.status = 'listening';
   st.pendingStart = true;
@@ -2775,7 +2805,7 @@ async function listenStartNow(group) {
     const picked = (st.groups || []).find((x) => x.id === g);
     await rememberGroup(g, picked ? picked.name : '');
     renderListen();
-    toast('المستمع شغال على المجموعة.');
+    toast('المستمع يعمل على المجموعة.');
     return true;
   } catch (err) {
     st.pendingStart = false;
@@ -2836,15 +2866,15 @@ function renderListen() {
     // زرار البدء بيختفي بعد ما الاتصال يقوم (الكود ظهر) أو بنبقى بنربط برقم
     connectBtn.hidden = !st.installed || hasQr || pairing || awaitingQr;
     connectBtn.disabled = connecting;
-    connectBtn.textContent = connecting ? 'بيجهّز الاتصال…' : 'ربط واتساب';
+    connectBtn.textContent = connecting ? 'جارٍ تجهيز الاتصال…' : 'ربط واتساب';
   }
   const offChip = el('listen-offline-status');
   // «غير متصل» مع الكود (حالة تسجيل الخروج)، و«بيتصل…» بس وهو لسه بيجهّز
   if (offChip) {
     // إحنا بنجهّز كود جديد: الشيب يقول «بيتصل…» مش «غير متصل» (مفيش شاشة فاضية في النص)
     offChip.textContent = awaitingQr
-      ? 'بيتصل…'
-      : (pairing ? 'مستني الكود' : (connecting && !hasQr ? 'بيتصل…' : 'غير متصل'));
+      ? 'جارٍ الاتصال…'
+      : (pairing ? 'بانتظار الكود' : (connecting && !hasQr ? 'جارٍ الاتصال…' : 'غير متصل'));
   }
   const hint = el('listen-logout-hint');
   if (hint) hint.hidden = hasQr || !st.installed || awaitingQr;
@@ -2874,9 +2904,9 @@ function renderListen() {
     // «متوقف» أحمر في الحالتين: بعد ما الكود يتمسح (مربوط وواقف)، وبعد «إيقاف نهائي».
     // أخضر = بيسمع أو متصل، أصفر = لسه بيتصل / مش مربوط.
     chip.textContent = listening
-      ? 'جاري الاستماع'
-      : (connecting ? 'بيتصل…'
-        : (st.paused ? 'متوقف مؤقتا' : (stopped ? 'متوقف' : (linked ? 'متصل' : 'غير متصل'))));
+      ? 'جارٍ الاستماع'
+      : (connecting ? 'جارٍ الاتصال…'
+        : (st.paused ? 'متوقف مؤقتًا' : (stopped ? 'متوقف' : (linked ? 'متصل' : 'غير متصل'))));
     // نفس شكل الشيب في كل الحالات، اللي بيتغيّر اللون: أخضر بيسمع/متصل،
     // برتقالي لسه بيتصل أو متوقف مؤقتًا، أحمر متوقف نهائي.
     const chipKind = listening || (!connecting && !st.paused && !stopped && linked)
@@ -3047,7 +3077,7 @@ async function saveOptions() {
 // ---------- تصدير / استيراد / أرشفة ----------
 async function exportRecords() {
   if (!state.records.length) return toast('لا توجد سجلات للتصدير.', true);
-  if (demo) return toast('التصدير بيشتغل داخل التطبيق على ويندوز.');
+  if (demo) return toast('التصدير يعمل داخل التطبيق على ويندوز.');
   const path = await tauri.invoke('export_records');
   toast('تم التصدير إلى: ' + path);
 }
@@ -3079,7 +3109,7 @@ async function doImport(file) {
 async function archiveRecords() {
   if (!state.records.length) return toast('لا توجد سجلات للأرشفة.', true);
   if (!confirm('أرشفة كل السجلات غير المحذوفة ونقلها لملف الأرشيف؟')) return;
-  if (demo) return toast('الأرشفة بتشتغل داخل التطبيق على ويندوز.');
+  if (demo) return toast('الأرشفة تعمل داخل التطبيق على ويندوز.');
   const result = await tauri.invoke('archive_records');
   state.records = result.records;
   toast('تمت الأرشفة في: ' + result.path);
@@ -3214,7 +3244,7 @@ function wireEvents() {
     if (state.listen.status === 'listening' && !demo) {
       try {
         await tauri.invoke('listen_set_group', { group: id });
-        toast('اتغيرت المجموعة، وبقت هي الافتراضية.');
+        toast('تم تغيير المجموعة، وأصبحت هي الافتراضية.');
       } catch (err) {
         toast('تعذر تغيير المجموعة: ' + err, true);
       }
@@ -3226,8 +3256,8 @@ function wireEvents() {
   // زرار البدء في شاشة الكود (مش مسجّل دخول): ربط بس، ومفيش أي بدء تلقائي
   el('btn-listen-connect').addEventListener('click', async () => {
     const st = state.listen;
-    if (demo) return toast('وضع المعاينة: الاستماع بيشتغل داخل التطبيق على ويندوز.', true);
-    if (!st.installed) return toast('نزّل مكوّن الاستماع الأول.', true);
+    if (demo) return toast('وضع المعاينة: الاستماع يعمل داخل التطبيق على ويندوز.', true);
+    if (!st.installed) return toast('ثبّت مكوّن الاستماع أولًا.', true);
     st.stopped = false;
     st.running = true;
     st.status = 'connecting';
@@ -3235,7 +3265,7 @@ function wireEvents() {
     renderListen();
     try {
       await tauri.invoke('listen_connect');
-      toast('بيجهّز الاتصال… امسح الكود اللي هيظهر.');
+      toast('جارٍ تجهيز الاتصال… امسح الكود الذي سيظهر.');
     } catch (err) {
       st.running = false;
       st.awaitQr = false;
@@ -3247,12 +3277,12 @@ function wireEvents() {
   // ربط بالرقم: الكود بيجي من المستمع (whatsmeow) بدل ما يتمسح
   async function startPair(phone) {
     const st = state.listen;
-    if (demo) return toast('وضع المعاينة: الربط بيشتغل داخل التطبيق على ويندوز.', true);
-    if (!st.installed) return toast('نزّل مكوّن الاستماع الأول.', true);
+    if (demo) return toast('وضع المعاينة: الربط يعمل داخل التطبيق على ويندوز.', true);
+    if (!st.installed) return toast('ثبّت مكوّن الاستماع أولًا.', true);
     // whatsmeow بياخد أرقام بس، بكود الدولة، ومن غير صفر في الأول
     const digits = (phone || '').replace(/\D/g, '');
-    if (digits.length <= 6) return toast('اكتب الرقم بكود الدولة (مثال 201002105151).', true);
-    if (digits.startsWith('0')) return toast('شيل الصفر اللي في الأول واكتب كود الدولة.', true);
+    if (digits.length <= 6) return toast('اكتب الرقم مع رمز الدولة (مثال 201002105151).', true);
+    if (digits.startsWith('0')) return toast('احذف الصفر من البداية واكتب رمز الدولة.', true);
     st.pairPhone = digits;
     st.pairBusy = true;
     st.stopped = false;
@@ -3287,7 +3317,7 @@ function wireEvents() {
   });
   el('btn-listen-start').addEventListener('click', async () => {
     const st = state.listen;
-    if (demo) return toast('وضع المعاينة: الاستماع بيشتغل داخل التطبيق على ويندوز.', true);
+    if (demo) return toast('وضع المعاينة: الاستماع يعمل داخل التطبيق على ويندوز.', true);
     const group = (el('listen-group-select').value || (savedGroup() || {}).id || '').trim();
     // مش مربوط: الضغطة بتربط واتساب بس — مفيش مجموعة ولا استماع قبل كده
     if (!st.linked) {
@@ -3297,7 +3327,7 @@ function wireEvents() {
       renderListen();
       try {
         await tauri.invoke('listen_connect');
-        toast('بيجهّز الاتصال… امسح الكود اللي هيظهر.');
+        toast('جارٍ تجهيز الاتصال… امسح الكود الذي سيظهر.');
       } catch (err) {
         st.running = false;
         st.status = 'offline';
@@ -3310,7 +3340,7 @@ function wireEvents() {
     // مربوط والمستمع مقفول (بعد «إيقاف نهائي»): نشغّله ونبدأ استماع بنفس الضغطة.
     // الجلسة سارية، فمفيش كود جديد — بنستنى رسالة الاتصال وبعدها نبدأ على طول.
     if (!st.running) {
-      if (!group) return toast('اختار المجموعة الأول.', true);
+      if (!group) return toast('اختر المجموعة أولًا.', true);
       st.startAfterConnect = true;
       st.pendingStart = true;
       st.stopped = false;
@@ -3318,7 +3348,7 @@ function wireEvents() {
       renderListen();
       try {
         await tauri.invoke('listen_connect');
-        toast('بيجهّز الاتصال…');
+        toast('جارٍ تجهيز الاتصال…');
       } catch (err) {
         st.startAfterConnect = false;
         st.pendingStart = false;
@@ -3344,7 +3374,7 @@ function wireEvents() {
   });
   // إيقاف نهائي: بيقفل المستمع بس، والجلسة بتفضل متصلة
   el('btn-listen-logout').addEventListener('click', async () => {
-    if (demo) return toast('وضع المعاينة: الإيقاف بيشتغل داخل التطبيق على ويندوز.', true);
+    if (demo) return toast('وضع المعاينة: الإيقاف يعمل داخل التطبيق على ويندوز.', true);
     try {
       await tauri.invoke('listen_quit');
     } catch (err) {
@@ -3358,13 +3388,13 @@ function wireEvents() {
     state.listen.groupSent = false;
     state.listen.stopped = true;
     renderListen();
-    toast('اتوقف الاستماع، والجلسة لسه متصلة.');
+    toast('تم إيقاف الاستماع، والجلسة ما زالت متصلة.');
   });
   // تسجيل خروج: بيخرج من واتس اب ويمسح الجلسة
   el('btn-listen-signout').addEventListener('click', async () => {
     // ممنوع تسجيل الخروج والاستماع شغال أو متوقف مؤقتًا
     if (state.listen.status === 'listening' || state.listen.paused) return;
-    if (demo) return toast('وضع المعاينة: تسجيل الخروج بيشتغل داخل التطبيق على ويندوز.', true);
+    if (demo) return toast('وضع المعاينة: تسجيل الخروج يعمل داخل التطبيق على ويندوز.', true);
     try {
       await tauri.invoke('listen_logout');
     } catch (err) {
@@ -3384,7 +3414,7 @@ function wireEvents() {
     st.paused = false;
     st.awaitQr = true;
     renderListen();
-    toast('تم تسجيل الخروج. جاري اعداد الكود');
+    toast('تم تسجيل الخروج. جارٍ إعداد الكود');
     try {
       await tauri.invoke('listen_connect');
     } catch (err) {
@@ -3505,7 +3535,7 @@ async function boot() {
   else if (location.hash && location.hash.length > 1) setView(location.hash.slice(1));
   refreshInfo();
   siteSessionCheck();
-  if (demo) toast('وضع المعاينة: البيانات تجريبية، والتطبيق الحقيقي بيقرا من مجلد البيانات.');
+  if (demo) toast('وضع المعاينة: البيانات تجريبية، والتطبيق الحقيقي يقرأ من مجلد البيانات.');
 }
 
 boot().catch((err) => {
