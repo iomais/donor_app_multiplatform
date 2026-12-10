@@ -159,10 +159,10 @@ class OmmahApiClient {
       for (final r in rows) {
         if (deleted.contains(r.code.trim().toUpperCase())) {
           done.add(r);
-          log("🗑 تم حذف ${r.code} (رقم ${r.id})");
+          log("🗑 تم حذف الذبيحة (كود ${siteRowText(r.code, r.names)}).");
         } else {
           failed.add(r);
-          log("⚠️ ما اتحذفتش ${r.code}");
+          log("⚠️ ما اتحذفتش الذبيحة (كود ${siteRowText(r.code, r.names)}).");
         }
       }
     } catch (e) {
@@ -192,6 +192,13 @@ class OmmahApiClient {
         final t = "$c".trim();
         if (t.isNotEmpty) deletedCodes.add(t);
       }
+      // سطر لكل ذبيحة اتحذفت (كود + أسماء) بنفس شكل سطر الرفع، وسطر لكل واحدة فشلت
+      for (final r in (res['rows'] as List? ?? const [])) {
+        log("🗑 تم حذف الذبيحة (كود ${siteRowLabel(r)}).");
+      }
+      for (final r in (res['failed_rows'] as List? ?? const [])) {
+        log("⚠️ ما اتحذفتش الذبيحة (كود ${siteRowLabel(r)}).");
+      }
       final n = (res['deleted'] as num?)?.toInt() ?? 0;
       log(n == 0 ? "✅ لا توجد ذبائح متبقية للحذف." : "🗑 تم حذف $n ذبيحة.");
       return n;
@@ -215,6 +222,23 @@ class SiteRow {
   final String code;
   final String names;
   const SiteRow(this.id, this.code, this.names);
+}
+
+/// نص السجل في لوج الحذف: الكود + أسماء المتبرعين (نفس شكل لوج الرفع).
+String siteRowText(String code, String names) {
+  final c = code.trim();
+  final n = names.trim();
+  final head = c.isNotEmpty ? c : '?';
+  return n.isEmpty ? head : '$head — $n';
+}
+
+/// نفس الحاجة لصف جاي من الـ FFI (Map فيه code/names/id).
+String siteRowLabel(Object? row) {
+  if (row is! Map) return '?';
+  final code = "${row['code'] ?? ''}".trim();
+  final head = code.isNotEmpty ? code : "#${row['id'] ?? '?'}";
+  final names = "${row['names'] ?? ''}".trim();
+  return names.isEmpty ? head : '$head — $names';
 }
 
 class SiteMatchResult {

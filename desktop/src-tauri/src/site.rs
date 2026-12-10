@@ -214,13 +214,28 @@ impl SiteState {
 
     /// حذف السجلات المختارة (فاضي = كل اللي على الموقع).
     /// بيرجّع (اتحذف، اتوقف، مش موجود).
-    pub async fn delete_codes(&self, codes: &[String]) -> Result<(usize, bool, usize), String> {
+    /// حذف بالأكواد (فاضي = كل اللي على الموقع) ->
+    /// {"deleted","failed","stopped","missing","rows","failed_rows"}
+    pub async fn delete_codes(&self, codes: &[String]) -> Result<Value, String> {
         let codes = codes.to_vec();
         let (user, pass) = self.creds()?;
         self.run(&user, &pass, move |client| {
             client.reset_cancel();
             let out = client.delete_by_codes(&codes)?;
-            Ok((out.deleted, out.stopped, out.missing))
+            let rows = |list: &[donor_core::site::SiteRow]| -> Value {
+                serde_json::json!(list
+                    .iter()
+                    .map(|r| serde_json::json!({"id": r.id, "code": r.code, "names": r.names}))
+                    .collect::<Vec<_>>())
+            };
+            Ok(serde_json::json!({
+                "deleted": out.deleted,
+                "failed": out.failed,
+                "stopped": out.stopped,
+                "missing": out.missing,
+                "rows": rows(&out.deleted_rows),
+                "failed_rows": rows(&out.failed_rows),
+            }))
         })
         .await
     }

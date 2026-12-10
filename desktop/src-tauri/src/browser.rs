@@ -748,6 +748,9 @@ impl Browser {
         let mut stopped = false;
         let mut errors: Vec<String> = Vec::new();
         let mut done: Vec<String> = Vec::new();
+        // صفوف الحذف بكودها وأسماء متبرعيها — عشان الواجهة تكتب سطر لكل سجل.
+        let mut deleted_rows: Vec<Value> = Vec::new();
+        let mut failed_rows: Vec<Value> = Vec::new();
         for _round in 0..50 {
             if cancel.load(Ordering::SeqCst) {
                 stopped = true;
@@ -755,23 +758,25 @@ impl Browser {
             }
             let rows = self.eval("window.__donorsRows()")?;
             let list = rows.as_array().cloned().unwrap_or_default();
-            let mut target: Option<String> = None;
+            let mut target: Option<(String, String, String)> = None;
             for row in list {
                 let id = row.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 if id.is_empty() || done.contains(&id) {
                     continue;
                 }
-                let code = crate::site::norm_code(row.get("code").and_then(|v| v.as_str()).unwrap_or(""));
+                let raw_code = row.get("code").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                let raw_names = row.get("names").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                let code = crate::site::norm_code(&raw_code);
                 let text = crate::site::norm_code(row.get("text").and_then(|v| v.as_str()).unwrap_or(""));
                 let hit = all
                     || (!code.is_empty() && wanted.iter().any(|w| *w == code))
                     || wanted.iter().any(|w| !w.is_empty() && text.contains(w.as_str()));
                 if hit {
-                    target = Some(id);
+                    target = Some((id, raw_code, raw_names));
                     break;
                 }
             }
-            let Some(id) = target else { break };
+            let Some((id, code, names)) = target else { break };
             let script = format!(
                 "window.__donorsDeleteOne({})",
                 serde_json::to_string(&id).map_err(|e| e.to_string())?
@@ -780,13 +785,16 @@ impl Browser {
                 Ok(v) => {
                     if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
                         deleted += 1;
+                        deleted_rows.push(json!({"id": &id, "code": &code, "names": &names}));
                     } else {
                         errors.push(format!("{id}: {}", v.get("status").cloned().unwrap_or(Value::Null)));
+                        failed_rows.push(json!({"id": &id, "code": &code, "names": &names}));
                     }
                     done.push(id);
                 }
                 Err(e) => {
                     errors.push(format!("{id}: {e}"));
+                    failed_rows.push(json!({"id": &id, "code": &code, "names": &names}));
                     break;
                 }
             }
@@ -794,7 +802,9 @@ impl Browser {
             let _ = self.install();
         }
         Ok(json!({ "ok": errors.is_empty(), "deleted": deleted,
-                   "stopped": stopped, "errors": errors }))
+                   "failed": failed_rows.len(), "missing": 0,
+                   "stopped": stopped, "errors": errors,
+                   "rows": deleted_rows, "failed_rows": failed_rows }))
     }
 }
 

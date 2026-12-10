@@ -442,10 +442,11 @@ async fn site_delete_codes(
         let v = out?;
         let n = v.get("deleted").and_then(|x| x.as_u64()).unwrap_or(0);
         return Ok(json!({ "deleted": n, "stopped": v.get("stopped").cloned().unwrap_or(json!(false)),
-            "missing": 0 }));
+            "missing": 0,
+            "rows": v.get("rows").cloned().unwrap_or(json!([])),
+            "failed_rows": v.get("failed_rows").cloned().unwrap_or(json!([])) }));
     }
-    let (n, stopped, missing) = site.delete_codes(&codes).await?;
-    Ok(json!({ "deleted": n, "stopped": stopped, "missing": missing }))
+    site.delete_codes(&codes).await
 }
 
 /// إيقاف: بيوقف الرفع والحذف في المسارين (API والمتصفح) بين السجلات.

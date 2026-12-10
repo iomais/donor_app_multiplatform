@@ -2291,6 +2291,16 @@ function uploadStop() {
   }
 }
 
+// سطر لوج لكل صف حذف: كود الموقع + أسماء المتبرعين (زي لوج الرفع).
+// لو الكود مش متقري، بنكتب رقم الصف الداخلي بدله.
+function uploadRowLabel(row) {
+  const r = row || {};
+  const code = String(r.code || '').trim();
+  const names = String(r.names || '').trim();
+  const head = code || ('#' + String(r.id || '?'));
+  return names ? (head + ' — ' + names) : head;
+}
+
 async function uploadDelete() {
   // وهو شغال بيبقى زرار الإيقاف (زي السكريبت القديم)
   if (upload.mode === 'delete') { uploadStop(); return; }
@@ -2313,6 +2323,11 @@ async function uploadDelete() {
   try {
     const res = await tauri.invoke('site_delete_codes', { user, pass, engine: eng.engine, headless: eng.headless, codes });
     if (!eng.useApi) { try { await tauri.invoke('site_browser_stop'); } catch (e) { /* ignore */ } }
+    // سطر لكل سجل اتحذف، وسطر لكل سجل فشل — بنفس شكل سطر الرفع
+    const delRows = Array.isArray(res.rows) ? res.rows : [];
+    delRows.forEach((row) => uploadLog('🗑 تم حذف الذبيحة (كود ' + uploadRowLabel(row) + ').', 'ok'));
+    const failRows = Array.isArray(res.failed_rows) ? res.failed_rows : [];
+    failRows.forEach((row) => uploadLog('⚠️ ما اتحذفتش الذبيحة (كود ' + uploadRowLabel(row) + ').', 'bad'));
     if (res.missing) uploadLog('⚠️ ' + res.missing + ' كود مش موجود على الموقع.', 'dim');
     if (res.stopped) {
       uploadLog('الحذف اتوقف بعد ' + res.deleted + ' صف.', 'dim');

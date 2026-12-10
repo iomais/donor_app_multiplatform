@@ -58,6 +58,10 @@ pub struct DeleteOutcome {
     pub missing: usize,
     /// أكواد الصفوف اللي اتحذفت فعلاً.
     pub deleted_codes: Vec<String>,
+    /// الصفوف اللي اتحذفت فعلاً (كود + أسماء المتبرعين) بترتيب الحذف.
+    pub deleted_rows: Vec<SiteRow>,
+    /// الصفوف اللي فشل حذفها.
+    pub failed_rows: Vec<SiteRow>,
 }
 
 /// نتيجة رفع سجل واحد.
@@ -715,10 +719,10 @@ impl SiteClient {
     }
 
     /// حذف صفوف بالـ id — نفس طلب البايثون بالحرف.
-    /// بيرجّع (أكواد اللي اتحذف، عدد اللي فشل).
-    pub fn delete_rows(&mut self, rows: &[SiteRow], token: &str) -> (Vec<String>, usize) {
-        let mut deleted: Vec<String> = Vec::new();
-        let mut failed = 0usize;
+    /// بيرجّع (الصفوف اللي اتحذفت، الصفوف اللي فشلت).
+    pub fn delete_rows(&mut self, rows: &[SiteRow], token: &str) -> (Vec<SiteRow>, Vec<SiteRow>) {
+        let mut deleted: Vec<SiteRow> = Vec::new();
+        let mut failed: Vec<SiteRow> = Vec::new();
         for row in rows.iter() {
             if self.cancelled() {
                 break;
@@ -735,8 +739,8 @@ impl SiteClient {
                 15,
             );
             match res {
-                Ok(r) if matches!(r.status, 200 | 204 | 302) => deleted.push(row.code.clone()),
-                _ => failed += 1,
+                Ok(r) if matches!(r.status, 200 | 204 | 302) => deleted.push(row.clone()),
+                _ => failed.push(row.clone()),
             }
         }
         (deleted, failed)
@@ -795,12 +799,14 @@ impl SiteClient {
                 }
                 let (d, f) = self.delete_rows(&found, &token);
                 out.deleted += d.len();
-                for c in d {
-                    if !c.trim().is_empty() {
-                        out.deleted_codes.push(c);
+                for r in d {
+                    if !r.code.trim().is_empty() {
+                        out.deleted_codes.push(r.code.clone());
                     }
+                    out.deleted_rows.push(r);
                 }
-                out.failed += f;
+                out.failed += f.len();
+                out.failed_rows.extend(f);
                 if out.deleted == before {
                     return Ok(finish(out, &matched));
                 }
@@ -809,12 +815,14 @@ impl SiteClient {
             let before = out.deleted;
             let (d, f) = self.delete_rows(&targets, &token);
             out.deleted += d.len();
-            for c in d {
-                if !c.trim().is_empty() {
-                    out.deleted_codes.push(c);
+            for r in d {
+                if !r.code.trim().is_empty() {
+                    out.deleted_codes.push(r.code.clone());
                 }
+                out.deleted_rows.push(r);
             }
-            out.failed += f;
+            out.failed += f.len();
+            out.failed_rows.extend(f);
             if out.deleted == before && !self.cancelled() {
                 // زي البايثون: لو جولة كاملة محذفتش حاجة، نقف
                 return Ok(finish(out, &matched));

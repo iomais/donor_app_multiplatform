@@ -321,6 +321,23 @@ window.__donorsRows = function () {
   document.querySelectorAll('form[action*="sacrifices/"]').forEach((f) => {
     els.add(f.closest('tr') || f.parentElement || f);
   });
+  // أسماء المتبرعين لكل صف: من نفس مصدر الكور (props بتاعة Inertia)، مش من
+  // شكل الجدول — عشان لوج الحذف يقول كود + أسماء زي لوج الرفع.
+  const namesById = (() => {
+    const map = {};
+    try {
+      const el = document.querySelector('[data-page]') || document.getElementById('app');
+      const page = JSON.parse((el && el.getAttribute('data-page')) || '{}');
+      const sac = page && page.props ? page.props.sacrifices : null;
+      const list = Array.isArray(sac) ? sac : (sac && Array.isArray(sac.data) ? sac.data : []);
+      list.forEach((r) => {
+        if (r && r.id !== null && r.id !== undefined) {
+          map[String(r.id)] = String(r.donors_names == null ? '' : r.donors_names);
+        }
+      });
+    } catch (e) { /* props مش موجودة: بنسيب الأسماء فاضية */ }
+    return map;
+  })();
   return Array.from(els).map((row) => {
     const form = row.querySelector ? row.querySelector('form[action*="sacrifices/"]') : null;
     let id = form ? ((form.getAttribute('action') || '').split('/').filter(Boolean).pop() || '') : '';
@@ -331,7 +348,13 @@ window.__donorsRows = function () {
     }
     const cells = row.querySelectorAll ? Array.from(row.querySelectorAll('td')).map((td) => (td.innerText || '').trim()) : [];
     const inp = row.querySelector ? row.querySelector('input[name="code"]') : null;
-    return { id, code: inp ? String(inp.value || '').trim() : (cells[0] || ''), cells, text: row.innerText || '' };
+    return {
+      id,
+      code: inp ? String(inp.value || '').trim() : (cells[0] || ''),
+      names: namesById[String(id)] || '',
+      cells,
+      text: row.innerText || '',
+    };
   });
 };
 

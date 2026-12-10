@@ -473,7 +473,8 @@ pub extern "C" fn donor_site_search(handle: i64, codes_ptr: *const c_char) -> *m
     })
 }
 
-/// حذف بأكواد (فاضي = كل اللي على الموقع) -> {"ok","deleted","failed","stopped"}
+/// حذف بأكواد (فاضي = كل اللي على الموقع)
+/// -> {"ok","deleted","failed","stopped","missing","codes","rows","failed_rows"}
 #[no_mangle]
 pub extern "C" fn donor_site_delete(handle: i64, codes_ptr: *const c_char) -> *mut c_char {
     let raw = read_c(codes_ptr);
@@ -500,6 +501,8 @@ pub extern "C" fn donor_site_delete(handle: i64, codes_ptr: *const c_char) -> *m
                     "stopped": out.stopped,
                     "missing": out.missing,
                     "codes": out.deleted_codes,
+                    "rows": rows_json(&out.deleted_rows),
+                    "failed_rows": rows_json(&out.failed_rows),
                 })
                 .to_string(),
             ),
