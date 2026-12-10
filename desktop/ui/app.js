@@ -32,7 +32,7 @@ const state = {
   editing: null,
   selected: new Set(),
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
+  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -247,7 +247,7 @@ function setView(view) {
   if (view === 'setup') renderSetupPreview();
   if (view === 'approve') renderApprove();
   if (view === 'upload') renderUpload();
-  if (view === 'listen') renderListen();
+  if (view === 'listen') { renderListen(); listenQuietCheck(); }
   if (view === 'settings') renderSetup();
 }
 
@@ -2605,6 +2605,23 @@ function listenRemoveMessage(id) {
   return hit > 0 || lineGone;
 }
 
+// فتح تبويب «استماع»: بنشغّل المستمع بهدوء مرة واحدة في عمر التطبيق، ونقرا منه
+// حالة الجلسة. سارية = الشاشة الكاملة على «متوقف»، مش سارية = شاشة الكود.
+async function listenQuietCheck() {
+  const st = state.listen;
+  if (demo || st.checked || st.running) return;
+  if (!st.installed) return;
+  st.checked = true;
+  // مش عارفين الجلسة: بنوري «بيتصل…» على شاشة الكود لحد ما المستمع يرد
+  if (!st.linked) { st.status = 'connecting'; renderListen(); }
+  try {
+    await tauri.invoke('listen_connect');
+  } catch (err) {
+    st.status = 'offline';
+    renderListen();
+  }
+}
+
 async function refreshListenerState() {
   if (demo) {
     state.listen.installed = true;
@@ -2675,15 +2692,44 @@ function resumeSavedGroup() {
   renderListen();
 }
 
+// بدء الاستماع فعليًا: بنبعت المجموعة للمستمع، والشيب بيبقى «جاري الاستماع» فورًا
+// من غير ما نستنى رده (ولو رفض بيرجع زي ما كان).
+async function listenStartNow(group) {
+  const st = state.listen;
+  const g = String(group || '').trim();
+  if (!g) { toast('اختار المجموعة الأول.', true); return false; }
+  const before = st.status;
+  st.status = 'listening';
+  st.pendingStart = true;
+  st.stopped = false;
+  renderListen();
+  try {
+    await tauri.invoke('listen_set_group', { group: g });
+    st.groupSent = true;
+    const picked = (st.groups || []).find((x) => x.id === g);
+    await rememberGroup(g, picked ? picked.name : '');
+    renderListen();
+    toast('المستمع شغال على المجموعة.');
+    return true;
+  } catch (err) {
+    st.pendingStart = false;
+    st.status = before;
+    st.groupSent = false;
+    renderListen();
+    toast('تعذر بدء الاستماع: ' + err, true);
+    return false;
+  }
+}
+
 function renderListen() {
   const st = state.listen;
   const online = st.status === 'connected' || st.status === 'listening';
   const listening = st.status === 'listening';
   const stopped = !!st.stopped;
-  // الشكل بيتحدد بحالة الدخول مش بحالة الاستماع: مسجّل دخول = الشاشة الكاملة في أي
-  // حالة (شغال / متوقف مؤقت / متوقف نهائي). شاشة الكود بتظهر بس لو مش مسجّل دخول،
-  // أو محتاج مسح كود جديد، أو مكوّن الاستماع مش متثبت.
-  const qrMode = !st.installed || !!st.qr || !!st.loggedOut;
+  // قاعدة الظهور: الشاشة الكاملة (الشيب + المجموعة + الأزرار + السجل) مالهاش لازمة
+  // قبل الربط. مش مربوط (أو المكوّن مش متثبت) = شاشة الكود بس. مربوط = الشاشة الكاملة.
+  const linked = !!st.linked && !st.loggedOut && !st.qr;
+  const qrMode = !st.installed || !linked;
   el('listen-offline').hidden = !qrMode;
   el('listen-online').hidden = qrMode;
   el('listen-install').hidden = st.installed;
@@ -2721,7 +2767,7 @@ function renderListen() {
     // زرار البدء بيختفي بعد ما الاتصال يقوم (الكود ظهر) أو بنبقى بنربط برقم
     connectBtn.hidden = !st.installed || hasQr || pairing;
     connectBtn.disabled = connecting;
-    connectBtn.textContent = connecting ? 'بيجهّز الاتصال…' : 'بدء الاستماع';
+    connectBtn.textContent = connecting ? 'بيجهّز الاتصال…' : 'ربط واتساب';
   }
   const offChip = el('listen-offline-status');
   // «غير متصل» مع الكود (حالة تسجيل الخروج)، و«بيتصل…» بس وهو لسه بيجهّز
@@ -2730,24 +2776,28 @@ function renderListen() {
   if (hint) hint.hidden = hasQr || !st.installed;
   const sel = el('listen-group-select');
   sel.disabled = !(st.groups || []).length;
-  // نص زر البدء ثابت («بدء الاستماع»)، اللي بيتغيّر شكله وحالة الشيب
+  // نص زر البدء بيتغيّر بحسب الحالة: قبل الربط «ربط واتساب»، وبعده «بدء الاستماع»
   // «شغال» = بيسمع فعلًا، أو لسه بيبدأ (ضغط المستخدم دلوقتي) — الزر بيفضل مليان ومقفول
   const startBtn = el('btn-listen-start');
   const active = listening || !!st.pendingStart;
+  startBtn.textContent = linked ? 'بدء الاستماع' : 'ربط واتساب';
   startBtn.classList.toggle('listening', active);
   // قبل الربط مش محتاج مجموعة (ضغطته بتبدأ الربط)، وبعد الربط لازم يختار مجموعة
-  startBtn.disabled = active || (online && !sel.value);
+  startBtn.disabled = active || (linked && !sel.value);
   startBtn.setAttribute('aria-busy', active ? 'true' : 'false');
   el('btn-listen-pause').disabled = !listening;
   el('btn-listen-logout').disabled = !st.running && !online;
   const chip = el('listen-status');
   if (chip) {
     const connecting = st.status === 'connecting';
+    // «متوقف» أحمر في الحالتين: بعد ما الكود يتمسح (مربوط وواقف)، وبعد «إيقاف نهائي».
+    // أخضر = بيسمع أو متصل، أصفر = لسه بيتصل / مش مربوط.
     chip.textContent = listening
       ? 'جاري الاستماع'
-      : (connecting ? 'بيتصل…' : (online ? 'متصل' : (stopped ? 'متوقف' : 'غير متصل')));
-    // غير متصل/بيتصل: شكل محايد زي شيب «غير متصل» القديم
-    chip.classList.toggle('review', !online && !stopped);
+      : (connecting ? 'بيتصل…' : (stopped ? 'متوقف' : (linked ? 'متصل' : 'غير متصل')));
+    chip.className = 'status ' + (listening || (!connecting && !stopped && linked)
+      ? 'approved'
+      : (stopped ? 'deleted' : 'review'));
   }
   // سجل الاستماع: نفس سجل الرفع، وبيظهر بس وقت الاستماع
   const listenLog = el('listen-log-wrap');
@@ -2761,9 +2811,11 @@ function listenPayload(p) {
   const st = state.listen;
   if (!p || !p.ev) return;
   if (p.ev === 'qr') {
+    // كود جديد = مفيش جلسة سارية، فبنرجع لشاشة الكود
     st.qr = p.png ? 'data:image/png;base64,' + p.png : '';
     st.status = 'connecting';
     st.stopped = false;
+    st.linked = false;
     st.pairCode = '';
   } else if (p.ev === 'pair_code') {
     // المستمع رجّع كود 8 خانات: بيتعرض بدل الكود، والمستخدم بيكتبه على الموبايل
@@ -2782,21 +2834,39 @@ function listenPayload(p) {
     if (p.state === 'connected' || p.state === 'listening' || p.state === 'paused') st.loggedOut = false;
     if (p.state === 'logged_out') st.loggedOut = true;
     if (p.state === 'connected') {
-      st.status = 'connected';
+      st.linked = true;
+      st.running = true;
       st.qr = '';
       st.pairCode = '';
       st.pairPhone = '';
       st.pairBusy = false;
       st.groupSent = false;
       if (!demo) tauri.invoke('listen_groups').catch(() => {});
+      if (st.startAfterConnect) {
+        // المستخدم داس «بدء الاستماع» والمستمع كان مقفول: نكمّل استماع على طول
+        st.startAfterConnect = false;
+        st.status = 'connected';
+        const want = (el('listen-group-select').value || (savedGroup() || {}).id || '').trim();
+        if (want) listenStartNow(want);
+        else { st.status = 'offline'; st.stopped = true; }
+      } else {
+        // الربط تم (أو رجع بعد قطة): الشاشة الكاملة على «متوقف» أحمر، والاستماع واقف
+        // لحد ما يدوس «بدء الاستماع».
+        st.status = 'offline';
+        st.stopped = true;
+      }
     } else if (p.state === 'listening') {
+      st.linked = true;
       st.status = 'listening';
       st.running = true;
+      st.stopped = false;
       st.qr = '';
       st.pairCode = '';
     } else if (p.state === 'paused') {
+      st.linked = true;
       st.status = 'connected';
     } else if (p.state === 'logged_out') {
+      st.linked = false;
       st.status = 'logged_out';
       st.qr = '';
       st.pairCode = '';
@@ -2827,10 +2897,12 @@ function listenPayload(p) {
   } else if (p.ev === 'exit') {
     st.running = false;
     st.status = 'offline';
+    st.stopped = true;
     st.qr = '';
     st.pairCode = '';
     st.pairBusy = false;
     st.groupSent = false;
+    st.startAfterConnect = false;
   } else if (p.message) {
     console.log('[listener]', p.message);
   }
@@ -3116,10 +3188,10 @@ function wireEvents() {
   });
   el('btn-listen-start').addEventListener('click', async () => {
     const st = state.listen;
-    const online = st.status === 'connected' || st.status === 'listening';
     if (demo) return toast('وضع المعاينة: الاستماع بيشتغل داخل التطبيق على ويندوز.', true);
-    // الخطوة الأولى: الربط. مفيش مجموعة لسه لأن القائمة بتيجي بعد الاتصال.
-    if (!online) {
+    const group = (el('listen-group-select').value || (savedGroup() || {}).id || '').trim();
+    // مش مربوط: الضغطة بتربط واتساب بس — مفيش مجموعة ولا استماع قبل كده
+    if (!st.linked) {
       st.stopped = false;
       st.running = true;
       st.status = 'connecting';
@@ -3130,34 +3202,36 @@ function wireEvents() {
       } catch (err) {
         st.running = false;
         st.status = 'offline';
+        st.stopped = false;
         renderListen();
         toast('تعذر تشغيل المستمع: ' + err, true);
       }
       return;
     }
-    // الخطوة التانية: اختيار المجموعة بعد ما بقى في اتصال
-    const group = (el('listen-group-select').value || '').trim();
-    if (!group) return toast('اختار المجموعة الأول.', true);
-    // الزر بيدخل حالة «شغال» فورًا مع الضغط (مش مستنيين رد المستمع)،
-    // ولو المستمع رفض بيرجع زي ما كان
-    const before = st.status;
-    st.status = 'listening';
-    st.pendingStart = true;
-    renderListen();
-    try {
-      await tauri.invoke('listen_set_group', { group });
-      st.groupSent = true;
-      const picked = (st.groups || []).find((x) => x.id === group);
-      await rememberGroup(group, picked ? picked.name : '');
+    // مربوط والمستمع مقفول (بعد «إيقاف نهائي»): نشغّله ونبدأ استماع بنفس الضغطة.
+    // الجلسة سارية، فمفيش كود جديد — بنستنى رسالة الاتصال وبعدها نبدأ على طول.
+    if (!st.running) {
+      if (!group) return toast('اختار المجموعة الأول.', true);
+      st.startAfterConnect = true;
+      st.pendingStart = true;
+      st.stopped = false;
+      st.status = 'connecting';
       renderListen();
-      toast('المستمع شغال على المجموعة.');
-    } catch (err) {
-      st.pendingStart = false;
-      st.status = before;
-      st.groupSent = false;
-      renderListen();
-      toast('تعذر بدء الاستماع: ' + err, true);
+      try {
+        await tauri.invoke('listen_connect');
+        toast('بيجهّز الاتصال…');
+      } catch (err) {
+        st.startAfterConnect = false;
+        st.pendingStart = false;
+        st.status = 'offline';
+        st.stopped = true;
+        renderListen();
+        toast('تعذر تشغيل المستمع: ' + err, true);
+      }
+      return;
     }
+    // مربوط وشغّال: بدء عادي
+    await listenStartNow(group);
   });
   el('btn-listen-pause').addEventListener('click', async () => {
     if (!demo) {
@@ -3200,6 +3274,8 @@ function wireEvents() {
     state.listen.qr = '';
     state.listen.groupSent = false;
     state.listen.loggedOut = true;
+    state.listen.linked = false;
+    state.listen.stopped = false;
     renderListen();
     toast('تم تسجيل الخروج. المرة الجاية هيظهر كود جديد.');
   });
