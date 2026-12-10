@@ -155,6 +155,8 @@ pub struct Browser {
     next_id: i64,
     pub port: u16,
     pub headless: bool,
+    /// أكواد صفحة السجلات قبل أول سجل في الدفعة (بتتقرا مرة واحدة، من غير تنقّل).
+    before_codes: Option<Vec<String>>,
 }
 
 impl Drop for Browser {
@@ -244,6 +246,7 @@ impl Browser {
             next_id: 0,
             port,
             headless,
+            before_codes: None,
         };
         b.set_timeout(Duration::from_secs(180));
         b.call("Page.enable", json!({}))?;
@@ -457,14 +460,17 @@ impl Browser {
     }
 
     pub fn upload(&mut self, record: &Value, on_behalf: &str, first: bool, last: bool, cancel: &AtomicBool) -> Result<Value, String> {
-        // صورة بأكواد صفحة السجلات قبل الرفع: الكود الجديد = اللي يظهر بعد الحفظ.
-        let before: Vec<String> = self
-            .list_rows()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(c, _)| crate::site::norm_code(&c))
-            .collect();
-        self.navigate(&format!("{}/sacrifices/create", site()))?;
+        // صفحة الإنشاء: بنتنقل بس للسجل الأول، أو لو الصفحة الحالية مش عليها.
+        // بعد «حفظ و إضافة آخر» الموقع بيسيب فورم جديد على نفس الصفحة، فمفيش
+        // داعي نتنقل ولا نرجع لصفحة السجلات بين السجلات.
+        let on_create = self
+            .eval("location.pathname")
+            .ok()
+            .and_then(|v| v.as_str().map(|p| p.contains("/sacrifices/create")))
+            .unwrap_or(false);
+        if first || !on_create {
+            self.navigate(&format!("{}/sacrifices/create", site()))?;
+        }
         // لو الموقع رجّعنا لصفحة الدخول (الجلسة خلصت) بنقول للواجهة تسجّل دخول
         // بدل ما نحاول نعبّي صفحة الإنشاء
         if let Ok(v) = self.eval("location.pathname") {
@@ -473,6 +479,21 @@ impl Browser {
             }
         }
         self.install()?;
+        // صورة بأكواد صفحة السجلات قبل الرفع: الكود الجديد = اللي يظهر بعد الحفظ.
+        // بتتاخد مرة واحدة في أول الدفعة، من غير ما نسيب الصفحة (fetch جوه الصفحة)،
+        // وبعد ما نتأكد إننا على أصل الموقع عشان الـfetch يشتغل.
+        if first || self.before_codes.is_none() {
+            // لو القراءة فشلت بنسيبها None عشان نحاول تاني في السجل اللي بعده،
+            // بدل ما نسجّل صورة فاضية وكل الصفوف تبان جديدة.
+            if let Ok(rows) = self.remote_rows() {
+                let codes: Vec<String> = rows
+                    .into_iter()
+                    .map(|(c, _)| crate::site::norm_code(&c))
+                    .collect();
+                self.before_codes = Some(codes);
+            }
+        }
+        let before: Vec<String> = self.before_codes.clone().unwrap_or_default();
         // خريطة التصنيف نفسها اللي البايثون بيطبقها قبل ما يدور على الخيار
         let rec = mapped_category(record);
         let script = format!(
@@ -490,24 +511,21 @@ impl Browser {
         // جاهز. لو الحالتين مظهرّوش في 15 ثانية السجل بيتخطى بدل ما نعلّق.
         let mut prefill_code = String::new();
         if !first {
-            let wait_until = Instant::now() + Duration::from_secs(15);
-            let mut seen = false;
-            while Instant::now() < wait_until {
+            let (mut seen, mut value) = self.wait_code_ready(15, cancel);
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(json!({ "ok": false, "submitted": false, "message": "توقف قبل الحفظ." }));
+            }
+            if !seen {
+                // الفورم اللي بعد «حفظ و إضافة آخر» مش جاهز؟ بنرجع لتحميل صفحة
+                // الإنشاء زي الأول (احتياطي، للسجل ده بس) بدل ما نتخطى السجل.
+                self.navigate(&format!("{}/sacrifices/create", site()))?;
+                self.install()?;
+                let again = self.wait_code_ready(15, cancel);
+                seen = again.0;
+                value = again.1;
                 if cancel.load(Ordering::SeqCst) {
                     return Ok(json!({ "ok": false, "submitted": false, "message": "توقف قبل الحفظ." }));
                 }
-                if let Ok(st) = self.eval("window.__donorsCodeState ? window.__donorsCodeState() : {}") {
-                    let ready = st.get("ready").and_then(|b| b.as_bool()).unwrap_or(false);
-                    let value = st.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    if ready {
-                        if !value.is_empty() {
-                            prefill_code = value;
-                        }
-                        seen = true;
-                        break;
-                    }
-                }
-                std::thread::sleep(Duration::from_millis(500));
             }
             if !seen {
                 return Ok(json!({
@@ -515,6 +533,9 @@ impl Browser {
                     "submitted": false,
                     "message": "لا رسالة «سيتم توليد الكود تلقائياً» ولا خانة كود جاهزة خلال 15 ثانية، لذا تم تخطي هذا السجل."
                 }));
+            }
+            if !value.is_empty() {
+                prefill_code = value;
             }
         }
         // الزرار بنصه بالظبط: «حفظ و إضافة آخر» لكل سجل، و«حفظ» للسجل الأخير
@@ -591,6 +612,9 @@ impl Browser {
                 }
             }
         }
+        // لو الحفظ عمل تحميل للصفحة (مستند جديد)، الدوال اللي حقنّاها راحت —
+        // بنعيد حقنها عشان السجل اللي بعده يلاقيها. الحقن بيتكرر بأمان.
+        let _ = self.install();
         let text = self
             .eval("(document.body && document.body.innerText || '').slice(0, 600)")
             .unwrap_or(Value::Null);
@@ -643,6 +667,10 @@ impl Browser {
                     .join(" و")
             })
             .unwrap_or_default();
+        // آخر سجل في الدفعة: الصورة بتتصفّر عشان الدفعة اللي بعدها تاخد صورة جديدة.
+        if last {
+            self.before_codes = None;
+        }
         Ok(json!({
             "ok": !bad,
             "settled": settled,
@@ -688,11 +716,61 @@ impl Browser {
             .unwrap_or(Value::Null)
     }
 
+    /// بيستنى الفورم يبقى جاهز للحفظ: رسالة «سيتم توليد الكود تلقائياً» أو خانة
+    /// كود جاهزة بقيمة من الموقع. بيرجّع (جاهز؟، قيمة الكود لو موجودة).
+    fn wait_code_ready(&mut self, secs: u64, cancel: &AtomicBool) -> (bool, String) {
+        let until = Instant::now() + Duration::from_secs(secs);
+        while Instant::now() < until {
+            if cancel.load(Ordering::SeqCst) {
+                return (false, String::new());
+            }
+            if let Ok(st) = self.eval("window.__donorsCodeState ? window.__donorsCodeState() : {}") {
+                let ready = st.get("ready").and_then(|b| b.as_bool()).unwrap_or(false);
+                if ready {
+                    let value = st.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    return (true, value);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        (false, String::new())
+    }
+
+    /// صفوف صفحة السجلات من غير ما نسيب صفحة الإنشاء: fetch جوه الصفحة نفسها.
+    fn remote_rows(&mut self) -> Result<Vec<(String, String)>, String> {
+        let v = self.eval(
+            "window.__donorsRowsRemote ? window.__donorsRowsRemote() : { ok: false, error: 'سكربت الصفحة مش محقون.' }",
+        )?;
+        if v.get("ok").and_then(|b| b.as_bool()) != Some(true) {
+            let why = v.get("error").and_then(|e| e.as_str()).unwrap_or("فشل قراءة صفحة السجلات.");
+            return Err(why.to_string());
+        }
+        let mut out: Vec<(String, String)> = Vec::new();
+        for row in v.get("rows").and_then(|r| r.as_array()).cloned().unwrap_or_default() {
+            let code = row
+                .get("code")
+                .and_then(|c| c.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let text = row.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string();
+            if !code.is_empty() {
+                out.push((code, text));
+            }
+        }
+        Ok(out)
+    }
+
     /// كود الموقع للسجل اللي لسه اترفع: الفرق بين أكواد صفحة السجلات قبل وبعد
     /// الحفظ. بيتقري من صفحة السجلات بس، لأن صفحة الإنشاء فيها كود معاينة مش
     /// كود السجل. لو مش واضح بيرجّع None (مبنخمّنش).
     fn match_new_code(&mut self, before: &[String], record: &Value) -> Option<String> {
-        let rows = self.list_rows().ok()?;
+        // القراءة من غير ما نسيب صفحة الإنشاء؛ لو فشلت (أو رجعت فاضية) بنرجع
+        // للطريقة القديمة اللي بتنقّل لصفحة السجلات كاحتياطي أخير.
+        let rows = match self.remote_rows() {
+            Ok(rows) if !rows.is_empty() => rows,
+            _ => self.list_rows().ok()?,
+        };
         let fresh: Vec<(String, String)> = rows
             .into_iter()
             .filter(|(c, _)| !before.contains(&crate::site::norm_code(c)))

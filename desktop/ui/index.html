@@ -325,12 +325,28 @@
           <div class="card">
             <h2>حساب الموقع</h2>
             <p class="muted">يُحفظ الحساب في الإعدادات على جهازك، وهو غير مكتوب داخل البرنامج.</p>
-            <div class="field"><label for="site-user">اسم المستخدم</label><input id="site-user" type="text" autocomplete="off" dir="ltr"></div>
-            <div class="field"><label for="site-pass">كلمة المرور</label><input id="site-pass" type="password" autocomplete="off" dir="ltr"></div>
-            <div class="row-end">
-              <button id="btn-site-login" class="secondary">دخول الموقع</button>
-              <button id="btn-site-logout" class="secondary" hidden>إلغاء الاتصال</button>
-              <span id="site-state" class="muted small-note">لم يتم تسجيل الدخول بعد.</span>
+            <!-- قبل الدخول: خانات الدخول -->
+            <div id="site-login-form">
+              <div class="field"><label for="site-user">اسم المستخدم أو البريد الإلكتروني</label>
+                <input id="site-user" type="text" autocomplete="username" dir="ltr"></div>
+              <div class="field"><label for="site-pass">كلمة المرور</label>
+                <input id="site-pass" type="password" autocomplete="current-password" dir="ltr"></div>
+              <div class="row-end">
+                <button id="btn-site-login" class="primary">تسجيل الدخول</button>
+                <span id="site-state" class="muted small-note">لم يتم تسجيل الدخول بعد.</span>
+              </div>
+            </div>
+            <!-- بعد الدخول: حالة الاتصال وبيانات الحساب وزرار الخروج -->
+            <div id="site-connected" class="site-connected" hidden>
+              <div class="site-account">
+                <span class="status approved">متصل</span>
+                <span class="site-account-label">الحساب</span>
+                <strong id="site-account-name" dir="ltr">—</strong>
+              </div>
+              <p class="site-account-note muted small-note">تم تسجيل الدخول إلى الموقع بهذا الحساب.</p>
+              <div class="row-end">
+                <button id="btn-site-logout" class="secondary">تسجيل الخروج</button>
+              </div>
             </div>
           </div>
           <div class="card">

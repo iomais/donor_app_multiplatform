@@ -588,6 +588,14 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .upload-log .dim { color: #8b93a1; }
 .upload-log .empty { color: #6b7280; }
 #site-state { margin-inline-start: 8px; }
+/* قسم حساب الموقع في الإعدادات: بعد الدخول بيبقى حالة «متصل» + بيانات الحساب */
+.site-connected { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--green-soft); }
+.site-connected[hidden] { display: none; }
+.site-account { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--ink); }
+.site-account-label { color: var(--muted); font-size: 13px; }
+.site-account strong { font-weight: 700; color: var(--green-dark); }
+.site-account-note { margin: 0; }
 
 /* تبويب الرفع: مربعات الاختيار */
 .checks { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 4px 0 12px; }

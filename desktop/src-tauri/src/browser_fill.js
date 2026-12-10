@@ -315,10 +315,12 @@ window.__donorsErrors = function () {
 };
 
 // صفوف صفحة السجلات: الـ id والكود ونص الصف (للمقارنة بالكود).
-window.__donorsRows = function () {
+// root = مستند الصفحة الحالية، أو مستند متحلل من HTML جاي من fetch (من غير تنقل).
+window.__donorsRowsFrom = function (root) {
+  const doc = root || document;
   const els = new Set();
-  document.querySelectorAll('table tr').forEach((tr) => { if (tr.querySelector('td')) els.add(tr); });
-  document.querySelectorAll('form[action*="sacrifices/"]').forEach((f) => {
+  doc.querySelectorAll('table tr').forEach((tr) => { if (tr.querySelector('td')) els.add(tr); });
+  doc.querySelectorAll('form[action*="sacrifices/"]').forEach((f) => {
     els.add(f.closest('tr') || f.parentElement || f);
   });
   // أسماء المتبرعين لكل صف: من نفس مصدر الكور (props بتاعة Inertia)، مش من
@@ -326,7 +328,7 @@ window.__donorsRows = function () {
   const namesById = (() => {
     const map = {};
     try {
-      const el = document.querySelector('[data-page]') || document.getElementById('app');
+      const el = doc.querySelector('[data-page]') || doc.getElementById('app');
       const page = JSON.parse((el && el.getAttribute('data-page')) || '{}');
       const sac = page && page.props ? page.props.sacrifices : null;
       const list = Array.isArray(sac) ? sac : (sac && Array.isArray(sac.data) ? sac.data : []);
@@ -346,16 +348,71 @@ window.__donorsRows = function () {
       const m = a ? /sacrifices\/(\d+)/.exec(a.getAttribute('href') || '') : null;
       if (m) id = m[1];
     }
-    const cells = row.querySelectorAll ? Array.from(row.querySelectorAll('td')).map((td) => (td.innerText || '').trim()) : [];
+    const cells = row.querySelectorAll ? Array.from(row.querySelectorAll('td')).map((td) => (td.innerText || td.textContent || '').trim()) : [];
     const inp = row.querySelector ? row.querySelector('input[name="code"]') : null;
     return {
       id,
       code: inp ? String(inp.value || '').trim() : (cells[0] || ''),
       names: namesById[String(id)] || '',
       cells,
-      text: row.innerText || '',
+      // المستند المتحلل مالوش layout، فـinnerText بيرجع فاضي — بنرجع لـtextContent
+      text: row.innerText || row.textContent || '',
     };
   });
+};
+
+window.__donorsRows = function () {
+  return window.__donorsRowsFrom(document);
+};
+
+// صفوف السجلات من props بتاعة Inertia (data-page) — دي الحاجة اللي بتيجي فعلاً
+// في HTML صفحة السجلات: الجدول نفسه بيترسم بالجافاسكريبت، فالـHTML الخام مالوش
+// صفوف. كل سجل في props فيه id وcode وdonors_names.
+window.__donorsRowsFromProps = function (root) {
+  const doc = root || document;
+  try {
+    const el = doc.querySelector('[data-page]') || doc.getElementById('app');
+    if (!el) return [];
+    const page = JSON.parse(el.getAttribute('data-page') || '{}');
+    const sac = page && page.props ? page.props.sacrifices : null;
+    const list = Array.isArray(sac) ? sac : (sac && Array.isArray(sac.data) ? sac.data : []);
+    return list.map((r) => {
+      const code = String(r && r.code != null ? r.code : '').trim();
+      const names = String(r && r.donors_names != null ? r.donors_names : '').trim();
+      return {
+        id: String(r && r.id != null ? r.id : ''),
+        code: code,
+        names: names,
+        cells: [],
+        text: (code + ' ' + names).trim(),
+      };
+    });
+  } catch (e) {
+    return [];
+  }
+};
+
+// نفس صفوف صفحة السجلات بس من غير ما نسيب صفحة الإنشاء: بنجيب /sacrifices
+// بـfetch (نفس الأصل وبكوكيز الجلسة) ونقرا الـprops من الرد. الحذف أصلًا
+// بيستخدم fetch نفس الأصل، فده مسار شغال في التطبيق.
+window.__donorsRowsRemote = async function () {
+  try {
+    const res = await fetch('/sacrifices', { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+    if (!res || !res.ok) return { ok: false, error: 'HTTP ' + (res ? res.status : '?') };
+    const html = await res.text();
+    if (!html || html.length < 200) return { ok: false, error: 'رد فاضي من صفحة السجلات.' };
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    // props الأول (دي اللي فيها الأكواد)، والجدول كاحتياطي لو الصفحة اتغيّرت
+    let rows = window.__donorsRowsFromProps(doc);
+    if (!rows.length) rows = window.__donorsRowsFrom(doc);
+    // الجلسة خلصت؟ صفحة الدخول فيها خانة كلمة مرور ومفيش سجلات
+    if (!rows.length && doc.querySelector('input[type="password"]')) {
+      return { ok: false, error: 'NEEDS_LOGIN:صفحة السجلات رجّعت شاشة الدخول.' };
+    }
+    return { ok: true, rows: rows };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
 };
 
 // حذف كل الصفوف اللي على الموقع من صفحة السجلات.

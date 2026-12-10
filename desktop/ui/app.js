@@ -2230,9 +2230,21 @@ function siteCreds() {
 }
 
 // حالة الاتصال بالموقع: نص الحالة + زر إلغاء الاتصال
+// قسم «حساب الموقع» في الإعدادات: قبل الدخول = خانات الدخول، وبعد الاتصال =
+// حالة «متصل» + بيانات الحساب + زرار الخروج.
 function setSiteConnected(on) {
-  el('site-state').textContent = on ? 'متصل بالموقع.' : 'لم يتم تسجيل الدخول بعد.';
-  el('btn-site-logout').hidden = !on;
+  const form = el('site-login-form');
+  const box = el('site-connected');
+  if (form) form.hidden = !!on;
+  if (box) box.hidden = !on;
+  if (el('btn-site-logout')) el('btn-site-logout').hidden = !on;
+  const name = el('site-account-name');
+  if (name) {
+    const opts = state.options || {};
+    const user = (el('site-user').value || opts.site_user || '').trim();
+    name.textContent = user || '—';
+  }
+  if (el('site-state')) el('site-state').textContent = on ? 'متصل بالموقع.' : 'لم يتم تسجيل الدخول بعد.';
 }
 
 // عند فتح التطبيق: بنشوف الجلسة المحفوظة من غير ما نطلب دخول
