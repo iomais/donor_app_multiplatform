@@ -3817,11 +3817,12 @@ async function doImport(file) {
 
 async function archiveRecords() {
   if (!state.records.length) return toast('لا توجد سجلات للأرشفة.', true);
-  if (!confirm('أرشفة كل السجلات غير المحذوفة ونقلها لملف الأرشيف؟')) return;
+  if (!confirm('أرشفة كل السجلات ونقلها لملف الأرشيف (بما فيها السجلات المحذوفة)؟')) return;
   if (demo) return toast('الأرشفة تعمل داخل التطبيق على ويندوز.');
   const result = await tauri.invoke('archive_records');
   state.records = result.records;
-  toast('تمت الأرشفة في: ' + result.path);
+  const archived = Number(result.archived || 0);
+  toast('تمت أرشفة ' + arCount(archived, 'سجل واحد', 'سجلين', 'سجلات', 'سجلًا') + ' في: ' + result.path);
   renderRecords();
 }
 

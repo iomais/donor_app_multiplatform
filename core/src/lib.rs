@@ -124,19 +124,14 @@ impl Store {
         Ok((records, added))
     }
 
-    /// أرشفة: بينقل السجلات المعتمدة لم لف archive.json وبيرجع مسار الملف.
+    /// أرشفة: بينقل **كل** السجلات لملف archive.json — بما فيها المحذوفة —
+    /// وبيرجع اللي فضل في ملف السجلات (فاضي) ومسار ملف الأرشيف.
     pub fn archive(&self, records: &[Value]) -> Result<(Vec<Value>, String), String> {
         let mut archived = load_list(&self.archive_path())?;
-        let mut kept: Vec<Value> = Vec::new();
-        for rec in records {
-            if status_of(rec) == STATUS_DELETED {
-                kept.push(rec.clone());
-            } else {
-                archived.push(rec.clone());
-            }
-        }
+        archived.extend(records.iter().cloned());
         let body = serde_json::to_string_pretty(&Value::Array(archived)).map_err(|e| e.to_string())?;
         fs::write(self.archive_path(), body).map_err(|e| format!("تعذر الأرشفة: {e}"))?;
+        let kept: Vec<Value> = Vec::new();
         self.save(&kept)?;
         Ok((kept, self.archive_path().to_string_lossy().to_string()))
     }

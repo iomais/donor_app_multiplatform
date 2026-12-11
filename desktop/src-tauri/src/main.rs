@@ -293,8 +293,11 @@ fn import_records(state: tauri::State<'_, AppState>, text: String) -> Result<Val
 fn archive_records(state: tauri::State<'_, AppState>) -> Result<Value, String> {
     let store = state.store.lock().map_err(|e| e.to_string())?;
     let records = store.load()?;
+    let total = records.len();
     let (kept, path) = store.archive(&records)?;
-    Ok(json!({ "path": path, "records": kept }))
+    // عدد اللي اتنقل للأرشيف، عشان الواجهة تقوله للمستخدم
+    let archived = total.saturating_sub(kept.len());
+    Ok(json!({ "path": path, "records": kept, "archived": archived }))
 }
 
 #[tauri::command]
