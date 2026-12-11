@@ -186,6 +186,10 @@ fn canon_t1(t1: &str) -> String {
 }
 
 fn fix_name_word(w: &str) -> String {
+    // «إأحمد» / «أإحمد» = همزة مكررة في أول الاسم
+    if let Some(rest) = w.strip_prefix("إأ").or_else(|| w.strip_prefix("أإ")) {
+        return rest.to_string();
+    }
     if is_match(regexes::abdullah_typo_re(), &norm(w)) {
         return "عبدالله".to_string();
     }
