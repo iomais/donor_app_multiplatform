@@ -1142,8 +1142,21 @@ pub fn on_behalf_text(record: &Value) -> String {
     parts.join(" ")
 }
 
-/// نفس `d.get("gender","ذكر") == "ذكر"`.
+/// نوع المتبرع بنفس ترتيب الواجهة: `hint` الأول (نوع الاسم من اللقب أو من
+/// ذاكرة الأسماء)، وبعده `gender`، وأخيرًا الفاضي = ذكر (default).
+/// نفس قاعدة `genderValue` في مسار المتصفح (`browser_fill.js`).
 fn gender_code(donor: &Value) -> String {
+    let hint = donor
+        .get("hint")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    if hint == "أنثى" {
+        return "2".to_string();
+    }
+    if hint == "ذكر" {
+        return "1".to_string();
+    }
     match donor.get("gender") {
         None | Some(Value::Null) => "1".to_string(),
         Some(v) => {
@@ -1321,6 +1334,31 @@ mod tests {
             get("on_behalf"),
             "أضحية بنية الوالد عن كلا من الحاج محمد المغفور بإذن الله"
         );
+    }
+
+    #[test]
+    fn gender_follows_hint_first() {
+        let c = SiteClient::new("u", "p");
+        let rec = json!({
+            "category": "ذبائح امه واحده",
+            "animal": "خروف",
+            "purpose": "صدقة",
+            "donors": [
+                {"name": "زينب محمد", "gender": "", "hint": "أنثى"},
+                {"name": "أحمد عبدالله", "gender": "", "hint": ""},
+                {"name": "منى", "gender": "أنثى", "hint": ""}
+            ]
+        });
+        let p = build_payload(&rec, "TOK", &c);
+        let get = |k: &str| {
+            p.iter()
+                .find(|(kk, _)| kk == k)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        assert_eq!(get("donors[0][gender]"), "2");
+        assert_eq!(get("donors[1][gender]"), "1");
+        assert_eq!(get("donors[2][gender]"), "2");
     }
 
     #[test]
