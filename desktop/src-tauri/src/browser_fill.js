@@ -136,8 +136,13 @@ window.__donorsUpload = async function (rec, onBehalf) {
     }
     return fn();
   };
-  // النوع: ذكر = 1 وأنثى = 2. الفاضي بيعتبر ذكر زي البايثون (default).
+  // النوع: ذكر = 1 وأنثى = 2. بنقراه بنفس ترتيب الواجهة: hint الأول (المحلل
+  // بيحط فيه نوع الاسم من اللقب أو من ذاكرة الأسماء)، وبعده حقل gender،
+  // وأخيرًا الفاضي = ذكر زي البايثون (default).
   const genderValue = (d) => {
+    const h = String(d && d.hint != null ? d.hint : '').trim();
+    if (h === 'أنثى') return '2';
+    if (h === 'ذكر') return '1';
     const g = String(d && d.gender != null ? d.gender : '').trim();
     return (g === '' || g === 'ذكر' || g === 'm' || g === 'male') ? '1' : '2';
   };
