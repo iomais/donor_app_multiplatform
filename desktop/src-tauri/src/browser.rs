@@ -587,7 +587,14 @@ impl Browser {
   return s ? String(s.innerText || '').trim() : '';
 })()"#;
         let mut duplicate_date = String::new();
+        // إيقاف جاله بعد ما الحفظ اتبعت: بنقف على طول بدل ما نكمل استعلام
+        // لحد 45 ثانية، وبترجع حالة واضحة إن السجل اتبعت والكود ماتقريش.
+        let mut stopped_after_submit = false;
         while Instant::now() < deadline {
+            if cancel.load(Ordering::SeqCst) {
+                stopped_after_submit = true;
+                break;
+            }
             std::thread::sleep(Duration::from_millis(400));
             tries += 1;
             if let Ok(url) = self.eval("location.href") {
@@ -618,6 +625,24 @@ impl Browser {
                     }
                 }
             }
+        }
+        if stopped_after_submit {
+            // مفيش قراءة كود ولا قراءة صفحة بعد الإيقاف: الحفظ اتبعت خلاص،
+            // بس مش عارفين الموقع عمل إيه ولا الكود اللي طلع.
+            if last {
+                self.before_codes = None;
+            }
+            return Ok(json!({
+                "ok": true,
+                "settled": false,
+                "stopped_after_submit": true,
+                "message": "الإيقاف جاله بعد إرسال الحفظ وقبل التأكد من الموقع وقراءة الكود — راجع السجل على الموقع.",
+                "missing": v.get("missing").cloned().unwrap_or(Value::Null),
+                "duplicate_accepted": accepted_duplicate,
+                "duplicate_date": duplicate_date,
+                "submit_button": submit_button,
+                "site_code": Value::Null,
+            }));
         }
         // لو الموقع رجّعنا لصفحة تانية بعد الحفظ (مش صفحة الإضافة)، بنرجع
         // لصفحة الإضافة على طول قبل قراءة الكود — من غير أي قراءة زيادة.

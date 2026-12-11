@@ -2876,6 +2876,7 @@ async function uploadStart() {
   let done = 0;
   let ok = 0;
   let bad = 0;
+  let stoppedAfter = 0;
   let needLogin = false;
   for (const rec of list) {
     if (upload.stop) {
@@ -2896,6 +2897,16 @@ async function uploadStart() {
       }
       const res = await tauri.invoke('site_upload_one', { record: rec, user, pass, engine: eng.engine, headless: eng.headless, first: done === 1, last: done === list.length });
       if (res && res.ok) {
+        // إيقاف جاله بعد ما الحفظ اتبعت: السجل اتبعت للموقع بس الكود ماتقريش.
+        // بنسجّله «مرفوع» ونقول الحالة بصراحة بدل ما يبان نجاح عادي.
+        if (res.stopped_after_submit) {
+          const stopCode = String(rec.code || '').trim();
+          state.records = await tauri.invoke('set_status', { code: stopCode, status: 'مرفوع' });
+          ok += 1;
+          stoppedAfter += 1;
+          uploadLog('⏹ سجل ' + pos + ' (كود ' + stopCode + '): اتبعت حفظه للموقع، والإيقاف جاله قبل قراءة كود الموقع — راجع السجل على الموقع.', 'bad');
+          continue;
+        }
         // الموقع (في مسار المتصفح) بيولّد كوده بنفسه: بنكتبه مكان الكود المحلي
         let code = String(rec.code || '').trim();
         const siteCode = res.site_code ? String(res.site_code).trim() : '';
@@ -2941,10 +2952,12 @@ async function uploadStart() {
     uploadLog('=== توقف الرفع: لا يوجد تسجيل دخول للموقع ===', 'bad');
     return toast('توقف الرفع: سجّل الدخول إلى الموقع من تبويب الرفع ثم ابدأ مرة أخرى.', true);
   }
-  el('upload-progress').textContent = 'انتهى: ' + ok + ' ناجح، ' + bad + ' فاشل.';
+  el('upload-progress').textContent = 'انتهى: ' + ok + ' ناجح، ' + bad + ' فاشل.' +
+    (stoppedAfter ? ' (' + stoppedAfter + ' منهم إيقاف بعد الحفظ)' : '');
   renderUpload();
   uploadLog('=== تم الانتهاء: رُفع ' + ok + ' من ' + list.length + ' ===');
-  toast('انتهى الرفع: ' + ok + ' ناجح، ' + bad + ' فاشل.', bad > 0);
+  toast('انتهى الرفع: ' + ok + ' ناجح، ' + bad + ' فاشل.' +
+    (stoppedAfter ? ' (' + stoppedAfter + ' إيقاف بعد الحفظ — راجعهم على الموقع)' : ''), bad > 0);
 }
 
 function uploadStop() {

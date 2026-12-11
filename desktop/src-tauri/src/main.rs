@@ -500,6 +500,7 @@ async fn site_upload_one(
                 Ok(json!({ "ok": ok, "code": code,
                     "site_code": if ok && has_site_code { site_code } else { Value::Null },
                     "duplicate_log": dup_log,
+                    "stopped_after_submit": v.get("stopped_after_submit").and_then(|b| b.as_bool()).unwrap_or(false),
                     "reason": if ok { Value::Null } else { v.get("message").cloned().unwrap_or(json!("رفض الموقع السجل.")) },
                     "detail": v }))
             }
@@ -612,9 +613,12 @@ fn site_cancel(
 }
 
 /// إغلاق المتصفح اللي شغّله البرنامج (بيتنادى عند الإيقاف وعند الخروج).
+/// أمر غير متزامن: القفل بيتاخد جوّه السجل الشغال، فلو استنيناه على الـ main
+/// thread الواجهة بتتجمد لحد ما السجل يخلص. بنستناه على thread منفصل.
 #[tauri::command]
-fn site_browser_stop(br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>) -> Result<Value, String> {
-    br.stop();
+async fn site_browser_stop(br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>) -> Result<Value, String> {
+    let arc = br.inner().clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || arc.stop()).await;
     Ok(json!({ "stopped": true }))
 }
 
