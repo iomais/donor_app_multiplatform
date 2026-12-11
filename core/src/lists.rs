@@ -205,6 +205,8 @@ pub const TITLE2: &[&str] = &[
     "الكابتن",
     "الطفل",
     "الطفلة",
+    "المستشار",
+    "المستشارة",
 ];
 /// أنواع الذبائح وأرقامها على الموقع (ANIMAL_NAME_TO_ID).
 pub const ANIMALS: &[(&str, &str)] = &[
@@ -394,7 +396,7 @@ mod tests {
         assert_eq!(INTENTIONS.len(), 13);
         assert_eq!(TITLES.len(), 18);
         assert_eq!(PROFESSIONS.len(), 11);
-        assert_eq!(TITLE2.len(), 11);
+        assert_eq!(TITLE2.len(), 13);
         assert_eq!(ANIMALS.len(), 5);
         assert_eq!(ANIMAL_TYPES.len(), 3);
         assert_eq!(PURPOSES.len(), 12);

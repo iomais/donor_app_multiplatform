@@ -176,7 +176,8 @@ pub fn fix_intention(t: &str) -> String {
     s
 }
 
-/// النوايا المستخرجة من دعاء، مترتبة بالأولوية ثم بمكانها في النص.
+/// النوايا المستخرجة من دعاء: الشفاء دايمًا الأول، وبعدها الترتيب بمكان النية في النص
+/// زي ما الرسالة وصلت (مش بأولوية الحفظ).
 pub fn pick_dua_intentions(text_n: &str) -> Vec<String> {
     const MAP: [(&[&str], &str, u8); 10] = [
         (&["شفاء", "يشفي", "شفا", "يشاف"], "الشفاء", 0),
@@ -198,16 +199,18 @@ pub fn pick_dua_intentions(text_n: &str) -> Vec<String> {
         (&["يرزق", "رزق"], "زيادة الرزق", 3),
         (&["يبارك", "بركه", "بارك"], "البركة", 3),
     ];
-    let mut found: Vec<(u8, usize, String)> = Vec::new();
+    let mut found: Vec<(u8, usize, usize, String)> = Vec::new();
     for (idx, (keys, lab, tier)) in MAP.iter().enumerate() {
         let pos: Vec<usize> = keys.iter().filter_map(|k| text_n.find(k)).collect();
         if let Some(min) = pos.iter().copied().min() {
-            let order = if *tier == 2 { min } else { idx };
-            found.push((*tier, order, lab.to_string()));
+            // الأولوية بقت للشفاء بس (0)، والباقي كله بمكانه في النص (1).
+            // «ينجيه ويشفيه ويحفظه» = الشفاء والنجاة، مش الشفاء والحفظ.
+            let rank = if *tier == 0 { 0 } else { 1 };
+            found.push((rank, min, idx, lab.to_string()));
         }
     }
     found.sort();
-    found.into_iter().map(|(_, _, lab)| lab).collect()
+    found.into_iter().map(|(_, _, _, lab)| lab).collect()
 }
 
 /// هل السطر دعاء؟
