@@ -58,3 +58,17 @@ fn lkull_man_without_separator_is_not_a_terminator() {
     let names: Vec<String> = res.records[0].donors.iter().map(|d| d.name.clone()).collect();
     assert_eq!(names, vec!["نجاة ابو النور أمين"]);
 }
+
+#[test]
+fn man_before_a_name_still_converts_to_an() {
+    // «من» مكتوبة مكان «عن» قبل الاسم (ومعاها غلطة «إأ»): لازم تتحوّل لـ«عن»
+    // والاسم يفضل متبرع، وميروحش أي حاجة في الملاحظات.
+    let msg = "1️⃣ خروف صدقة بالإطعام من إأحمد عبدالله";
+    let res = parse_all(msg, 1, &ParseSettings::default(), &Memory::default());
+    assert_eq!(res.records.len(), 1, "المفروض سجل واحد");
+    let r = &res.records[0];
+    assert_eq!(r.intention, "", "النية المفروض تفضل فاضية: {:?}", r.intention);
+    assert!(r.notes.is_empty(), "الملاحظات المفروض تفضل فاضية: {:?}", r.notes);
+    let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();
+    assert_eq!(names, vec!["أحمد عبدالله"]);
+}

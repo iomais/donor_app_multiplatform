@@ -145,6 +145,11 @@ fn trim_word(t: &str) -> &str {
     t.trim_matches(|c| ".,،:;()-".contains(c))
 }
 
+/// آخر كلمة قبل «من» (بعد التنظيف).
+fn min_word_before(t: &str) -> &str {
+    t.split_whitespace().last().map(trim_word).unwrap_or("")
+}
+
 /// «من» في مكان «عن» -> «عن».
 ///
 /// بتحصل بعد نوع/غرض/إطعام/بنية، أو لما «من» تبقى في آخر سطر العنوان أو سطر
@@ -161,10 +166,14 @@ fn min_to_an(s: &str) -> String {
             let nxt = toks.first().map(|t| trim_word(t)).unwrap_or("");
             let alone = before.trim_matches(|c| " .,،:;-".contains(c)).is_empty() && toks.is_empty();
             let head = min_head_before(before);
+            // «لكل من ...» / «كل من ...»: «من» هنا تبعيض، مش «عن»
+            let blocked = regexes::MIN_BEFORE_BLOCK.contains(&min_word_before(before));
             let ok = if alone {
                 true
+            } else if blocked {
+                false
             } else if head && !nxt.is_empty() {
-                !min_next_stop(nxt)
+                !min_next_stop(nxt) && !regexes::MIN_NEXT_NOT_NAME.contains(&nxt)
             } else if head {
                 // «من» في آخر سطر العنوان والاسم في السطر اللي بعده
                 lines[i + 1..]
@@ -174,7 +183,10 @@ fn min_to_an(s: &str) -> String {
                         norm(next)
                             .split_whitespace()
                             .next()
-                            .map(|w| !min_next_stop(trim_word(w)))
+                            .map(|w| {
+                                let w = trim_word(w);
+                                !min_next_stop(w) && !regexes::MIN_NEXT_NOT_NAME.contains(&w)
+                            })
                             .unwrap_or(false)
                     })
                     .unwrap_or(false)
