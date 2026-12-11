@@ -97,8 +97,8 @@ impl Store {
         Ok(path.to_string_lossy().to_string())
     }
 
-    /// استيراد: كود الملف بيتتجاهل، وكل سجل جديد بياخد كود من نظام التكويد
-    /// المشترك (نفس سلوك الأندرويد).
+    /// استيراد: كود كل سجل في الملف بيتحفظ زي ما هو (وبيتقفل عشان ميتغيّرش)،
+    /// وأي سجل من غير كود بياخد كود من نظام التكويد المشترك.
     pub fn import(&self, text: &str) -> Result<(Vec<Value>, usize), String> {
         let mut incoming = parse_records(text)?;
         let mut records = self.load()?;

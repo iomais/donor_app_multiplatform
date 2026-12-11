@@ -135,7 +135,12 @@ fn save_record(state: tauri::State<'_, AppState>, mut record: Value) -> Result<V
                 .map(|c| c == code)
                 .unwrap_or(false);
             if same {
+                // القفل بيتحفظ: سجل مستورد بكوده يفضل مقفول حتى بعد التعديل
+                let locked = existing.get("code_locked").cloned();
                 *existing = record.clone();
+                if let (Some(flag), Some(obj)) = (locked, existing.as_object_mut()) {
+                    obj.insert("code_locked".into(), flag);
+                }
                 replaced = true;
                 break;
             }

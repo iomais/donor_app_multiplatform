@@ -488,7 +488,9 @@ pub fn sync_record_codes(codes: &Codes, records: &mut [Value], options: &Value) 
             new_code = make_code(codes, rec, &taken, None, true, options);
         } else {
             let uploaded = rec.get("uploaded").and_then(|v| v.as_bool()).unwrap_or(false);
-            if !uploaded {
+            // سجل مستورد بكوده: الكود بيتساب زي ما هو حتى لو البادئة مش بادئة الوكيل
+            let locked = rec.get("code_locked").and_then(|v| v.as_bool()).unwrap_or(false);
+            if !uploaded && !locked {
                 if is_legacy_code(&old) {
                     new_code = make_code(codes, rec, &taken, None, true, options);
                 } else if let Some((pre, dd, _, _)) = parse_new_code(&old) {
@@ -509,7 +511,8 @@ pub fn sync_record_codes(codes: &Codes, records: &mut [Value], options: &Value) 
     changed
 }
 
-/// الاستيراد: كود الملف بيتتجاهل، وكل سجل بياخد كود جديد بيكمل من أول رقم فاضي.
+/// الاستيراد: كود الملف بيتحفظ زي ما هو (وبيتقفل `code_locked` عشان ميتغيّرش
+/// بعد كده)، وأي سجل من غير كود بياخد كود جديد بيكمل من أول رقم فاضي.
 pub fn assign_import_codes(
     codes: &Codes,
     existing: &[Value],
@@ -519,6 +522,15 @@ pub fn assign_import_codes(
     let mut taken: HashSet<String> = existing.iter().map(code_of).filter(|c| !c.is_empty()).collect();
     let mm = today_ddmm()[2..].to_string();
     for rec in fresh.iter_mut() {
+        // كود الملف موجود ومش مكرر؟ بيتحفظ بالحرف وبيتقفل، مش بيتولّد غيره
+        let own = code_of(rec);
+        if !own.is_empty() && !taken.contains(&own) {
+            taken.insert(own);
+            if let Some(obj) = rec.as_object_mut() {
+                obj.insert("code_locked".into(), Value::Bool(true));
+            }
+            continue;
+        }
         let (pre, key) = code_prefix(codes, rec, options, None);
         let agent = agent_code_for(rec, options);
         let mut pool = taken.clone();
@@ -635,6 +647,30 @@ mod tests {
         assert_eq!(codes_now[4], "UW-0412-07"); // المرفوع بيتساب زي ما هو
         // الكود موجود في السجل
         assert!(records[0].get("code").is_some());
+    }
+
+    #[test]
+    fn import_keeps_file_codes_and_locks_them() {
+        let codes = tmp_codes("import");
+        let options = json!({});
+        let existing = vec![json!({"category": "ذبائح امه واحده", "code": "EH-0412-01"})];
+        let mut fresh = vec![
+            json!({"category": "ذبائح امه واحده", "code": "EH-0412-07"}),
+            json!({"category": "ذبائح امه واحده", "code": ""}),
+            json!({"category": "ذبائح امه واحده", "code": "EH-0412-07"}),
+        ];
+        assign_import_codes(&codes, &existing, &mut fresh, &options);
+        // كود الملف بيتحفظ بالحرف وبيتقفل
+        assert_eq!(fresh[0]["code"], "EH-0412-07");
+        assert_eq!(fresh[0]["code_locked"].as_bool(), Some(true));
+        // اللي من غير كود بياخد كود جديد
+        assert!(!fresh[1]["code"].as_str().unwrap().is_empty());
+        // المكرر جوه نفس الملف مابيتسابش مكرر
+        assert_ne!(fresh[2]["code"], "EH-0412-07");
+        // والـsync مابيغيّرش الكود المقفول حتى لو البادئة مش بادئة الوكيل
+        let mut all = vec![json!({"category": "ذبائح امه واحده", "code": "OR-0412-09", "code_locked": true})];
+        sync_record_codes(&codes, &mut all, &options);
+        assert_eq!(all[0]["code"], "OR-0412-09");
     }
 }
 
