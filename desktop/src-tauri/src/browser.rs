@@ -516,6 +516,8 @@ impl Browser {
         // توليد الكود تلقائياً». بس الموقع مش بيولّد تلقائي لكل التصنيفات: في
         // تصنيفات بتسيب خانة كود جاهزة بقيمة من عنده، ودي كمان معناها إن الفورم
         // جاهز. لو الحالتين مظهرّوش في 15 ثانية السجل بيتخطى بدل ما نعلّق.
+        // السجل الأول مش بيتخطى أبدًا (زي البايثون)، بس بيقرا خانة الكود برضه
+        // عشان يبقى عنده نفس شبكة الأمان لو مطابقة الأكواد فشلت.
         let mut prefill_code = String::new();
         if !first {
             let (mut seen, mut value) = self.wait_code_ready(15, cancel);
@@ -540,6 +542,17 @@ impl Browser {
                     "submitted": false,
                     "message": "لا رسالة «سيتم توليد الكود تلقائياً» ولا خانة كود جاهزة خلال 15 ثانية، لذا تم تخطي هذا السجل."
                 }));
+            }
+            if !value.is_empty() {
+                prefill_code = value;
+            }
+        } else {
+            // السجل الأول: زي البايثون مش بنستنى شرط الرسالة ومش بنتخطى السجل،
+            // بس بنقرا خانة الكود بنفس الطريقة عشان يبقى عنده نفس شبكة الأمان
+            // لو مطابقة الأكواد فشلت. القراءة بس، ومن غير أي تخطي.
+            let (_, value) = self.wait_code_ready(5, cancel);
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(json!({ "ok": false, "submitted": false, "message": "توقف قبل الحفظ." }));
             }
             if !value.is_empty() {
                 prefill_code = value;
@@ -826,7 +839,19 @@ impl Browser {
         // مفيش أي تنقّل هنا: لو القراءة فشلت بنرجّع None، واللي بينادي بيقول
         // في اللوج إن كود الموقع ماتحددش. props الأول والجدول احتياطي جوه
         // __donorsRowsRemote نفسها.
-        let rows = self.remote_rows().unwrap_or_default();
+        let rows = match self.remote_rows() {
+            Ok(rows) => rows,
+            // القراءة فشلت: بنسيب الصورة القديمة زي ما هي (مش بنسجّل صورة فاضية)
+            Err(_) => return None,
+        };
+        // الصورة بتتجدّد بعد كل سجل من نفس القراءة: السجل اللي بعده بيقارن
+        // بأكواد الصفحة دلوقتي، فالكود الجديد يبقى واحد بس بدل ما أكواد الدفعة
+        // كلها تتحسب جديدة وتتحوّل المطابقة لأسماء.
+        self.before_codes = Some(
+            rows.iter()
+                .map(|(c, _)| crate::site::norm_code(c))
+                .collect(),
+        );
         let fresh: Vec<(String, String)> = rows
             .into_iter()
             .filter(|(c, _)| !before.contains(&crate::site::norm_code(c)))
