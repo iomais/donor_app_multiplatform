@@ -281,11 +281,21 @@ pub fn parse_record(
         &mut ctx.corrections,
     );
 
-    let purpose = if !late_purpose.is_empty() {
+    let mut purpose = if !late_purpose.is_empty() {
         late_purpose
     } else {
         st.purposes.first().cloned().unwrap_or_default()
     };
+    let mut intention = intention;
+    // «صدقة بالإطعام بنية النذر»: النذر غرض مش نية — الغرض بيبقى «نذر» والنية تفضل
+    // فاضية. باقي الأغراض زي «عقيقة بنية …» مابتتغيّرش، و«نذر» المكتوبة غرض أصلًا
+    // بتفضل زي ما هي.
+    if norm(&purpose) == norm("صدقة")
+        && matches!(norm(&intention).as_str(), "نذر" | "النذر")
+    {
+        purpose = "نذر".to_string();
+        intention = String::new();
+    }
 
     ParsedRecord {
         category,
