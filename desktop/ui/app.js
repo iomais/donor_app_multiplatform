@@ -163,6 +163,17 @@ function totalsOf(records) {
   return totals;
 }
 
+// اللقب الأول للكارت: لقب السجل، ولو فاضي لقب أول متبرع، و«بإذن الله» لأي لقب
+// فيه «المغفور» — نفس قاعدة الكور بالحرف (record_title1 + MARTYR_SUFFIX).
+function cardTitle1(rec) {
+  const r = rec || {};
+  const donors = Array.isArray(r.donors) ? r.donors : [];
+  let t1 = String(r.title1 || '').trim();
+  if (!t1 && donors.length) t1 = String((donors[0] || {}).title1 || '').trim();
+  if (t1 && t1.indexOf('المغفور') >= 0 && t1.indexOf('بإذن') < 0) t1 += ' بإذن الله';
+  return t1;
+}
+
 function cardLines(rec) {
   const lines = [];
   const category = (rec.category || '').trim();
@@ -179,7 +190,7 @@ function cardLines(rec) {
 
   const donors = Array.isArray(rec.donors) ? rec.donors : [];
   if (donors.length) {
-    const title1 = (rec.title1 || '').trim();
+    const title1 = cardTitle1(rec);
     lines.push({ text: 'بالإطعام عن كلٍّ من' + (title1 ? ' ' + title1 : ''), cls: '' });
     donors.forEach((d) => {
       const sook = (d.sook || '').trim();
@@ -775,6 +786,11 @@ function donorRow(donor = {}) {
   // النوع في السجل بيتخزن «ذكر»/«أنثى» (زي المحلل والموقع)، وبنقرا كمان m/f القديمة
   const gRaw = String(donor.gender || '').trim();
   const female = gRaw === 'أنثى' || gRaw === 'f';
+  // اللقب الأول ونوع الاسم اللي جايين من التحليل بيتحفظوا مع الصف: الفورم مالوش
+  // خانة للقب المتبرع، وكانوا بيضيعوا أول ما السجل يتفتح ويتحفظ.
+  row.dataset.title1 = String(donor.title1 || '').trim();
+  row.dataset.hint = String(donor.hint || '').trim();
+  row.dataset.genderRaw = female ? 'أنثى' : (gRaw === 'ذكر' || gRaw === 'm' ? 'ذكر' : '');
   row.innerHTML = `
     <label class="field tiny sook-field"><span>الصك</span><input data-f="sook" readonly value="${escapeHtml(donor.sook || '0')}" /></label>
     <label class="field"><span>التمييز</span><input data-f="title2" data-list="titles2" value="${escapeHtml(donor.title2 || '')}" /></label>
@@ -785,7 +801,7 @@ function donorRow(donor = {}) {
         <button type="button" data-g="ذكر"${female ? '' : ' class="on"'}>ذكر</button>
         <button type="button" data-g="أنثى"${female ? ' class="on"' : ''}>أنثى</button>
       </div>
-      <input type="hidden" data-f="gender" value="${female ? 'أنثى' : 'ذكر'}">
+      <input type="hidden" data-f="gender" value="${escapeHtml(row.dataset.genderRaw)}">
     </div>
     <button type="button" class="icon-btn danger" title="حذف المتبرع">✕</button>`;
   row.querySelector('.icon-btn.danger').addEventListener('click', () => {
@@ -802,6 +818,8 @@ function donorRow(donor = {}) {
   genderBtns.forEach((b) => {
     b.addEventListener('click', () => {
       genderSel.value = b.dataset.g;
+      // اختيار صريح من المستخدم: بيلغي نوع الاسم اللي التحليل استنتجه
+      row.dataset.genderTouched = '1';
       genderBtns.forEach((x) => x.classList.toggle('on', x === b));
       genderSel.dispatchEvent(new Event('change', { bubbles: true }));
     });
@@ -989,12 +1007,21 @@ function trackAdahiSession() {
 
 function formRecord() {
   const form = el('record-form');
-  const donors = [...el('donors-list').children].map((row) => ({
-    sook: state.mode === MODE_ADAHI ? (row.querySelector('[data-f="sook"]').value.trim() === '0' ? '' : row.querySelector('[data-f="sook"]').value.trim()) : '',
-    title2: row.querySelector('[data-f="title2"]').value.trim(),
-    name: row.querySelector('[data-f="name"]').value.trim(),
-    gender: row.querySelector('[data-f="gender"]').value,
-  }));
+  const donors = [...el('donors-list').children].map((row) => {
+    const picked = row.querySelector('[data-f="gender"]').value;
+    const donor = {
+      sook: state.mode === MODE_ADAHI ? (row.querySelector('[data-f="sook"]').value.trim() === '0' ? '' : row.querySelector('[data-f="sook"]').value.trim()) : '',
+      title2: row.querySelector('[data-f="title2"]').value.trim(),
+      name: row.querySelector('[data-f="name"]').value.trim(),
+      // النوع: لو المستخدم اختار بنفسه ناخد اختياره؛ ولو ماختارش (سجل جاي من
+      // التحليل) بيفضل زي ما هو فاضي — مفيش قلب لـ«ذكر» عند الحفظ
+      gender: row.dataset.genderTouched === '1' ? picked : (row.dataset.genderRaw || ''),
+    };
+    // اللقب الأول ونوع الاسم بيفضلوا مع المتبرع بعد التعديل والحفظ
+    if (row.dataset.title1) donor.title1 = row.dataset.title1;
+    if (row.dataset.hint && row.dataset.genderTouched !== '1') donor.hint = row.dataset.hint;
+    return donor;
+  });
   const rec = {
     category: form.category.value.trim(),
     coop: form.coop.value.trim(),
@@ -1790,12 +1817,8 @@ function recordTitleSentence(rec) {
   const intention = (r.intention || '').trim();
   if (intention) parts.push('بنية ' + intention);
   parts.push(donors.length > 1 ? 'عن كلا من' : 'عن');
-  let t1 = (r.title1 || '').trim();
-  if (!t1 && donors.length) t1 = (donors[0].title1 || '').trim();
-  if (t1) {
-    if (t1.indexOf('المغفور') >= 0 && t1.indexOf('بإذن') < 0) t1 += ' بإذن الله';
-    parts.push(t1);
-  }
+  const t1 = cardTitle1(r);
+  if (t1) parts.push(t1);
   return parts.filter((p) => p).join(' ');
 }
 
