@@ -48,12 +48,14 @@ void main() {
     final c2 = makeCode(rec("x", "صدقة"), taken);
     expect(c2.endsWith("-${today()}-41"), isTrue, reason: c2);
     expect(currentSerial("UA"), 0);
-    // استيراد
+    // استيراد: كود الملف بيتحفظ زي ما هو (مفيش توليد ولا كتابة)
     final existing = [rec("UW-${today()}-41", "صدقة")];
-    final fresh = [rec("OLD-1", "صدقة"), rec("OLD-2", "أضحية")];
+    final fresh = [rec("OLD-1", "صدقة"), rec("OLD-2", "أضحية"), rec("", "صدقة")];
     assignImportCodes(existing, fresh);
-    expect(fresh[0]["code"], "UW-${today()}-42");
-    expect(fresh[1]["code"], "UW-${today()}-43");
+    expect(fresh[0]["code"], "OLD-1");
+    expect(fresh[1]["code"], "OLD-2");
+    // اللي من غير كود بس هو اللي بياخد كود جديد من العداد
+    expect(fresh[2]["code"], "UW-${today()}-42");
     // عرفة
     final ar = rec("z", "صدقة");
     ar["category"] = "ذبائح يوم عرفه";
