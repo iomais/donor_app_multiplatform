@@ -399,9 +399,28 @@ async fn site_options(site: tauri::State<'_, site::SiteState>) -> Result<Value, 
     site.load_create_page().await
 }
 
-/// سطر لكل اسم مكرر. المكان الأول جانب الـexe (زي duplicate_names.txt في
-/// السكريبت القديم). لو المكان ده مش قابل للكتابة (مجلد محمي مثلًا) بنكتب في
-/// مجلد بيانات التطبيق بدل ما السطر يضيع، وبنوضّح ده جوه السطر نفسه.
+/// مجلد الـexe نفسه (نفس المكان اللي duplicate_names.txt بيقعد فيه).
+fn exe_dir() -> Option<std::path::PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()))
+}
+
+/// ترحيل لمرة واحدة عند التشغيل: لو فيه duplicate_names.txt في مجلد بيانات
+/// التطبيق ومفيش نسخة جانبه، بننسخه جانب الـexe عشان السطور القديمة تفضل معاه.
+/// النسخة القديمة بتفضل مكانها (نسخ مش نقل).
+fn migrate_duplicate_log(app_dir: &std::path::Path) {
+    let Some(dir) = exe_dir() else { return };
+    let old = app_dir.join("duplicate_names.txt");
+    let new = dir.join("duplicate_names.txt");
+    if old.is_file() && !new.exists() {
+        let _ = std::fs::copy(&old, &new);
+    }
+}
+
+/// سطر لكل اسم مكرر. الملف بيبقى جانب الـexe دايمًا (زي duplicate_names.txt في
+/// السكريبت القديم)، ومفيش رجوع صامت: لو مجلد الـexe مش قابل للكتابة بنكتب في
+/// مجلد بيانات التطبيق وبنرجّع المسار الحقيقي، والواجهة بتوري المسار ده.
 /// بيرجع المسار اللي اتكتب فيه فعلًا.
 fn write_duplicate_log(
     state: &tauri::State<'_, AppState>,
@@ -421,24 +440,17 @@ fn write_duplicate_log(
         .trim()
         .to_string();
     let line = format!("الأسماء: {} | التاريخ: {} | السجل: {}\n", names, date, code);
-    let exe_path = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join("duplicate_names.txt")));
-    if let Some(path) = exe_path {
+    // جانب الـexe الأول، وبعده مجلد بيانات التطبيق لو المجلد محمي/مش قابل للكتابة.
+    let mut targets: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(dir) = exe_dir() {
+        targets.push(dir.join("duplicate_names.txt"));
+    }
+    targets.push(app_dir.join("duplicate_names.txt"));
+    for path in targets {
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
             if f.write_all(line.as_bytes()).is_ok() {
                 return Some(path);
             }
-        }
-    }
-    let fallback = app_dir.join("duplicate_names.txt");
-    let note = format!(
-        "[مجلد البرنامج مش قابل للكتابة — السطر ده اتسجل في مجلد بيانات التطبيق] {}",
-        line
-    );
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&fallback) {
-        if f.write_all(note.as_bytes()).is_ok() {
-            return Some(fallback);
         }
     }
     None
@@ -920,6 +932,8 @@ fn main() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::path::PathBuf::from("."));
+            // ترحيل لمرة واحدة: duplicate_names.txt اللي في مجلد البيانات بيتنسخ جانب الـexe
+            migrate_duplicate_log(&dir);
             app.manage(AppState {
                 store: Mutex::new(Store::new(dir.clone())),
                 gender_memory: Mutex::new(load_gender_memory(&dir)),

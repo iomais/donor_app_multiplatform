@@ -2924,6 +2924,13 @@ async function uploadStart() {
         state.records = await tauri.invoke('set_status', { code, status: 'مرفوع' });
         ok += 1;
         uploadLog('تم رفع سجل ' + pos + ' (كود ' + code + ').', 'ok');
+        // اسم مكرر قبل الموقع: الملف بيتكتب جانب الـexe (نفس مجلد البرنامج
+        // والمستمع)، وبنقول المسار الحقيقي اللي اتكتب فيه فعلًا.
+        const dupLog = res.duplicate_log ? String(res.duplicate_log) : '';
+        if (dupLog) {
+          uploadLog('اسم مكرر: اتسجل في ' + dupLog, 'dim');
+          toast('اسم مكرر (سجل ' + pos + ') اتسجل في: ' + dupLog);
+        }
         // كلام الموقع نفسه لو قال حاجة (نجاح/تنبيه) — عشان يبان في السجل
         const said = uploadSiteSaid(res);
         if (said) uploadLog('الموقع قال: ' + said, 'dim');
