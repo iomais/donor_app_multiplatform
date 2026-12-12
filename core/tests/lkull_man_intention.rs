@@ -72,3 +72,28 @@ fn man_before_a_name_still_converts_to_an() {
     let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();
     assert_eq!(names, vec!["أحمد عبدالله"]);
 }
+
+#[test]
+fn man_inside_the_intention_stays_man() {
+    // «من المرض» جوه النية بتفضل «من»، والفاصل «عن» هو اللي بيقفل النية
+    let msg = "1️⃣ خروف صدقة بالإطعام بنية الشفاء من المرض عن فلان الفلاني";
+    let res = parse_all(msg, 1, &ParseSettings::default(), &Memory::default());
+    assert_eq!(res.records.len(), 1, "المفروض سجل واحد");
+    let r = &res.records[0];
+    assert_eq!(r.intention, "الشفاء");
+    let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();
+    assert_eq!(names, vec!["فلان الفلاني"]);
+    assert!(r.notes.is_empty(), "الملاحظات المفروض تفضل فاضية: {:?}", r.notes);
+}
+
+#[test]
+fn man_in_the_notes_is_never_converted() {
+    // «من» جوه الملاحظات مابتتلمسش خالص
+    let msg = "1️⃣ خروف صدقة بالإطعام عن أحمد عبدالله\n\nوالدعاء لهما كثيرا بنية الشفاء من المرض";
+    let res = parse_all(msg, 1, &ParseSettings::default(), &Memory::default());
+    assert_eq!(res.records.len(), 1);
+    let r = &res.records[0];
+    let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();
+    assert_eq!(names, vec!["أحمد عبدالله"]);
+    assert_eq!(r.notes, vec!["والدعاء لهما كثيرا بنية الشفاء من المرض"]);
+}

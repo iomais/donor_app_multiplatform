@@ -115,85 +115,31 @@ pub fn eat_with_to_an(s: &str) -> String {
     out
 }
 
-/// تنظيف نص الرسائل قبل التحليل (نفس clean_text).
-/// كلمة بعد «من» معناها إنها مش حرف ربط لاسم (مالها / من كل / من عند ...).
-fn min_next_stop(w: &str) -> bool {
-    if w.is_empty() {
-        return true;
-    }
-    let bare = if w.starts_with("ال") && w.chars().count() > 4 {
-        &w["ال".len()..]
-    } else {
-        w
-    };
-    let hit = |x: &str| {
-        regexes::MIN_NEXT_STOP.contains(&x)
-            || regexes::MIN_NEXT_STEM.iter().any(|s| x.starts_with(s))
-    };
-    hit(w) || hit(bare)
-}
-
-/// هل اللي قبل «من» فيه نوع/غرض/إطعام/بنية؟
-fn min_head_before(t: &str) -> bool {
-    is_match(regexes::animal_re(), t)
-        || is_match(regexes::purpose_re(), t)
-        || is_match(regexes::eat_re(), t)
-        || is_match(regexes::int_re(), t)
-}
-
 fn trim_word(t: &str) -> &str {
     t.trim_matches(|c| ".,،:;()-".contains(c))
 }
 
-/// آخر كلمة قبل «من» (بعد التنظيف).
-fn min_word_before(t: &str) -> &str {
-    t.split_whitespace().last().map(trim_word).unwrap_or("")
+/// الكلمة اللي قبل «من» صيغة إطعام؟ («بالإطعام» / «الإطعام» ...)
+fn min_eat_before(t: &str) -> bool {
+    let prev = t.split_whitespace().last().map(trim_word).unwrap_or("");
+    !prev.is_empty() && is_match(regexes::eat_re(), prev)
 }
 
-/// «من» في مكان «عن» -> «عن».
+/// «من» في مكان «عن» -> «عن» — في مكان الفاصل بس.
 ///
-/// بتحصل بعد نوع/غرض/إطعام/بنية، أو لما «من» تبقى في آخر سطر العنوان أو سطر
-/// لوحده والاسم بعدها، عشان الاسم يتفصل صح وميروحش لا في الاسم ولا في الملاحظات.
+/// مكان الفاصل هو: بعد «بالإطعام» / «الإطعام» (أو نفس المكان في آخر سطر العنوان)،
+/// أو أول سطر الأسماء (سطر يبدأ بـ«من»). أي «من» تانية — زي «من المرض» جوه
+/// النية أو «لكل من يمرض» — بتفضل «من» زي ما هي، ومفيش أي تحويل في الملاحظات.
 fn min_to_an(s: &str) -> String {
     let lines: Vec<&str> = s.split('\n').collect();
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
-    for (i, line) in lines.iter().enumerate() {
+    for line in lines.iter() {
         let mut new_line = (*line).to_string();
         let n = norm(line);
         if let Ok(Some(m)) = regexes::_min_an_re().find(&n) {
             let before = &n[..m.start()];
-            let toks: Vec<&str> = n[m.end()..].split_whitespace().collect();
-            let nxt = toks.first().map(|t| trim_word(t)).unwrap_or("");
-            let alone = before.trim_matches(|c| " .,،:;-".contains(c)).is_empty() && toks.is_empty();
-            let head = min_head_before(before);
-            // «لكل من ...» / «كل من ...»: «من» هنا تبعيض، مش «عن»
-            let blocked = regexes::MIN_BEFORE_BLOCK.contains(&min_word_before(before));
-            let ok = if alone {
-                true
-            } else if blocked {
-                false
-            } else if head && !nxt.is_empty() {
-                !min_next_stop(nxt) && !regexes::MIN_NEXT_NOT_NAME.contains(&nxt)
-            } else if head {
-                // «من» في آخر سطر العنوان والاسم في السطر اللي بعده
-                lines[i + 1..]
-                    .iter()
-                    .find(|l| !l.trim().is_empty())
-                    .map(|next| {
-                        norm(next)
-                            .split_whitespace()
-                            .next()
-                            .map(|w| {
-                                let w = trim_word(w);
-                                !min_next_stop(w) && !regexes::MIN_NEXT_NOT_NAME.contains(&w)
-                            })
-                            .unwrap_or(false)
-                    })
-                    .unwrap_or(false)
-            } else {
-                false
-            };
-            if ok {
+            let at_line_start = before.trim_matches(|c| " .,،:;-*".contains(c)).is_empty();
+            if at_line_start || min_eat_before(before) {
                 new_line = format!("{}عن{}", &line[..m.start()], &line[m.end()..]);
             }
         }
