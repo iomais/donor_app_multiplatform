@@ -475,6 +475,13 @@ td.people { color: #33473c; }
 }
 .listen-status-line { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
 .listen-offline .qr-box { margin-bottom: 0; }
+/* سطر الشيب فوق الكود: الزرار جنبه على الشمال، والاتنين متمركزين على عرض الكود
+   (نفس عرض .qr-img = 220px) — عشان الشيب ما يتزحش لما الزرار يظهر ويختفي */
+.listen-chip-row {
+  display: flex; align-items: center; justify-content: center;
+  gap: 16px; width: 220px; margin: 0 auto;
+}
+.listen-chip-row .icon-btn { width: 38px; height: 38px; border-radius: 10px; padding: 0; flex: 0 0 auto; }
 .qr-box.waiting {
   width: 236px; min-height: 236px; justify-content: center;
   border: 1px dashed var(--line); border-radius: 12px; background: #fcfdfc; padding: 18px;

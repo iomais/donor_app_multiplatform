@@ -52,7 +52,7 @@ const state = {
   selected: new Set(),
   recordsPath: '',
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false },
+  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false, qrRefreshing: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -3569,6 +3569,12 @@ function renderListen() {
     connectBtn.disabled = connecting;
     connectBtn.textContent = connecting ? 'جارٍ تجهيز الاتصال…' : 'ربط واتساب';
   }
+  // زرار «كود جديد»: بيظهر مع الكود بس (مش وهو بيجهّز كود، ومش في الربط بالرقم)
+  const qrRefreshBtn = el('btn-listen-qr-refresh');
+  if (qrRefreshBtn) {
+    qrRefreshBtn.hidden = !hasQr || pairing || awaitingQr;
+    qrRefreshBtn.disabled = !!st.qrRefreshing;
+  }
   const offChip = el('listen-offline-status');
   // «غير متصل» مع الكود (حالة تسجيل الخروج)، و«بيتصل…» بس وهو لسه بيجهّز
   if (offChip) {
@@ -3638,6 +3644,7 @@ function listenPayload(p) {
     // كود جديد = مفيش جلسة سارية، فبنرجع لشاشة الكود
     st.qr = p.png ? 'data:image/png;base64,' + p.png : '';
     st.awaitQr = false;                   // الكود وصل
+    st.qrRefreshing = false;              // كود جديد وصل (ولو كان بضغطة «كود جديد»)
     st.status = 'connecting';
     st.stopped = false;
     st.paused = false;
@@ -3725,10 +3732,13 @@ function listenPayload(p) {
     listenRemoveMessage(p.id);
   } else if (p.ev === 'error') {
     st.awaitQr = false;                   // فشل التجهيز: نرجّع زرار المحاولة
+    st.qrRefreshing = false;
     toast(p.message || 'خطأ في المستمع', true);
   } else if (p.ev === 'exit') {
     st.running = false;
-    st.awaitQr = false;
+    // إعادة تشغيل المستمع لطلب «كود جديد»: الخروج جاي منها، فبنفضل مستنيين
+    // الكود بدل ما نرجع لشاشة «غير متصل» الفاضية
+    st.awaitQr = !!st.qrRefreshing;
     st.status = 'offline';
     st.stopped = true;
     st.paused = false;
@@ -4048,6 +4058,31 @@ function wireEvents() {
     state.listen.pairCode = '';
     state.listen.pairBusy = false;
     renderListen();
+  });
+  // «كود جديد»: المستمع بيطلع الكود مرة واحدة عند التشغيل، فبنقفله ونشغّله تاني
+  // (الجلسة على القرص بتفضل زي ما هي) — أول ما يفتح بيبعت QR جديد، وبنفضل في
+  // وضع «جارٍ إعداد الكود» لحد ما يوصل بدل شاشة فاضية.
+  el('btn-listen-qr-refresh').addEventListener('click', async () => {
+    const st = state.listen;
+    if (demo) return toast('وضع المعاينة: الكود يعمل داخل التطبيق على ويندوز.', true);
+    if (!st.installed || st.qrRefreshing) return;
+    st.qrRefreshing = true;
+    st.qr = '';
+    st.pairCode = '';
+    st.awaitQr = true;
+    st.stopped = false;
+    st.status = 'connecting';
+    renderListen();
+    try {
+      await tauri.invoke('listen_quit');     // بيقفل المستمع بس، والجلسة بتفضل
+      await tauri.invoke('listen_connect');  // وبيشغّله تاني = كود جديد
+    } catch (err) {
+      st.qrRefreshing = false;
+      st.awaitQr = false;
+      st.status = 'offline';
+      renderListen();
+      toast('تعذر تجهيز كود جديد: ' + err, true);
+    }
   });
   el('btn-listen-start').addEventListener('click', async () => {
     const st = state.listen;
