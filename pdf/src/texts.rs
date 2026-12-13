@@ -131,9 +131,7 @@ pub fn title_sentence(record: &Value) -> String {
         }
     }
     if !t1.is_empty() {
-        if norm_ar(&t1).contains(&norm_ar("المغفور")) && !norm_ar(&t1).contains(&norm_ar("بإذن")) {
-            t1.push_str(MARTYR_SUFFIX);
-        }
+        t1 = donor_core::titles::with_bidn(&t1);
         parts.push(t1);
     }
     parts

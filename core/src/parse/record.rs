@@ -285,42 +285,11 @@ pub fn name_gender(mem: &Memory, name: &str) -> String {
     String::new()
 }
 
-fn bidn_insert_re() -> &'static Regex {
-    static CELL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    CELL.get_or_init(|| {
-        regexes::cached(r"^(?P<d>(?:ال)?(?:مغفور)[ةه]?(?:\s+(?:لهم|لهما|لها|له))?)(?P<rest>\s.*)?$")
-            .unwrap()
-            .clone()
-    })
-}
-
-/// «بإذن الله» بتتحط بعد «المغفور لها/له/لهما/لهم» مباشرة، مش في آخر اللقب:
-/// «المغفور لها الأخت» -> «المغفور لها بإذن الله الأخت».
+/// «بإذن الله» بتتحط بعد «المغفور لها/له/لهما/لهم» مباشرة، مش في آخر اللقب
+/// (المنطق نفسه في `crate::titles` عشان العرض والطباعة والرفع يستخدموه).
 pub fn attach_bidn(donors: &mut [Donor]) {
     for d in donors.iter_mut() {
-        let t1 = d.title1.trim().to_string();
-        if t1.is_empty() {
-            continue;
-        }
-        let n = norm(&t1);
-        if !n.contains("المغفور") || n.contains("بإذن") {
-            continue;
-        }
-        match bidn_insert_re().captures(&t1).ok().flatten() {
-            Some(c) => {
-                let head = c.name("d").map(|m| m.as_str().to_string()).unwrap_or_default();
-                let rest = c
-                    .name("rest")
-                    .map(|m| m.as_str().trim().to_string())
-                    .unwrap_or_default();
-                d.title1 = if rest.is_empty() {
-                    format!("{head} بإذن الله")
-                } else {
-                    format!("{head} بإذن الله {rest}")
-                };
-            }
-            None => d.title1 = format!("{t1} بإذن الله"),
-        }
+        d.title1 = crate::titles::with_bidn(&d.title1);
     }
 }
 

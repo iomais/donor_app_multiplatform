@@ -108,9 +108,7 @@ pub fn title_sentence(rec: &Value) -> String {
         }
     }
     if !t1.is_empty() {
-        if t1.contains("المغفور") && !t1.contains("بإذن") {
-            t1.push_str(MARTYR_SUFFIX);
-        }
+        t1 = crate::titles::with_bidn(&t1);
         parts.push(t1);
     }
     parts.retain(|p| !p.is_empty());

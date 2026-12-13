@@ -10,6 +10,7 @@ pub mod lists;
 pub mod parse;
 pub mod site;
 pub mod tables;
+pub mod titles;
 
 use serde_json::{json, Value};
 

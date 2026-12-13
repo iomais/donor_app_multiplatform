@@ -170,7 +170,7 @@ function cardTitle1(rec) {
   const donors = Array.isArray(r.donors) ? r.donors : [];
   let t1 = String(r.title1 || '').trim();
   if (!t1 && donors.length) t1 = String((donors[0] || {}).title1 || '').trim();
-  if (t1 && t1.indexOf('المغفور') >= 0 && t1.indexOf('بإذن') < 0) t1 += ' بإذن الله';
+  if (t1 && t1.indexOf('المغفور') >= 0 && t1.indexOf('بإذن') < 0 && t1.indexOf('باذن') < 0) t1 += ' بإذن الله';
   return t1;
 }
 
