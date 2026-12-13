@@ -401,7 +401,7 @@ mod tests {
         let text = dump_memory(&mem);
         assert_eq!(
             text,
-            "{\n  \"males\": [\"محمد\"],\n  \"females\": [\"نورا\", \"هدى\"],\n  \"notes\": [],\n  \"ignored\": []\n}\n"
+            "{\n  \"males\": [\"محمد\"],\n\n\n  \"females\": [\"نورا\", \"هدى\"],\n  \"notes\": [],\n  \"ignored\": []\n}\n"
         );
         // JSON صحيح وبيرجع نفس البيانات
         let back: Value = serde_json::from_str(&text).unwrap();
@@ -961,7 +961,7 @@ pub fn dump_memory(mem: &Value) -> String {
             keys.push(key);
         }
     }
-    let mut lines: Vec<String> = Vec::new();
+    let mut lines: Vec<(String, String)> = Vec::new();
     for key in keys {
         let Some(value) = obj.get(key) else { continue };
         let body = match value.as_array() {
@@ -974,12 +974,26 @@ pub fn dump_memory(mem: &Value) -> String {
             }
             None => serde_json::to_string(value).unwrap_or_else(|_| "null".to_string()),
         };
-        lines.push(format!("  \"{}\": {}", key, body));
+        lines.push((key.to_string(), format!("  \"{}\": {}", key, body)));
     }
     if lines.is_empty() {
         return "{}\n".to_string();
     }
-    format!("{{\n{}\n}}\n", lines.join(",\n"))
+    // سطرين فاضيين بين قايمة الذكر وقايمة الأنثى عشان العين تلقط الفرق
+    let mut out = String::from("{\n");
+    for (i, (key, line)) in lines.iter().enumerate() {
+        if i > 0 {
+            let prev = lines[i - 1].0.as_str();
+            out.push_str(if prev == "males" && key == "females" {
+                ",\n\n\n"
+            } else {
+                ",\n"
+            });
+        }
+        out.push_str(line);
+    }
+    out.push_str("\n}\n");
+    out
 }
 
 /// سجل من المحلل -> JSON بنفس شكل اللي التطبيق بيستقبله.

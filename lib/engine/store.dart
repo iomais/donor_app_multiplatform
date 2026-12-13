@@ -941,8 +941,18 @@ String _memoryJson(Map<String, List<String>> mem) {
   final lines = keys.map((k) {
     final items = mem[k] ?? const <String>[];
     return '  ${jsonEncode(k)}: [${items.map(jsonEncode).join(", ")}]';
-  });
-  return "{\n${lines.join(",\n")}\n}\n";
+  }).toList();
+  final out = StringBuffer("{\n");
+  for (var i = 0; i < keys.length; i++) {
+    if (i > 0) {
+      // سطرين فاضيين بين قايمة الذكر وقايمة الأنثى
+      final gap = (keys[i - 1] == "males" && keys[i] == "females");
+      out.write(gap ? ",\n\n\n" : ",\n");
+    }
+    out.write(lines[i]);
+  }
+  out.write("\n}\n");
+  return out.toString();
 }
 
 void saveMemory() {
