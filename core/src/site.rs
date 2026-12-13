@@ -1132,7 +1132,7 @@ pub fn on_behalf_text(record: &Value) -> String {
     parts.push(if donors.len() > 1 { "عن كلا من".to_string() } else { "عن".to_string() });
     if !donors.is_empty() {
         let mut t1 = record_title1(record);
-        if t1.contains("المغفور") {
+        if t1.contains("المغفور") && !t1.contains("بإذن") {
             t1 = format!("{t1} بإذن الله");
         }
         if !t1.is_empty() {
