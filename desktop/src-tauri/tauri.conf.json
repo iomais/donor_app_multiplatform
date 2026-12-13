@@ -37,7 +37,7 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../assets/generated_gender_by_name.json": "generated_gender_by_name.json"
+      "../../assets/generated_gender_by_name.json": "generated_gender_by_name.json"
     }
   }
 }
