@@ -420,6 +420,17 @@
     </main>
   </div>
 
+  <!-- تأكيد داخل التطبيق: بديل confirm() بتاع النظام (من غير شريط عنوان) -->
+  <div id="confirm-dlg" class="dlg-backdrop" hidden>
+    <div class="dlg dlg-sm" role="dialog" aria-modal="true" aria-describedby="confirm-msg">
+      <p class="confirm-msg" id="confirm-msg"></p>
+      <div class="acts confirm-acts">
+        <button class="primary" id="confirm-ok">موافق</button>
+        <button class="secondary" id="confirm-cancel">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
   <div id="add-dlg" class="dlg-backdrop" hidden>
     <div class="dlg dlg-sm">
       <h3 id="add-dlg-title">إضافة</h3>

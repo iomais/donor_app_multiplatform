@@ -869,3 +869,6 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .dlg .logo-row .lbl { flex: 1; font-size: 13px; min-width: 0; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; }
 .dlg .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+/* تأكيد داخل التطبيق: الرسالة على سطرها، و«موافق» على اليمين و«إلغاء» على الشمال */
+.confirm-msg { margin: 2px 0 6px; font-size: 14px; line-height: 1.75; color: var(--ink); white-space: pre-line; }
+.dlg .confirm-acts { justify-content: space-between; }

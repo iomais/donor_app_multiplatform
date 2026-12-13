@@ -215,6 +215,35 @@ function dateLabel(ts) {
   return days[d.getDay()] + ':' + d.getDate() + '/' + (d.getMonth() + 1);
 }
 
+// تأكيد داخل التطبيق بدل confirm() بتاع النظام: نفس شكل حوارات التطبيق،
+// عربي RTL، «موافق» على اليمين و«إلغاء» على الشمال، وبيرجّع true/false.
+function appConfirm(message) {
+  const box = el('confirm-dlg');
+  const okBtn = el('confirm-ok');
+  const cancelBtn = el('confirm-cancel');
+  el('confirm-msg').textContent = String(message || '');
+  box.hidden = false;
+  okBtn.focus();
+  return new Promise((resolve) => {
+    const done = (value) => {
+      box.hidden = true;
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      document.removeEventListener('keydown', onKey, true);
+      resolve(value);
+    };
+    const onOk = () => done(true);
+    const onCancel = () => done(false);
+    // Escape = إلغاء زي أي حوار
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); done(false); }
+    };
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+    document.addEventListener('keydown', onKey, true);
+  });
+}
+
 function toast(message, isError = false) {
   const box = el('toast');
   box.textContent = message;
@@ -584,7 +613,7 @@ function renderRecords() {
     tr.querySelector('[data-act="edit"]').addEventListener('click', (e) => { e.stopPropagation(); startEdit(rec); });
     tr.querySelector('[data-act="delete"]').addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (!confirm('تحويل السجل ' + (rec.code || '') + ' إلى محذوف؟')) return;
+      if (!(await appConfirm('تحويل السجل ' + (rec.code || '') + ' إلى محذوف؟'))) return;
       if (demo) {
         rec.deleted = true;
       } else {
@@ -2514,7 +2543,7 @@ async function approveAll() {
   if (future) notes.push(arCount(future, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة') + ' فيها يوم ذبح لم يحن بعد');
   const question = 'اعتماد ' + arCount(total, 'رسالة واحدة', 'رسالتين', 'رسائل', 'رسالة') + '؟' +
     (notes.length ? '\n(' + notes.join('، ') + ')' : '');
-  if (!confirm(question)) return;
+  if (!(await appConfirm(question))) return;
 
   const step = {
     kind: 'bulk', label: 'اعتماد الكل (' + total + ')',
@@ -3061,8 +3090,8 @@ async function uploadDelete() {
     .map((r) => ({ rec: r, code: String(r.code || '').trim() }))
     .filter((t) => t.code);
   const all = !uploadRangeCodes().length;
-  if (all && !confirm('لا توجد سجلات مختارة، لذا سيحذف الحذف كل السجلات الموجودة على الموقع. هل تريد المتابعة؟')) return;
-  if (!all && !confirm('حذف ' + picked.length + ' سجل مختار من الموقع؟ يقارن الحذف كود كل سجل بالكود الموجود على الموقع.')) return;
+  if (all && !(await appConfirm('لا توجد سجلات مختارة، لذا سيحذف الحذف كل السجلات الموجودة على الموقع. هل تريد المتابعة؟'))) return;
+  if (!all && !(await appConfirm('حذف ' + picked.length + ' سجل مختار من الموقع؟ يقارن الحذف كود كل سجل بالكود الموجود على الموقع.'))) return;
   const eng = uploadEngine();
   const { user, pass } = siteCreds();
   if (!user || !pass) return toast('اكتب حساب الموقع أولًا.', true);
@@ -3857,7 +3886,7 @@ async function doImport(file) {
 
 async function archiveRecords() {
   if (!state.records.length) return toast('لا توجد سجلات للأرشفة.', true);
-  if (!confirm('أرشفة كل السجلات ونقلها لملف الأرشيف (بما فيها السجلات المحذوفة)؟')) return;
+  if (!(await appConfirm('أرشفة كل السجلات ونقلها لملف الأرشيف (بما فيها السجلات المحذوفة)؟'))) return;
   if (demo) return toast('الأرشفة تعمل داخل التطبيق على ويندوز.');
   const result = await tauri.invoke('archive_records');
   state.records = result.records;
