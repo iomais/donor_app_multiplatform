@@ -814,12 +814,15 @@ function donorRow(donor = {}) {
   row.className = 'donor-row';
   // النوع في السجل بيتخزن «ذكر»/«أنثى» (زي المحلل والموقع)، وبنقرا كمان m/f القديمة
   const gRaw = String(donor.gender || '').trim();
-  const female = gRaw === 'أنثى' || gRaw === 'f';
+  const gUse = gRaw || String(donor.hint || '').trim();
+  const female = gUse === 'أنثى' || gUse === 'f';
+  const male = gUse === 'ذكر' || gUse === 'm';
   // اللقب الأول ونوع الاسم اللي جايين من التحليل بيتحفظوا مع الصف: الفورم مالوش
   // خانة للقب المتبرع، وكانوا بيضيعوا أول ما السجل يتفتح ويتحفظ.
+  row._orig = donor;
   row.dataset.title1 = String(donor.title1 || '').trim();
   row.dataset.hint = String(donor.hint || '').trim();
-  row.dataset.genderRaw = female ? 'أنثى' : (gRaw === 'ذكر' || gRaw === 'm' ? 'ذكر' : '');
+  row.dataset.genderRaw = female ? 'أنثى' : (male ? 'ذكر' : '');
   row.innerHTML = `
     <label class="field tiny sook-field"><span>الصك</span><input data-f="sook" readonly value="${escapeHtml(donor.sook || '0')}" /></label>
     <label class="field"><span>التمييز</span><input data-f="title2" data-list="titles2" value="${escapeHtml(donor.title2 || '')}" /></label>
@@ -827,7 +830,7 @@ function donorRow(donor = {}) {
     <div class="field tiny">
       <span>النوع</span>
       <div class="gender-toggle" role="group" aria-label="النوع">
-        <button type="button" data-g="ذكر"${female ? '' : ' class="on"'}>ذكر</button>
+        <button type="button" data-g="ذكر"${male ? ' class="on"' : ''}>ذكر</button>
         <button type="button" data-g="أنثى"${female ? ' class="on"' : ''}>أنثى</button>
       </div>
       <input type="hidden" data-f="gender" value="${escapeHtml(row.dataset.genderRaw)}">
@@ -1038,20 +1041,20 @@ function formRecord() {
   const form = el('record-form');
   const donors = [...el('donors-list').children].map((row) => {
     const picked = row.querySelector('[data-f="gender"]').value;
-    const donor = {
+    const donor = Object.assign({}, row._orig || {}, {
       sook: state.mode === MODE_ADAHI ? (row.querySelector('[data-f="sook"]').value.trim() === '0' ? '' : row.querySelector('[data-f="sook"]').value.trim()) : '',
       title2: row.querySelector('[data-f="title2"]').value.trim(),
       name: row.querySelector('[data-f="name"]').value.trim(),
       // النوع: لو المستخدم اختار بنفسه ناخد اختياره؛ ولو ماختارش (سجل جاي من
       // التحليل) بيفضل زي ما هو فاضي — مفيش قلب لـ«ذكر» عند الحفظ
       gender: row.dataset.genderTouched === '1' ? picked : (row.dataset.genderRaw || ''),
-    };
+    });
     // اللقب الأول ونوع الاسم بيفضلوا مع المتبرع بعد التعديل والحفظ
     if (row.dataset.title1) donor.title1 = row.dataset.title1;
     if (row.dataset.hint && row.dataset.genderTouched !== '1') donor.hint = row.dataset.hint;
     return donor;
   });
-  const rec = {
+  const rec = Object.assign({}, state.editing || {}, {
     category: form.category.value.trim(),
     coop: form.coop.value.trim(),
     quantity: form.quantity.value.trim() || '1',
@@ -1063,7 +1066,7 @@ function formRecord() {
     donors,
     body_text: form.body_text.value.trim(),
     timestamp: state.editing ? state.editing.timestamp : new Date().toISOString().slice(0, 19),
-  };
+  });
   if (state.editing && state.editing.code) rec.code = state.editing.code;
   return rec;
 }
@@ -1084,6 +1087,18 @@ function renderPreview() {
   box.innerHTML = head + '<div class="paper-body">' + body + '</div>';
 }
 
+// اختيار قيمة في <select>؛ لو مش موجودة في القايمة بنضيفها عشان ما تضيعش
+function setSelectValue(sel, value) {
+  const v = String(value || '');
+  if (!sel) return;
+  if (v && ![...sel.options].some((o) => o.value === v || o.textContent === v)) {
+    const opt = document.createElement('option');
+    opt.textContent = v;
+    sel.appendChild(opt);
+  }
+  sel.value = v;
+}
+
 function startEdit(rec) {
   state.editing = rec;
   el('btn-save').textContent = 'تحديث';
@@ -1091,15 +1106,28 @@ function startEdit(rec) {
   state.mode = String(rec.purpose || '').trim() === 'أضحية' ? MODE_ADAHI : MODE_DHABAIH;
   const form = el('record-form');
   applyModeUi(rec.purpose || '');
-  form.category.value = rec.category || '';
-  form.coop.value = rec.coop || '';
-  form.quantity.value = rec.quantity || '1';
-  form.animal.value = rec.animal || (state.options?.animals?.[0] ?? 'خروف');
-  form.purpose.value = rec.purpose || (state.options?.purposes?.[0] ?? 'صدقة');
-  form.intention.value = rec.intention || '';
+  // قارئ متسامح: نفس مفاتيح البرنامج الأول، وبعدها مفاتيح السجلات القديمة/المستوردة
+  const pick = (obj, keys) => {
+    for (const k of keys) {
+      const v = obj ? obj[k] : undefined;
+      if (v === undefined || v === null) continue;
+      const text = Array.isArray(v) ? v.filter(Boolean).join('\n') : String(v);
+      if (text.trim()) return text;
+    }
+    return '';
+  };
+  const first = (rec.donors || [])[0] || {};
+  form.category.value = pick(rec, ['category', 'agent', 'org', 'entity']);
+  form.coop.value = pick(rec, ['coop', 'cooperation']);
+  form.quantity.value = pick(rec, ['quantity', 'count', 'qty']) || '1';
+  const animal = pick(rec, ['animal', 'type', 'kind']);
+  const purpose = pick(rec, ['purpose', 'intent_type']);
+  setSelectValue(form.animal, animal || (state.options?.animals?.[0] ?? 'خروف'));
+  setSelectValue(form.purpose, purpose || (state.options?.purposes?.[0] ?? 'صدقة'));
+  form.intention.value = pick(rec, ['intention']);
   applyIntentionLock();
-  form.title1.value = rec.title1 || '';
-  form.body_text.value = rec.body_text || '';
+  form.title1.value = pick(rec, ['title1']) || pick(first, ['title1']);
+  form.body_text.value = pick(rec, ['body_text', 'notes', 'note', 'text']);
   renderDonors(rec.donors);
   sookChanged();
   const addTitle = el('add-title');
