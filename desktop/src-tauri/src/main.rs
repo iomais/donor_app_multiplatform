@@ -255,6 +255,19 @@ fn delete_record(state: tauri::State<'_, AppState>, code: String) -> Result<Vec<
     Ok(records)
 }
 
+/// شيل السجل من الملف خالص (مش علامة محذوف) — للتراجع عن الاعتماد، عشان
+/// مايفضلش صف «محذوف» في السجل بعد ما الرسالة ترجع للانتظار.
+#[tauri::command]
+fn purge_record(state: tauri::State<'_, AppState>, code: String) -> Result<Vec<Value>, String> {
+    let store = state.store.lock().map_err(|e| e.to_string())?;
+    let mut records = store.load()?;
+    records.retain(|rec| {
+        rec.get("code").and_then(|v| v.as_str()).map(|c| c != code).unwrap_or(true)
+    });
+    store.save(&records)?;
+    Ok(records)
+}
+
 #[tauri::command]
 fn restore_record(state: tauri::State<'_, AppState>, code: String) -> Result<Vec<Value>, String> {
     let store = state.store.lock().map_err(|e| e.to_string())?;
@@ -961,6 +974,7 @@ fn main() {
             app_info,
             save_record,
             delete_record,
+            purge_record,
             restore_record,
             export_records,
             print_pdf,

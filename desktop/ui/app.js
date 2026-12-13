@@ -1706,12 +1706,13 @@ async function approveUndoLast() {
   }
   // والسجلات اللي اتولدت من الرسايل دي بتتشال من السجل
   if (step.createdCodes && step.createdCodes.length) {
+    // التراجع عن الاعتماد بيشيل السجل خالص، مش بيعلّمه محذوف — عشان مايفضلش
+    // صف «محذوف» في تبويب السجل بعد ما الرسالة ترجع للانتظار.
     for (const code of step.createdCodes) {
       if (demo) {
-        const rec = state.records.find((r) => (r.code || '') === code);
-        if (rec) rec.deleted = true;
+        state.records = state.records.filter((r) => (r.code || '') !== code);
       } else {
-        state.records = await tauri.invoke('delete_record', { code });
+        state.records = await tauri.invoke('purge_record', { code });
       }
     }
   }
