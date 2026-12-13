@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use super::regexes;
 use super::record::Memory;
-use super::text::{cmp_text, norm, norm_ar, remove_norm};
+use super::text::{norm, norm_ar, remove_norm};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DonorText {
@@ -457,13 +457,12 @@ pub fn parse_donor_text(text: &str, mem: &Memory) -> DonorText {
 }
 
 fn is_female_name(w: &str, mem: &Memory) -> bool {
-    let k = cmp_text(w);
-    super::record::gender_sets(mem).0.contains(&k)
+    // بالرسم بالظبط الأول، وبعدها بعد التطبيع
+    super::record::word_gender(mem, w) == "أنثى"
 }
 
 fn is_male_name(w: &str, mem: &Memory) -> bool {
-    let k = cmp_text(w);
-    super::record::gender_sets(mem).1.contains(&k)
+    super::record::word_gender(mem, w) == "ذكر"
 }
 
 fn name_gender(mem: &Memory, name: &str) -> String {

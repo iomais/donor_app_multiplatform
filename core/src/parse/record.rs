@@ -233,12 +233,69 @@ pub fn first_name_key(name: &str) -> String {
     toks[0].clone()
 }
 
+/// الاسم الأول برسمه زي ما هو مكتوب (للمطابقة بالظبط قبل التطبيع).
+pub fn first_name_raw(name: &str) -> String {
+    let toks: Vec<&str> = name.split_whitespace().collect();
+    if toks.is_empty() {
+        return String::new();
+    }
+    let head = super::text::cmp_text(toks[0]);
+    if matches!(head.as_str(), "عبد" | "ابو" | "ام" | "ابي") && toks.len() > 1 {
+        return format!("{} {}", toks[0], toks[1]);
+    }
+    toks[0].to_string()
+}
+
 /// "ذكر" أو "أنثى" لو الاسم متسجل، وإلا "".
-pub fn memory_gender(mem: &Memory, key: &str) -> String {
-    if mem.females.iter().any(|f| f == key) {
+pub fn memory_gender(mem: &Memory, name: &str) -> String {
+    word_gender(mem, &first_name_raw(name))
+}
+
+/// قوايم الأسماء برسمها زي ما هي مكتوبة (المطابقة بالظبط).
+pub fn gender_exact_sets(mem: &Memory) -> (Vec<String>, Vec<String>) {
+    let clean = |w: &String| w.trim().to_string();
+    let fem: Vec<String> = mem
+        .females
+        .iter()
+        .chain(mem.extra_females.iter())
+        .map(clean)
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mal: Vec<String> = mem
+        .males
+        .iter()
+        .filter(|w| !w.contains('('))
+        .chain(mem.extra_males.iter())
+        .map(clean)
+        .filter(|w| !w.is_empty())
+        .collect();
+    (fem, mal)
+}
+
+/// "ذكر" أو "أنثى" لكلمة من الذاكرة: بالرسم بالظبط الأول، وبعدها بعد التطبيع
+/// (ى/ي، أ/إ/ا، ة/ه، والتشكيل). لو الرسم بعد التطبيع موجود في القايمتين
+/// (زي «تقى» أنثى و«تقي» ذكر) بيرجع فاضي واللقب هو اللي يحكم.
+pub fn word_gender(mem: &Memory, word: &str) -> String {
+    let raw = word.trim();
+    if raw.is_empty() {
+        return String::new();
+    }
+    let (fem_raw, mal_raw) = gender_exact_sets(mem);
+    if fem_raw.iter().any(|f| f == raw) {
         return "أنثى".to_string();
     }
-    if mem.males.iter().any(|m| m == key) {
+    if mal_raw.iter().any(|m| m == raw) {
+        return "ذكر".to_string();
+    }
+    let k = super::text::cmp_text(raw);
+    if k.is_empty() {
+        return String::new();
+    }
+    let (fem, mal) = gender_sets(mem);
+    if fem.contains(&k) {
+        return "أنثى".to_string();
+    }
+    if mal.contains(&k) {
         return "ذكر".to_string();
     }
     String::new()
@@ -267,20 +324,13 @@ pub fn gender_sets(mem: &Memory) -> (Vec<String>, Vec<String>) {
 
 /// نوع صاحب الاسم من أول كلمة.
 pub fn name_gender(mem: &Memory, name: &str) -> String {
-    let key = first_name_key(name);
+    let key = first_name_raw(name);
     if key.is_empty() {
         return String::new();
     }
-    let g = memory_gender(mem, &key);
+    let g = word_gender(mem, &key);
     if !g.is_empty() {
         return g;
-    }
-    let (fem, mal) = gender_sets(mem);
-    if fem.contains(&key) {
-        return "أنثى".to_string();
-    }
-    if mal.contains(&key) {
-        return "ذكر".to_string();
     }
     if key.starts_with("عبد") {
         return "ذكر".to_string();

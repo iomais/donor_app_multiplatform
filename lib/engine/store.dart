@@ -954,13 +954,37 @@ void saveMemory() {
   } catch (_) {}
 }
 
-String memoryGender(String key) {
-  // اللي اتعلمناه الأول، وبعده القوايم المولّدة
-  if (MEMORY["females"]!.contains(key)) return "أنثى";
-  if (MEMORY["males"]!.contains(key)) return "ذكر";
-  if (GENERATED_MEMORY["females"]!.contains(key)) return "أنثى";
-  if (GENERATED_MEMORY["males"]!.contains(key)) return "ذكر";
+String memoryGender(String? name) {
+  // بالرسم بالظبط الأول، وبعدها بعد التطبيع (ى/ي، أ/إ/ا، ة/ه، والتشكيل)
+  final raw = firstNameRaw(name);
+  if (raw.isEmpty) return "";
+  for (final m in [MEMORY, GENERATED_MEMORY]) {
+    if ((m["females"] ?? const []).contains(raw)) return "أنثى";
+    if ((m["males"] ?? const []).contains(raw)) return "ذكر";
+  }
+  final key = firstNameKey(name);
+  if (key.isEmpty) return "";
+  final fem = <String>{
+    ...MEMORY["females"]!.map(firstNameKey),
+    ...GENERATED_MEMORY["females"]!.map(firstNameKey),
+  };
+  final mal = <String>{
+    ...MEMORY["males"]!.map(firstNameKey),
+    ...GENERATED_MEMORY["males"]!.map(firstNameKey),
+  };
+  if (fem.contains(key) && !mal.contains(key)) return "أنثى";
+  if (mal.contains(key) && !fem.contains(key)) return "ذكر";
   return "";
+}
+
+/// الاسم الأول برسمه زي ما هو مكتوب (للمطابقة بالظبط قبل التطبيع).
+String firstNameRaw(String? name) {
+  final toks = (name ?? "").split(RegExp(r"\s+")).where((t) => t.isNotEmpty).toList();
+  if (toks.isEmpty) return "";
+  if (const {"عبد", "ابو", "ام", "ابي"}.contains(_cmp(toks[0])) && toks.length > 1) {
+    return toks[0] + " " + toks[1];
+  }
+  return toks[0];
 }
 
 /// ذاكرة الأسماء اللي بتتبعت للكور مع الإعدادات (المولّد + اللي اتعلمناه).
@@ -982,7 +1006,9 @@ Map<String, dynamic> memoryForCore() {
   };
 }
 
-void rememberGender(String key, String gender) {
+void rememberGender(String name, String gender) {
+  final key = firstNameRaw(name);
+  if (key.isEmpty) return;
   final mine = gender == "أنثى" ? "females" : "males";
   final other = gender == "أنثى" ? "males" : "females";
   MEMORY[other]!.remove(key);
@@ -1003,7 +1029,7 @@ void applyMemoryHints(List<Map<String, dynamic>> records) {
   for (final r in records) {
     for (final d in (r["donors"] as List).cast<Map<String, dynamic>>()) {
       if (str_(d["hint"]).isEmpty) {
-        d["hint"] = memoryGender(firstNameKey(str_(d["name"])));
+        d["hint"] = memoryGender(str_(d["name"]));
       }
     }
   }

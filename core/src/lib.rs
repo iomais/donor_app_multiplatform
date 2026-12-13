@@ -819,7 +819,8 @@ pub fn name_key(name: &str) -> String {
 /// قايمة واحدة بس — بيتشال من التانية وبيتضاف للأولى. بيرجّع مفتاح الاسم.
 /// نفس `remember_gender` في البايثون بالحرف.
 pub fn remember_name(mem: &mut Value, name: &str, gender: &str) -> String {
-    let key = name_key(name);
+    // بنخزّن الاسم برسمه زي ما هو مكتوب، عشان «تقى» ما تختلطش بـ«تقي»
+    let key = parse::record::first_name_raw(name);
     if key.is_empty() {
         return key;
     }

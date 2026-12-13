@@ -9,7 +9,7 @@ use super::intent::is_dua_text;
 use super::intent::is_location_line;
 use super::message::{clean_text, drop_chatter, is_start_line, split_messages};
 use super::notes::{remember_original_lines, restore_name_harakat};
-use super::record::{first_name_key, memory_gender, Corrections, Donor, Memory};
+use super::record::{memory_gender, Corrections, Donor, Memory};
 use super::record_parse::{parse_record, ParsedRecord};
 use super::regexes;
 use super::settings::ParseSettings;
@@ -215,7 +215,7 @@ pub fn parse_all(
     for r in records.iter_mut() {
         for d in r.donors.iter_mut() {
             if d.hint.is_empty() {
-                d.hint = memory_gender(mem, &first_name_key(&d.name));
+                d.hint = memory_gender(mem, &d.name);
             }
         }
     }

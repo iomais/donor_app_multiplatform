@@ -265,9 +265,9 @@ class _HomeTabState extends State<HomeTab> {
     if (genders == null) return;
     for (var i = 0; i < donors.length; i++) {
       donors[i]['gender'] = genders[i];
-      final key = firstNameKey(str_(donors[i]['name']));
-      if (key.isNotEmpty && (genders[i] == 'ذكر' || genders[i] == 'أنثى')) {
-        rememberGender(key, genders[i]);
+      final name = str_(donors[i]['name']);
+      if (firstNameRaw(name).isNotEmpty && (genders[i] == 'ذكر' || genders[i] == 'أنثى')) {
+        rememberGender(name, genders[i]);
       }
       donors[i].remove('hint');
     }
