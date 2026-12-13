@@ -761,45 +761,10 @@ fn remember_gender(
     name: String,
     gender: String,
 ) -> Result<Value, String> {
-    let key = donor_core::name_key(&name);
+    let mut mem = state.gender_memory.lock().map_err(|e| e.to_string())?;
+    let key = donor_core::remember_name(&mut mem, &name, &gender);
     if key.is_empty() {
         return Err("الاسم فارغ".to_string());
-    }
-    let female = gender.trim() == "أنثى";
-    let mut mem = state.gender_memory.lock().map_err(|e| e.to_string())?;
-    if !mem.is_object() {
-        *mem = json!({});
-    }
-    let strings = |value: &Value, key: &str| -> Vec<String> {
-        value
-            .get(key)
-            .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str())
-                    .map(|s| s.to_string())
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let mut males = strings(&mem, "males");
-    let mut females = strings(&mem, "females");
-    if female {
-        males.retain(|x| x != &key);
-        if !females.iter().any(|x| x == &key) {
-            females.push(key.clone());
-        }
-    } else {
-        females.retain(|x| x != &key);
-        if !males.iter().any(|x| x == &key) {
-            males.push(key.clone());
-        }
-    }
-    if let Some(obj) = mem.as_object_mut() {
-        obj.insert("males".into(), json!(males));
-        obj.insert("females".into(), json!(females));
-        obj.entry("notes".to_string()).or_insert_with(|| json!([]));
-        obj.entry("ignored".to_string()).or_insert_with(|| json!([]));
     }
     let snapshot = mem.clone();
     drop(mem);

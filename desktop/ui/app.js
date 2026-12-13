@@ -1881,6 +1881,31 @@ function genderOf(d) {
   return '';
 }
 
+// قبل الاعتماد: النوع اللي جه من ذاكرة الأسماء أو من الألقاب بيتثبت في السجل،
+// والاسم الأول بيتسجل في ذاكرة الأسماء عشان المرة الجاية يتعرف من الاسم لوحده.
+function approveDonorCopy(rec) {
+  const copy = Object.assign({}, rec);
+  delete copy.code;
+  delete copy.hint;
+  const learned = [];
+  copy.donors = (Array.isArray(copy.donors) ? copy.donors : []).map((d) => {
+    const g = genderOf(d) || String((d && d.gender) || '').trim();
+    const out = Object.assign({}, d);
+    delete out.hint;
+    if (g) out.gender = g;
+    if (g && String(out.name || '').trim()) learned.push([out.name, g]);
+    return out;
+  });
+  return { copy, learned };
+}
+
+// تسجيل الأسماء اللي نوعها معروف (بيتكتب في gender_by_name.json)
+function rememberLearned(list) {
+  list.forEach(([name, gender]) => {
+    tauri.invoke('remember_gender', { name: name, gender: gender }).catch(() => {});
+  });
+}
+
 // كارت فيه متبرع من غير نوع (ذكر/أنثى) مينفعش يتعمد
 function donorGenderMissing(rec) {
   const donors = Array.isArray(rec && rec.donors) ? rec.donors : [];
@@ -2468,10 +2493,9 @@ async function approveMessage(msg) {
   const feedIdx = Math.max(0, state.listen.feed.indexOf(msg));
   try {
     for (const rec of list) {
-      const copy = Object.assign({}, rec);
-      delete copy.code;
-      delete copy.hint;
-      state.records = await tauri.invoke('save_record', { record: copy });
+      const prepared = approveDonorCopy(rec);
+      state.records = await tauri.invoke('save_record', { record: prepared.copy });
+      rememberLearned(prepared.learned);
       saved += 1;
     }
   } catch (err) {
@@ -2557,9 +2581,8 @@ async function approveAll() {
     step.messages.push({ msg: m, idx: idxOf.has(m) ? idxOf.get(m) : 0 });
     const list = (m.recs && m.recs.length) ? m.recs : (m.rec ? [m.rec] : []);
     for (const rec of list) {
-      const copy = Object.assign({}, rec);
-      delete copy.code;
-      delete copy.hint;
+      const prepared = approveDonorCopy(rec);
+      const copy = prepared.copy;
       if (demo) {
         copy.code = String(1000 + state.records.length + 1);
         copy.status = 'معتمد';
@@ -2567,6 +2590,7 @@ async function approveAll() {
       } else {
         state.records = await tauri.invoke('save_record', { record: copy });
       }
+      rememberLearned(prepared.learned);
     }
     state.listen.feed = state.listen.feed.filter((x) => x !== m);
   }

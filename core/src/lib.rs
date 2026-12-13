@@ -798,6 +798,49 @@ pub fn name_key(name: &str) -> String {
     parse::record::first_name_key(name)
 }
 
+/// تسجيل نوع الاسم في ذاكرة الأسماء (`gender_by_name.json`): الاسم بيبقى في
+/// قايمة واحدة بس — بيتشال من التانية وبيتضاف للأولى. بيرجّع مفتاح الاسم.
+/// نفس `remember_gender` في البايثون بالحرف.
+pub fn remember_name(mem: &mut Value, name: &str, gender: &str) -> String {
+    let key = name_key(name);
+    if key.is_empty() {
+        return key;
+    }
+    if !mem.is_object() {
+        *mem = json!({});
+    }
+    let strings = |value: &Value, field: &str| -> Vec<String> {
+        value
+            .get(field)
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(|s| s.to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (mine, other) = if gender.trim() == "أنثى" {
+        ("females", "males")
+    } else {
+        ("males", "females")
+    };
+    let mut keep = strings(mem, mine);
+    let mut drop = strings(mem, other);
+    drop.retain(|x| x != &key);
+    if !keep.iter().any(|x| x == &key) {
+        keep.push(key.clone());
+    }
+    if let Some(obj) = mem.as_object_mut() {
+        obj.insert(mine.to_string(), json!(keep));
+        obj.insert(other.to_string(), json!(drop));
+        obj.entry("notes".to_string()).or_insert_with(|| json!([]));
+        obj.entry("ignored".to_string()).or_insert_with(|| json!([]));
+    }
+    key
+}
+
 /// يحلل نص واتساب كامل (اللصقات اللي المستخدم بيبعتها) ويرجّع سجلات جاهزة للعرض/الحفظ.
 pub fn parse_whatsapp_text(text: &str) -> Vec<Value> {
     parse_whatsapp_with(text, &parse::settings::ParseSettings::default())
@@ -839,6 +882,9 @@ fn memory_from_json(raw: &Value) -> parse::record::Memory {
     let mut mem = parse::record::Memory::default();
     mem.females = list("females");
     mem.males = list("males");
+    // الاسم في قايمة واحدة بس: الإناث تغلب لو اتكرر (زي load_memory في البايثون)
+    let fem: Vec<String> = mem.females.clone();
+    mem.males.retain(|m| !fem.contains(m));
     mem.mem_notes = list("notes");
     mem.mem_ignored = list("ignored");
     mem
