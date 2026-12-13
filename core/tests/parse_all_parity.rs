@@ -3,6 +3,10 @@ use donor_core::parse::record::Memory;
 use donor_core::parse::settings::ParseSettings;
 use serde::Deserialize;
 
+// ملاحظة: الـfixture ده اتولد من البايثون من غير أسماء في الذاكرة، فبنشتغل
+// بذاكرة فاضية زي ما كان.
+
+
 #[derive(Deserialize)]
 struct DSnap {
     #[serde(default)]

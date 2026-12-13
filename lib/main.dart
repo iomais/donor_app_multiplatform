@@ -17,7 +17,9 @@ import 'engine/engine.dart';
 import 'login_screen.dart';
 import 'upload_tab.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await loadGeneratedMemory();
   final loaded = initEngine();
   runApp(loaded ? const DonorApp() : const CoreLoadErrorApp());
 }

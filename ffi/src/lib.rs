@@ -80,18 +80,25 @@ pub extern "C" fn donor_parse_whatsapp_settings(
         return into_c("{\"error\":\"null input\"}".to_string());
     }
     let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().to_string();
-    let settings = if settings_ptr.is_null() {
-        ParseSettings::default()
+    // الإعدادات ممكن تشيل كمان "memory" = ذاكرة الأسماء (الملف المولّد +
+    // اللي اتعلمناه)، عشان المحلل يعرف الأسماء على الأندرويد كمان.
+    let (settings, mem) = if settings_ptr.is_null() {
+        (ParseSettings::default(), Memory::default())
     } else {
         let raw = unsafe { CStr::from_ptr(settings_ptr) }
             .to_string_lossy()
             .to_string();
         match serde_json::from_str::<serde_json::Value>(&raw) {
-            Ok(value) => ParseSettings::from_options(&value),
-            Err(_) => ParseSettings::default(),
+            Ok(value) => {
+                let mem = match value.get("memory") {
+                    Some(m) if m.is_object() => donor_core::memory_from_json(m),
+                    _ => Memory::default(),
+                };
+                (ParseSettings::from_options(&value), mem)
+            }
+            Err(_) => (ParseSettings::default(), Memory::default()),
         }
     };
-    let mem = Memory::default();
     let out = parse_all(&text, 1, &settings, &mem);
     let body = serde_json::json!({
         "records": out.records.iter().map(json_record).collect::<Vec<_>>(),

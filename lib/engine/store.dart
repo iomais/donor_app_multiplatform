@@ -33,9 +33,18 @@ Map<String, String> getPaths() {
 String optionsJsonForCore() {
   try {
     final f = File(getPaths()["options_json"]!);
-    if (!f.existsSync()) return "{}";
-    final raw = f.readAsStringSync();
-    return raw.trim().isEmpty ? "{}" : raw;
+    Map<String, dynamic> data = <String, dynamic>{};
+    if (f.existsSync()) {
+      final raw = f.readAsStringSync();
+      if (raw.trim().isNotEmpty) {
+        final parsed = jsonDecode(raw);
+        if (parsed is Map<String, dynamic>) data = parsed;
+      }
+    }
+    // ذاكرة الأسماء بتروح للكور مع الإعدادات، فالمحلل يعرف الأسماء على
+    // الأندرويد زي الديسك توب بالظبط.
+    data["memory"] = memoryForCore();
+    return jsonEncode(data);
   } catch (_) {
     return "{}";
   }
@@ -885,6 +894,28 @@ final Map<String, List<String>> MEMORY = {
   "males": [], "females": [], "notes": [], "ignored": []
 };
 
+/// القوايم المولّدة (assets/generated_gender_by_name.json) — أسماء مدمجة في
+/// التطبيق نفسه، مش في الكور. اللي اتعلمناه (MEMORY) بيغلبها.
+final Map<String, List<String>> GENERATED_MEMORY = {
+  "males": [], "females": []
+};
+
+Future<void> loadGeneratedMemory() async {
+  try {
+    final raw =
+        await rootBundle.loadString('assets/generated_gender_by_name.json');
+    final data = jsonDecode(raw);
+    if (data is Map) {
+      for (final k in ["males", "females"]) {
+        final v = data[k];
+        if (v is List) {
+          GENERATED_MEMORY[k] = v.map((e) => e.toString()).toList();
+        }
+      }
+    }
+  } catch (_) {}
+}
+
 String memoryPath() => "${getAppDirectory()}/$MEMORY_FILE";
 
 void loadMemory() {
@@ -906,9 +937,31 @@ void saveMemory() {
 }
 
 String memoryGender(String key) {
+  // اللي اتعلمناه الأول، وبعده القوايم المولّدة
   if (MEMORY["females"]!.contains(key)) return "أنثى";
   if (MEMORY["males"]!.contains(key)) return "ذكر";
+  if (GENERATED_MEMORY["females"]!.contains(key)) return "أنثى";
+  if (GENERATED_MEMORY["males"]!.contains(key)) return "ذكر";
   return "";
+}
+
+/// ذاكرة الأسماء اللي بتتبعت للكور مع الإعدادات (المولّد + اللي اتعلمناه).
+Map<String, dynamic> memoryForCore() {
+  final females = <String>[...MEMORY["females"]!];
+  for (final n in GENERATED_MEMORY["females"]!) {
+    if (!females.contains(n)) females.add(n);
+  }
+  final males = <String>[...MEMORY["males"]!];
+  for (final n in GENERATED_MEMORY["males"]!) {
+    if (!males.contains(n)) males.add(n);
+  }
+  males.removeWhere(females.contains);
+  return {
+    "females": females,
+    "males": males,
+    "notes": MEMORY["notes"]!,
+    "ignored": MEMORY["ignored"]!,
+  };
 }
 
 void rememberGender(String key, String gender) {

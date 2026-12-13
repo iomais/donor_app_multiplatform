@@ -2,6 +2,15 @@
 
 use donor_core::parse::donor::parse_donor_text;
 
+/// ذاكرة الأسماء من الملف المولّد (نفس اللي بيتشحن جنب الـexe).
+fn generated_memory() -> donor_core::parse::record::Memory {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/generated_gender_by_name.json");
+    let raw = std::fs::read_to_string(path).expect("generated_gender_by_name.json");
+    let value: serde_json::Value = serde_json::from_str(&raw).expect("json");
+    donor_core::memory_from_json(&value)
+}
+
+
 #[test]
 fn donor_text_matches_python() {
     let raw = std::fs::read_to_string(concat!(
@@ -18,7 +27,7 @@ fn donor_text_matches_python() {
         }
         let input = case["input"].as_str().unwrap();
         let want = &case["out"];
-        let got = parse_donor_text(input);
+        let got = parse_donor_text(input, &generated_memory());
         checked += 1;
         let pairs = [
             ("t1", got.t1.clone(), want["t1"].as_str().unwrap_or("")),

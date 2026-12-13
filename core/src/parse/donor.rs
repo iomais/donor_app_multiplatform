@@ -4,6 +4,7 @@ use fancy_regex::Regex;
 use std::sync::OnceLock;
 
 use super::regexes;
+use super::record::Memory;
 use super::text::{cmp_text, norm, norm_ar, remove_norm};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -264,7 +265,7 @@ fn fix_broken_titles(text: &str) -> String {
 }
 
 /// محلّل سطر متبرع واحد (نفس ترتيب خطوات البرنامج الأصلي).
-pub fn parse_donor_text(text: &str) -> DonorText {
+pub fn parse_donor_text(text: &str, mem: &Memory) -> DonorText {
     // 1) "بدن" وأشباهها
     let (text, _) = remove_norm(text, regexes::bidn_re());
     let orig_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -420,9 +421,9 @@ pub fn parse_donor_text(text: &str) -> DonorText {
         let first = &parts[0];
         if first.starts_with('ل') && first.chars().count() >= 4 {
             let stem = &first[first.chars().next().map(|c| c.len_utf8()).unwrap_or(0)..];
-            let fem = is_female_name(stem);
-            let mal = is_male_name(stem);
-            let first_known = is_female_name(first) || is_male_name(first);
+            let fem = is_female_name(stem, mem);
+            let mal = is_male_name(stem, mem);
+            let first_known = is_female_name(first, mem) || is_male_name(first, mem);
             if !first_known && (fem || mal) {
                 let mut new_parts = parts.clone();
                 new_parts[0] = stem.to_string();
@@ -435,7 +436,7 @@ pub fn parse_donor_text(text: &str) -> DonorText {
         rahma_pron = String::new();
     }
     if rahma_pron.is_empty() && !rahma.is_empty() && bare_ta && !name.is_empty() && !is_multi_person(&name) {
-        let g = name_gender(&name);
+        let g = name_gender(mem, &name);
         if !g.is_empty() {
             rahma_pron = if g == "أنثى" { "لها".into() } else { "له".into() };
         }
@@ -455,32 +456,18 @@ pub fn parse_donor_text(text: &str) -> DonorText {
     }
 }
 
-fn is_female_name(w: &str) -> bool {
+fn is_female_name(w: &str, mem: &Memory) -> bool {
     let k = cmp_text(w);
-    regexes::_FEMALE_SEED.iter().any(|s| cmp_text(s) == k)
+    super::record::gender_sets(mem).0.contains(&k)
 }
 
-fn is_male_name(w: &str) -> bool {
+fn is_male_name(w: &str, mem: &Memory) -> bool {
     let k = cmp_text(w);
-    regexes::_MALE_SEED.iter().any(|s| !s.contains('(') && cmp_text(s) == k)
+    super::record::gender_sets(mem).1.contains(&k)
 }
 
-fn name_gender(name: &str) -> String {
-    let toks: Vec<String> = cmp_text(name).split_whitespace().map(|s| s.to_string()).collect();
-    let key = match toks.first() {
-        Some(t) if !t.is_empty() => t.clone(),
-        _ => return String::new(),
-    };
-    if is_female_name(&key) {
-        return "أنثى".into();
-    }
-    if is_male_name(&key) {
-        return "ذكر".into();
-    }
-    if key.starts_with("عبد") {
-        return "ذكر".into();
-    }
-    String::new()
+fn name_gender(mem: &Memory, name: &str) -> String {
+    super::record::name_gender(mem, name)
 }
 
 #[cfg(test)]

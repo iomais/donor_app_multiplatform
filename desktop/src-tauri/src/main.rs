@@ -18,6 +18,9 @@ struct AppState {
     /// محتوى gender_by_name.json (نفس صيغة ملف الموبايل). بيتحدّث في الذاكرة
     /// وبيتكتب على القرص مع كل تغيير نوع من الكارت.
     gender_memory: Mutex<Value>,
+    /// محتوى generated_gender_by_name.json (القوايم المولّدة) اللي بيتقرا من
+    /// جانب الـexe. للقراءة بس، مش بيتكتب.
+    generated_memory: Value,
 }
 
 /// المسار الأساسي لملف ذاكرة الأسماء: جوه مجلد بيانات التطبيق (جنب records.json)،
@@ -37,6 +40,35 @@ fn gender_memory_paths(app_dir: &std::path::Path) -> Vec<std::path::PathBuf> {
         }
     }
     out
+}
+
+/// القوايم المولّدة (generated_gender_by_name.json): جنب الـexe الأول، وبعده
+/// exe/data، وبعده مجلد بيانات التطبيق (لو حد حطها هناك). مش موجودة = مفيش
+/// أسماء مدمجة، ومفيش أي كسر.
+fn load_generated_memory(app_dir: &std::path::Path) -> Value {
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("generated_gender_by_name.json"));
+            candidates.push(dir.join("data").join("generated_gender_by_name.json"));
+        }
+    }
+    candidates.push(app_dir.join("generated_gender_by_name.json"));
+    // وقت التطوير: الملف اللي في الريبو
+    candidates.push(std::path::PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/generated_gender_by_name.json"
+    )));
+    for path in candidates {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                if value.is_object() {
+                    return value;
+                }
+            }
+        }
+    }
+    json!({})
 }
 
 /// كتابة JSON بشكل آمن: ملف مؤقت في نفس المجلد ثم استبدال.
@@ -716,11 +748,14 @@ fn parse_whatsapp_text(
         let store = state.store.lock().map_err(|e| e.to_string())?;
         store.load_options().unwrap_or_else(|_| serde_json::json!({}))
     };
-    let memory = state
-        .gender_memory
-        .lock()
-        .map_err(|e| e.to_string())?
-        .clone();
+    let memory = {
+        let learned = state
+            .gender_memory
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clone();
+        donor_core::merge_memory(&learned, &state.generated_memory)
+    };
     Ok(donor_core::parse_whatsapp_with_options_mem(
         &text, &options, &memory,
     ))
@@ -736,11 +771,14 @@ fn parse_whatsapp_report(
         let store = state.store.lock().map_err(|e| e.to_string())?;
         store.load_options().unwrap_or_else(|_| serde_json::json!({}))
     };
-    let memory = state
-        .gender_memory
-        .lock()
-        .map_err(|e| e.to_string())?
-        .clone();
+    let memory = {
+        let learned = state
+            .gender_memory
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clone();
+        donor_core::merge_memory(&learned, &state.generated_memory)
+    };
     Ok(donor_core::parse_whatsapp_report_with(&text, &options, &memory))
 }
 
@@ -902,6 +940,7 @@ fn main() {
             app.manage(AppState {
                 store: Mutex::new(Store::new(dir.clone())),
                 gender_memory: Mutex::new(load_gender_memory(&dir)),
+                generated_memory: load_generated_memory(&dir),
             });
             app.manage(listener::Listener::new());
             app.manage(site::SiteState::new(dir.clone()));

@@ -46,6 +46,9 @@ pub struct RecordCtx {
     pub pending_t1: String,
     pub pending_rel: String,
     pub pending_rahim: String,
+    /// ذاكرة الأسماء (الملف المولّد + اللي اتعلمناه): القوايم بس، للتحليل.
+    pub mem_females: Vec<String>,
+    pub mem_males: Vec<String>,
     pub mem_notes: HashSet<String>,
     pub mem_ignored: HashSet<String>,
     pub child_state: u8,

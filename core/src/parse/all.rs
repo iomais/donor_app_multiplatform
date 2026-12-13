@@ -100,7 +100,7 @@ pub fn parse_block_records(
 }
 
 /// لو السجل مفيهوش متبرعين: نجرب نطلّع أسماء من سطور الملاحظات.
-pub fn rescue_donors(r: &mut Record) -> bool {
+pub fn rescue_donors(r: &mut Record, mem: &Memory) -> bool {
     let mut taken: Vec<(String, Donor)> = Vec::new();
     let mut rest: Vec<String> = Vec::new();
     for n in r.notes.clone() {
@@ -120,7 +120,7 @@ pub fn rescue_donors(r: &mut Record) -> bool {
             rest.push(n);
             continue;
         }
-        let d = parse_donor_text(&n);
+        let d = parse_donor_text(&n, mem);
         if d.name.is_empty() {
             rest.push(n);
             continue;
@@ -191,7 +191,7 @@ pub fn parse_all(
     let mut excluded: Vec<Record> = Vec::new();
     let mut seen: Vec<((String, String, Vec<String>), i64)> = Vec::new();
     for mut r in raw {
-        if r.donors.is_empty() && !rescue_donors(&mut r) {
+        if r.donors.is_empty() && !rescue_donors(&mut r, mem) {
             r.flags.push("اتشال: مفيش أسماء متبرعين".to_string());
             excluded.push(r);
             continue;

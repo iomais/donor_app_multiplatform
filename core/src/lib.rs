@@ -866,7 +866,7 @@ fn parse_whatsapp_with_mem(
 
 /// ذاكرة الأسماء (gender_by_name.json) -> Memory بتاع المحلل.
 /// نفس صيغة ملف الموبايل: { "males": [...], "females": [...], "notes": [...], "ignored": [...] }.
-fn memory_from_json(raw: &Value) -> parse::record::Memory {
+pub fn memory_from_json(raw: &Value) -> parse::record::Memory {
     let list = |key: &str| -> Vec<String> {
         raw.get(key)
             .and_then(|v| v.as_array())
@@ -888,6 +888,42 @@ fn memory_from_json(raw: &Value) -> parse::record::Memory {
     mem.mem_notes = list("notes");
     mem.mem_ignored = list("ignored");
     mem
+}
+
+/// دمج ذاكرة الأسماء: الملف المولّد (جنب الـexe) + اللي البرنامج اتعلمه (مجلد
+/// بيانات التطبيق). الاسم بيبقى في قايمة واحدة بس، والإناث تغلب لو اتكرر.
+pub fn merge_memory(learned: &Value, generated: &Value) -> Value {
+    let list = |v: &Value, key: &str| -> Vec<String> {
+        v.get(key)
+            .and_then(|x| x.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut females = list(learned, "females");
+    for name in list(generated, "females") {
+        if !females.contains(&name) {
+            females.push(name);
+        }
+    }
+    let mut males = list(learned, "males");
+    for name in list(generated, "males") {
+        if !males.contains(&name) {
+            males.push(name);
+        }
+    }
+    males.retain(|m| !females.contains(m));
+    json!({
+        "females": females,
+        "males": males,
+        "notes": list(learned, "notes"),
+        "ignored": list(learned, "ignored"),
+    })
 }
 
 /// سجل من المحلل -> JSON بنفس شكل اللي التطبيق بيستقبله.

@@ -137,6 +137,10 @@ pub fn parse_record(
     mem: &Memory,
 ) -> ParsedRecord {
     let mut ctx = RecordCtx::default();
+    ctx.mem_females = mem.females.clone();
+    ctx.mem_females.extend(mem.extra_females.iter().cloned());
+    ctx.mem_males = mem.males.clone();
+    ctx.mem_males.extend(mem.extra_males.iter().cloned());
     ctx.mem_notes = mem.mem_notes.iter().cloned().collect();
     ctx.mem_ignored = mem.mem_ignored.iter().cloned().collect();
 

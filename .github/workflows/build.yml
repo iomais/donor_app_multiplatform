@@ -107,9 +107,13 @@ jobs:
           if (-not (Test-Path $exe)) { throw "مفيش ملف تنفيذي لسطح المكتب" }
           Copy-Item $exe out/DonorsDesktop.exe -Force
           Copy-Item dist/donor_listener.exe out/donor_listener.exe -Force
+          # القوايم المولّدة لازم تبقى جانب الـexe (التطبيق بيقراها من هناك)
+          if (-not (Test-Path assets/generated_gender_by_name.json)) { throw "مفيش assets/generated_gender_by_name.json" }
+          Copy-Item assets/generated_gender_by_name.json out/generated_gender_by_name.json -Force
           New-Item -ItemType Directory -Force -Path out/portable | Out-Null
           Copy-Item out/DonorsDesktop.exe out/portable/DonorsDesktop.exe -Force
           Copy-Item out/donor_listener.exe out/portable/donor_listener.exe -Force
+          Copy-Item out/generated_gender_by_name.json out/portable/generated_gender_by_name.json -Force
           Compress-Archive -Path out/portable/* -DestinationPath out/DonorsDesktop-portable.zip -Force
           Remove-Item -Recurse -Force out/portable
           foreach ($nsis in @("target/release/bundle/nsis", "desktop/target/release/bundle/nsis")) {

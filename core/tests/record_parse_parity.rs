@@ -3,6 +3,15 @@ use donor_core::parse::record_parse::parse_record;
 use donor_core::parse::settings::ParseSettings;
 use serde::Deserialize;
 
+/// ذاكرة الأسماء من الملف المولّد (نفس اللي بيتشحن جنب الـexe).
+fn generated_memory() -> donor_core::parse::record::Memory {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/generated_gender_by_name.json");
+    let raw = std::fs::read_to_string(path).expect("generated_gender_by_name.json");
+    let value: serde_json::Value = serde_json::from_str(&raw).expect("json");
+    donor_core::memory_from_json(&value)
+}
+
+
 #[derive(Deserialize)]
 struct DSnap {
     #[serde(default)]
@@ -49,7 +58,7 @@ struct Doc {
 fn record_parse_matches_python() {
     let doc: Doc = serde_json::from_str(include_str!("fixtures/record_parse.json")).expect("fixture");
     let settings = ParseSettings::default();
-    let mem = Memory::default();
+    let mem = generated_memory();
     let mut fails = Vec::new();
     for (i, c) in doc.cases.iter().enumerate() {
         let got = parse_record(&c.pre_lines, &c.start_line, &c.post_lines, &settings, &mem);

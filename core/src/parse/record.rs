@@ -244,11 +244,14 @@ pub fn memory_gender(mem: &Memory, key: &str) -> String {
     String::new()
 }
 
-fn gender_sets(mem: &Memory) -> (Vec<String>, Vec<String>) {
+/// قوايم الأسماء اللي جاية من الذاكرة بس (الملف المولّد + اللي اتعلمناه).
+/// مفيش أي أسماء مدمجة في البرنامج.
+pub fn gender_sets(mem: &Memory) -> (Vec<String>, Vec<String>) {
     use super::text::cmp_text;
-    let mut fem: Vec<String> = regexes::_FEMALE_SEED.iter().map(|w| cmp_text(w)).collect();
+    let mut fem: Vec<String> = mem.females.iter().map(|w| cmp_text(w)).collect();
     fem.extend(mem.extra_females.iter().map(|w| cmp_text(w)));
-    let mut mal: Vec<String> = regexes::_MALE_SEED
+    let mut mal: Vec<String> = mem
+        .males
         .iter()
         .filter(|w| !w.contains('('))
         .map(|w| cmp_text(w))

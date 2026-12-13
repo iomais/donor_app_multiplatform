@@ -7,11 +7,20 @@ use donor_core::parse::all::parse_all;
 use donor_core::parse::record::Memory;
 use donor_core::parse::settings::ParseSettings;
 
+/// ذاكرة الأسماء من الملف المولّد (نفس اللي بيتشحن جنب الـexe).
+fn generated_memory() -> donor_core::parse::record::Memory {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/generated_gender_by_name.json");
+    let raw = std::fs::read_to_string(path).expect("generated_gender_by_name.json");
+    let value: serde_json::Value = serde_json::from_str(&raw).expect("json");
+    donor_core::memory_from_json(&value)
+}
+
+
 const MSG: &str = "مؤسسة أمة_واحدة بالتعاون مع فريق ومما رزقناهم ينفقون \n\n1️⃣ خروف صدقة بالاطعام بنية الشفاء و العافية شفاء لا يغادر سقما و الحفظ من كل سوء لكل من : \n\n/ نجاة ابو النور أمين \n/ رنا رضا صالح \n\nوالدعاء لهما كثيرا";
 
 #[test]
 fn lkull_man_closes_the_intention_and_keeps_donors() {
-    let res = parse_all(MSG, 1, &ParseSettings::default(), &Memory::default());
+    let res = parse_all(MSG, 1, &ParseSettings::default(), &generated_memory());
 
     assert_eq!(res.ignored, 0, "الرسالة اتجاهلت بالكامل");
     assert!(res.excluded.is_empty(), "فيه سجلات مستبعدة: {:?}", res.excluded.len());
@@ -40,7 +49,7 @@ fn lkull_man_closes_the_intention_and_keeps_donors() {
 #[test]
 fn an_form_gives_the_same_result() {
     let msg = MSG.replace("لكل من :", "عن :");
-    let res = parse_all(&msg, 1, &ParseSettings::default(), &Memory::default());
+    let res = parse_all(&msg, 1, &ParseSettings::default(), &generated_memory());
     assert_eq!(res.records.len(), 1);
     let r = &res.records[0];
     assert_eq!(r.intention, "الشفاء والعافية");
@@ -52,7 +61,7 @@ fn an_form_gives_the_same_result() {
 fn lkull_man_without_separator_is_not_a_terminator() {
     // «لكل من يمرض» دعاء عادي، مش بداية أسماء
     let msg = "مؤسسة أمة واحدة\n\n1️⃣ خروف صدقة بالاطعام بنية الشفاء لكل من يمرض\n\n/ نجاة ابو النور أمين";
-    let res = parse_all(msg, 1, &ParseSettings::default(), &Memory::default());
+    let res = parse_all(msg, 1, &ParseSettings::default(), &generated_memory());
     assert_eq!(res.records.len(), 1);
     assert_eq!(res.records[0].intention, "الشفاء لكل من يمرض");
     let names: Vec<String> = res.records[0].donors.iter().map(|d| d.name.clone()).collect();
@@ -64,7 +73,7 @@ fn man_before_a_name_still_converts_to_an() {
     // «من» مكتوبة مكان «عن» قبل الاسم (ومعاها غلطة «إأ»): لازم تتحوّل لـ«عن»
     // والاسم يفضل متبرع، وميروحش أي حاجة في الملاحظات.
     let msg = "1️⃣ خروف صدقة بالإطعام من إأحمد عبدالله";
-    let res = parse_all(msg, 1, &ParseSettings::default(), &Memory::default());
+    let res = parse_all(msg, 1, &ParseSettings::default(), &generated_memory());
     assert_eq!(res.records.len(), 1, "المفروض سجل واحد");
     let r = &res.records[0];
     assert_eq!(r.intention, "", "النية المفروض تفضل فاضية: {:?}", r.intention);
@@ -77,7 +86,7 @@ fn man_before_a_name_still_converts_to_an() {
 fn man_inside_the_intention_stays_man() {
     // «من المرض» جوه النية بتفضل «من»، والفاصل «عن» هو اللي بيقفل النية
     let msg = "1️⃣ خروف صدقة بالإطعام بنية الشفاء من المرض عن فلان الفلاني";
-    let res = parse_all(msg, 1, &ParseSettings::default(), &Memory::default());
+    let res = parse_all(msg, 1, &ParseSettings::default(), &generated_memory());
     assert_eq!(res.records.len(), 1, "المفروض سجل واحد");
     let r = &res.records[0];
     assert_eq!(r.intention, "الشفاء");
@@ -90,7 +99,7 @@ fn man_inside_the_intention_stays_man() {
 fn man_in_the_notes_is_never_converted() {
     // «من» جوه الملاحظات مابتتلمسش خالص
     let msg = "1️⃣ خروف صدقة بالإطعام عن أحمد عبدالله\n\nوالدعاء لهما كثيرا بنية الشفاء من المرض";
-    let res = parse_all(msg, 1, &ParseSettings::default(), &Memory::default());
+    let res = parse_all(msg, 1, &ParseSettings::default(), &generated_memory());
     assert_eq!(res.records.len(), 1);
     let r = &res.records[0];
     let names: Vec<String> = r.donors.iter().map(|d| d.name.clone()).collect();

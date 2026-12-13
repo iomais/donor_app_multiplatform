@@ -10,12 +10,17 @@ struct ACase { r#in: Vec<DIn>, out: Vec<DIn>, flags: Vec<String> }
 #[derive(Deserialize)]
 struct Fixtures { first: Vec<StrCase>, gender: Vec<StrCase>, agree: Vec<ACase> }
 
+/// الملف المولّد (نفس اللي بيتشحن جنب الـexe) + الأسماء الخاصة بالاختبار.
 fn mem() -> Memory {
-    Memory {
-        females: vec!["نورا".into(), "سلمى".into()],
-        males: vec!["عبد الله".into(), "مصطفى".into()],
-        ..Default::default()
-    }
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/generated_gender_by_name.json");
+    let raw = std::fs::read_to_string(path).expect("generated_gender_by_name.json");
+    let value: serde_json::Value = serde_json::from_str(&raw).expect("json");
+    let mut m = donor_core::memory_from_json(&value);
+    m.females.push("نورا".into());
+    m.females.push("سلمى".into());
+    m.males.push("عبد الله".into());
+    m.males.push("مصطفى".into());
+    m
 }
 
 #[test]

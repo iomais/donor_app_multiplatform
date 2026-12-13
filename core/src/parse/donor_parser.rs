@@ -402,7 +402,14 @@ impl RecordCtx {
         }
         let npart = norm(&part);
         if is_match(&child_slash_head_re().unwrap(), &npart) {
-            let d = parse_donor_text(&part);
+            let d = {
+                let mem = super::record::Memory {
+                    females: self.mem_females.clone(),
+                    males: self.mem_males.clone(),
+                    ..Default::default()
+                };
+                parse_donor_text(&part, &mem)
+            };
             self.append_parsed_donor(d, from_rest);
             return;
         }
@@ -627,7 +634,14 @@ impl RecordCtx {
             self.note_add(&join_ws(&part.replace('_', " ")));
             return;
         }
-        let d = parse_donor_text(&part);
+        let d = {
+                let mem = super::record::Memory {
+                    females: self.mem_females.clone(),
+                    males: self.mem_males.clone(),
+                    ..Default::default()
+                };
+                parse_donor_text(&part, &mem)
+            };
         self.append_parsed_donor(d, from_rest);
     }
 
