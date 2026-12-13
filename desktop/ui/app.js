@@ -340,7 +340,15 @@ function filteredRecords() {
   const q = state.search.trim().toLowerCase();
   const animals = state.animalFilters || [];
   return state.records.filter((rec) => {
-    if (state.statusFilter !== 'الكل' && statusOf(rec) !== state.statusFilter) return false;
+    // المحذوف مش بيظهر في القايمة العادية — ليه فلتر لوحده
+    const st = statusOf(rec);
+    if (state.statusFilter === 'محذوف') {
+      if (st !== 'محذوف') return false;
+    } else if (st === 'محذوف') {
+      return false;
+    } else if (state.statusFilter !== 'الكل' && st !== state.statusFilter) {
+      return false;
+    }
     const isAdahi = (rec.purpose || '').trim() === 'أضحية';
     if (state.typeFilter === 'ذبائح' && isAdahi) return false;
     if (state.typeFilter === 'أضاحي' && !isAdahi) return false;
@@ -597,7 +605,9 @@ function renderRecords() {
       <td>
         <div class="row-actions">
           <button class="icon-btn" data-act="edit" title="تعديل">✎</button>
-          <button class="icon-btn danger" data-act="delete" title="حذف">🗑</button>
+          ${status === 'محذوف'
+            ? '<button class="icon-btn" data-act="restore" title="استرجاع">↺</button>'
+            : '<button class="icon-btn danger" data-act="delete" title="حذف">🗑</button>'}
         </div>
       </td>`;
     const box = tr.querySelector('.row-check');
@@ -611,7 +621,8 @@ function renderRecords() {
     });
     tr.addEventListener('dblclick', () => startEdit(rec));
     tr.querySelector('[data-act="edit"]').addEventListener('click', (e) => { e.stopPropagation(); startEdit(rec); });
-    tr.querySelector('[data-act="delete"]').addEventListener('click', async (e) => {
+    const delBtn = tr.querySelector('[data-act="delete"]');
+    if (delBtn) delBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
       if (!(await appConfirm('تحويل السجل ' + (rec.code || '') + ' إلى محذوف؟'))) return;
       if (demo) {
@@ -620,7 +631,27 @@ function renderRecords() {
         state.records = await tauri.invoke('delete_record', { code: rec.code });
       }
       renderRecords();
-      toast('تم تحويل السجل إلى محذوف.');
+      toast('تم تحويل السجل إلى محذوف. تلاقيه في فلتر «محذوف».');
+    });
+    const resBtn = tr.querySelector('[data-act="restore"]');
+    if (resBtn) resBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!(await appConfirm('استرجاع السجل ' + (rec.code || '') + ' من المحذوف؟'))) return;
+      approveUndoPush({
+        kind: 'restore', label: 'استرجاع ' + (rec.code || ''),
+        items: [{ code: rec.code || '', prevStatus: statusOf(rec), prevDeleted: true }],
+      });
+      if (demo) {
+        const target = state.records.find((r) => (r.code || '') === (rec.code || ''));
+        if (target) {
+          delete target.deleted;
+          if (!target.status) target.status = 'معتمد';
+        }
+      } else {
+        state.records = await tauri.invoke('restore_record', { code: rec.code });
+      }
+      renderRecords();
+      toast('تم استرجاع السجل ' + (rec.code || '') + '.');
     });
     body.appendChild(tr);
   });
@@ -1725,7 +1756,9 @@ async function approveUndoLast() {
       }
       continue;
     }
-    if (step.kind === 'delete') {
+    if (step.kind === 'restore') {
+      state.records = await tauri.invoke('delete_record', { code: item.code });
+    } else if (step.kind === 'delete') {
       state.records = await tauri.invoke('restore_record', { code: item.code });
       if (item.prevStatus && item.prevStatus !== statusOf(
         state.records.find((r) => (r.code || '') === item.code) || {})) {
