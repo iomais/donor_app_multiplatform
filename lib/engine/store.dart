@@ -930,9 +930,27 @@ void loadMemory() {
   } catch (_) {}
 }
 
+/// نص الملف بنفس صيغة `generated_gender_by_name.json`: كل قايمة في سطر واحد،
+/// JSON صحيح ومقروء.
+String _memoryJson(Map<String, List<String>> mem) {
+  const order = ["males", "females", "notes", "ignored"];
+  final keys = <String>[
+    ...order.where((k) => mem.containsKey(k)),
+    ...mem.keys.where((k) => !order.contains(k)),
+  ];
+  final lines = keys.map((k) {
+    final items = mem[k] ?? const <String>[];
+    return '  ${jsonEncode(k)}: [${items.map(jsonEncode).join(", ")}]';
+  });
+  return "{\n${lines.join(",\n")}\n}\n";
+}
+
 void saveMemory() {
   try {
-    _atomicWriteJson(memoryPath(), MEMORY);
+    final path = memoryPath();
+    final tmp = File("$path.tmp");
+    tmp.writeAsStringSync(_memoryJson(MEMORY));
+    tmp.renameSync(path);
   } catch (_) {}
 }
 

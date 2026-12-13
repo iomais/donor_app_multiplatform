@@ -786,7 +786,16 @@ fn parse_whatsapp_report(
 /// التطبيق اتقفل في النص الملف مايبقاش ناقص).
 fn save_gender_memory(app_dir: &std::path::Path, value: &Value) -> Result<std::path::PathBuf, String> {
     let path = gender_memory_primary(app_dir);
-    write_json_atomic(&path, value)?;
+    // نفس صيغة generated_gender_by_name.json: كل قايمة في سطر واحد
+    let text = donor_core::dump_memory(value);
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text.as_bytes())
+        .map_err(|e| format!("تعذر الكتابة في {}: {}", tmp.display(), e))?;
+    std::fs::rename(&tmp, &path)
+        .map_err(|e| format!("تعذر استبدال {}: {}", path.display(), e))?;
     Ok(path)
 }
 

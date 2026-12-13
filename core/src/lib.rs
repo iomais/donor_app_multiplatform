@@ -396,6 +396,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dump_memory_keeps_each_list_on_one_line() {
+        let mem = json!({"females": ["نورا", "هدى"], "males": ["محمد"], "notes": [], "ignored": []});
+        let text = dump_memory(&mem);
+        assert_eq!(
+            text,
+            "{\n  \"males\": [\"محمد\"],\n  \"females\": [\"نورا\", \"هدى\"],\n  \"notes\": [],\n  \"ignored\": []\n}\n"
+        );
+        // JSON صحيح وبيرجع نفس البيانات
+        let back: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, mem);
+        // كل قايمة في سطر واحد
+        for line in text.lines().filter(|l| l.contains('[')) {
+            assert_eq!(line.matches('[').count(), 1);
+        }
+    }
+
+    #[test]
     fn parses_both_shapes() {
         assert_eq!(parse_records("[]").unwrap().len(), 0);
         assert_eq!(parse_records(r#"{"records":[{"code":"1"}]}"#).unwrap().len(), 1);
@@ -924,6 +941,44 @@ pub fn merge_memory(learned: &Value, generated: &Value) -> Value {
         "notes": list(learned, "notes"),
         "ignored": list(learned, "ignored"),
     })
+}
+
+/// كتابة ذاكرة الأسماء بصيغة مضغوطة: كل قايمة في سطر واحد، زي
+/// `generated_gender_by_name.json` بالظبط (JSON صحيح ومقروء).
+pub fn dump_memory(mem: &Value) -> String {
+    const ORDER: [&str; 4] = ["males", "females", "notes", "ignored"];
+    let empty = serde_json::Map::new();
+    let obj = mem.as_object().unwrap_or(&empty);
+    let mut keys: Vec<&str> = Vec::new();
+    for key in ORDER {
+        if obj.contains_key(key) {
+            keys.push(key);
+        }
+    }
+    for key in obj.keys() {
+        if !ORDER.contains(&key.as_str()) {
+            keys.push(key);
+        }
+    }
+    let mut lines: Vec<String> = Vec::new();
+    for key in keys {
+        let Some(value) = obj.get(key) else { continue };
+        let body = match value.as_array() {
+            Some(items) => {
+                let parts: Vec<String> = items
+                    .iter()
+                    .map(|v| serde_json::to_string(v).unwrap_or_else(|_| "null".to_string()))
+                    .collect();
+                format!("[{}]", parts.join(", "))
+            }
+            None => serde_json::to_string(value).unwrap_or_else(|_| "null".to_string()),
+        };
+        lines.push(format!("  \"{}\": {}", key, body));
+    }
+    if lines.is_empty() {
+        return "{}\n".to_string();
+    }
+    format!("{{\n{}\n}}\n", lines.join(",\n"))
 }
 
 /// سجل من المحلل -> JSON بنفس شكل اللي التطبيق بيستقبله.
