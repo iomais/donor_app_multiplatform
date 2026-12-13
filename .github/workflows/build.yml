@@ -197,6 +197,10 @@ jobs:
             "$STORE_PASS" "$KEY_PASS" "$KEY_ALIAS" > android/key.properties
           ls -l android/app/donors-release.jks
 
+      # حارس: بصمة الكوميت جوه الـ.so لازم تطابق HEAD، وإلا البناء يفشل
+      - name: حارس بصمة الكور (الـ.so مقابل الكوميت)
+        run: bash tool/check_so_fresh.sh
+
       - name: بناء الـ APK
         run: |
           # الرانر عنده 16 جيجا، والـ 2g اللي في gradle.properties مش كفاية لدمج dex

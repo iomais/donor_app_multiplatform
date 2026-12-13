@@ -126,9 +126,11 @@ pub extern "C" fn donor_codes_api(request: *const c_char) -> *mut c_char {
     into_c(donor_core::codes::api(&text))
 }
 
+/// بصمة الكوميت اللي الكور اتبنى منها (شوف ffi/build.rs). بتقراها
+/// tool/check_so_fresh.sh وبتتأكد إن المكتبة مش قديمة قبل أي بناء.
 #[no_mangle]
 pub extern "C" fn donor_core_version() -> *mut c_char {
-    into_c(env!("CARGO_PKG_VERSION").to_string())
+    into_c(format!("donor-core@{}", env!("DONOR_GIT_COMMIT")))
 }
 
 #[no_mangle]

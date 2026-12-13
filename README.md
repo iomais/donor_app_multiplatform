@@ -195,7 +195,9 @@ flutter build apk --release --target-platform android-arm64
 
 الناتج: `build/app/outputs/flutter-apk/app-release.apk`
 
-> مهم: بناء الـ APK بيستخدم اللي موجود في `android/app/src/main/jniLibs` كما هو. لو عدّلت الكور، لازم تعيد `tool/build_rust_android.sh` قبل البناء، وإلا الـ APK هيطلع بالكور القديم.
+> مهم: بناء الـ APK بيستخدم اللي موجود في `android/app/src/main/jniLibs` كما هو، والمكتبات دي مش متكومتة في git (بتتبني محليًا). لو عدّلت الكور، لازم تعيد `tool/build_rust_android.sh` قبل البناء.
+>
+> الحارس: كل مكتبة فيها بصمة الكوميت اللي اتبنت منه (`ffi/build.rs`). `tool/check_so_fresh.sh` بيقارنها بـ `git HEAD` وبيفشل لو مختلفة، والـ CI بيشغّله قبل بناء الـ APK — فمستحيل يتشحن APK بكور قديم أو بتعديلات مش متكومتة.
 
 ### سطح المكتب (Tauri + نفس الكور)
 

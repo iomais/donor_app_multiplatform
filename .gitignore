@@ -89,3 +89,6 @@ desktop/src-tauri/binaries/
 
 # Golden test failure output
 test/failures/
+
+# مكتبات الأندرويد المبنية من الكور (tool/build_rust_android.sh) — مش بتتكومت
+android/app/src/main/jniLibs/**/*.so
