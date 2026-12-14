@@ -169,25 +169,6 @@ class _MainScreenState extends State<MainScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('أمة واحدة'),
-        actions: [
-          ValueListenableBuilder<int>(
-            valueListenable: AppUndo.depth,
-            builder: (ctx, d, _) => IconButton(
-              tooltip: d == 0 ? 'مفيش حاجة للتراجع' : 'تراجع عن: ${AppUndo.label.value}',
-              icon: const Icon(Icons.undo),
-              onPressed: d == 0
-                  ? null
-                  : () async {
-                      await AppUndo.undoLast();
-                      _reloadRecords();
-                      if (mounted) setState(() {});
-                    },
-            ),
-          ),
-        ],
-      ),
       body: IndexedStack(
         index: _tab,
         children: [
