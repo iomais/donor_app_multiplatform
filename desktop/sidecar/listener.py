@@ -31,6 +31,46 @@ except Exception:
     pass
 sys.stdout = sys.stderr
 
+# ---------------------------------------------------------------------------
+# تشغيل مستقل (دبل كليك على donor_listener.exe): الكونسول بيعرض كود الربط بس،
+# وكل اللوج والرسايل التانية بتتكتب في ملف جنب الملف التنفيذي عشان ماتضيعش.
+# ---------------------------------------------------------------------------
+def _is_standalone():
+    try:
+        return bool(sys.stdin) and sys.stdin.isatty()
+    except Exception:
+        return False
+
+
+STANDALONE = _is_standalone()
+_CONSOLE = None
+_LOG_PATH = ""
+
+
+def _log_path():
+    base = (
+        os.path.dirname(os.path.abspath(sys.executable))
+        if getattr(sys, "frozen", False)
+        else os.path.dirname(os.path.abspath(__file__))
+    )
+    return os.path.join(base, "donor_listener.log")
+
+
+if STANDALONE:
+    try:
+        _console_fd = os.dup(2)
+        _log_file = open(_log_path(), "a", encoding="utf-8", buffering=1)
+        # أي كتابة على fd 2 (حتى من مكتبات C) تروح الملف
+        os.dup2(_log_file.fileno(), 2)
+        sys.stderr = _log_file
+        sys.stdout = _log_file
+        _CONSOLE = os.fdopen(_console_fd, "w", encoding="utf-8", buffering=1)
+        _LOG_PATH = _log_path()
+        # مفيش تطبيق بيقرا البروتوكول هنا، فسطوره بتروح للملف برضه
+        _proto = sys.stderr
+    except Exception:
+        _CONSOLE = None
+
 _lock = threading.Lock()
 
 
@@ -75,6 +115,17 @@ except Exception as exc:  # المكتبات مش موجودة
     segno = None
     WA_OK = False
     WA_ERR = str(exc)
+
+
+def qr_console(data):
+    """يرسم كود الربط في الكونسول (الوضع المستقل بس) — ومفيش أي كلام معاه."""
+    if _CONSOLE is None or segno is None:
+        return
+    try:
+        segno.make(data).terminal(out=_CONSOLE, compact=True)
+        _CONSOLE.flush()
+    except Exception:
+        pass
 
 
 def qr_png(data):
@@ -164,6 +215,7 @@ def start_client():
         with _lock_state:
             _state["qr_seen"] = True
         emit("qr", png=qr_png(data), text=data)
+        qr_console(data)
 
     @client.event(ConnectedEv)
     def on_connected(_, __):
