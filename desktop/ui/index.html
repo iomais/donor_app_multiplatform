@@ -142,9 +142,12 @@
             <span>المجموعة التي يتم الاستماع إليها</span>
             <select id="listen-group-select"><option value="">— اختر مجموعة —</option></select>
           </label>
-          <div class="mode-pills" id="listen-modes">
-            <button class="pill" data-mode="approve">اعتماد</button>
-            <button class="pill" data-mode="clean">تهيئة</button>
+          <div class="listen-mode-row">
+            <span class="listen-mode-label" id="listen-mode-label">وضع التحليل:</span>
+            <div class="mode-pills" id="listen-modes" role="group" aria-labelledby="listen-mode-label">
+              <button class="pill" data-mode="approve">اعتماد</button>
+              <button class="pill" data-mode="clean">تهيئة</button>
+            </div>
           </div>
           <div class="listen-actions">
             <button id="btn-listen-start" class="primary">بدء الاستماع</button>

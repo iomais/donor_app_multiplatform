@@ -878,6 +878,10 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .confirm-msg { margin: 2px 0 6px; font-size: 14px; line-height: 1.75; color: var(--ink); white-space: pre-line; }
 .dlg .confirm-acts { justify-content: space-between; }
 
+/* وضع التحليل: تسمية قبل توجل اعتماد/تهيئة في تبويب الاستماع */
+.listen-mode-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.listen-mode-label { font-size: 13px; color: var(--muted); font-weight: 600; }
+
 /* خصائص API: خانة رقم في صف الوكيل */
 .api-val { display: inline-flex; flex: 0 0 auto; }
 .api-val input {
