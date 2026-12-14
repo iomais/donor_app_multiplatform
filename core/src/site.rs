@@ -1515,17 +1515,20 @@ mod tests {
         // الافتراضي: نفس أرقام الموقع النهارده
         assert_eq!(c.resolve_type_id("ماعز").as_deref(), Some("3"));
         assert_eq!(c.resolve_type_id("بقرة").as_deref(), Some("2"));
-        assert_eq!(c.resolve_type_id("جدي").as_deref(), Some("3"));
+        // جدي وجمل اتشالوا من القايمة خلاص
+        assert_eq!(c.resolve_type_id("جدي"), None);
         assert_eq!(c.resolve_type_id("جمل"), None);
         assert_eq!(c.resolve_purpose_id("نذر").as_deref(), Some("4"));
         // لو المستخدم عدّل الأرقام في lists.json بتوصل للعميل
         let opts = json!({
-            "site_types": {"ماعز": 7, "جمل": "5"},
+            "site_types": {"ماعز": 7, "جمل": "5", "جدي": "9"},
             "site_purposes": {"نذر": 9}
         });
         c.set_site_maps_from_options(&opts);
         assert_eq!(c.resolve_type_id("ماعز").as_deref(), Some("7"));
-        assert_eq!(c.resolve_type_id("جمل").as_deref(), Some("5"));
+        // أسماء قديمة اتشالت: حتى لو موجودة في الملف بتتجاهل
+        assert_eq!(c.resolve_type_id("جمل"), None);
+        assert_eq!(c.resolve_type_id("جدي"), None);
         assert_eq!(c.resolve_type_id("خروف").as_deref(), Some("1")); // الناقص ياخد الافتراضي
         assert_eq!(c.resolve_purpose_id("نذر").as_deref(), Some("9"));
     }
@@ -1613,7 +1616,7 @@ mod tests {
         assert_eq!(c.resolve_type_id("خروف").as_deref(), Some("1"));
         assert_eq!(c.resolve_type_id("بقرة").as_deref(), Some("2"));
         assert_eq!(c.resolve_type_id("ماعز").as_deref(), Some("3"));
-        assert_eq!(c.resolve_type_id("جدي").as_deref(), Some("3"));
+        assert_eq!(c.resolve_type_id("جدي"), None);
         assert_eq!(c.resolve_type_id("جمل"), None);
         assert_eq!(c.resolve_type_id("حاجة غريبة"), None);
         assert_eq!(c.resolve_purpose_id("نذر").as_deref(), Some("4"));

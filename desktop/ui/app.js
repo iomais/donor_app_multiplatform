@@ -1323,13 +1323,13 @@ function setOptionList(key, list) {
 
 // أرقام الأنواع والأغراض على الموقع (خصائص API). المصدر واحد: lists.json —
 // الافتراضي هنا بس عشان الملف القديم اللي من غير المفاتيح يفضل شغال.
+// أسماء اتشالت من القايمة (مالهاش خيار على الموقع) — بتتشال من أي ملف قديم
+const SITE_MAP_RETIRED = ['جدي', 'جمل'];
 const SITE_MAP_DEFAULTS = {
   site_types: [
     ['خروف', '1'],
     ['بقرة', '2'],
     ['ماعز', '3'],
-    ['جدي', '3'],
-    ['جمل', null],
   ],
   site_purposes: [
     ['أضحية', '1'],
@@ -1340,13 +1340,29 @@ const SITE_MAP_DEFAULTS = {
   ],
 };
 
+/// بيشيل الأسماء القديمة من ملف القوائم لو كانت متسجلة (من نسخة قديمة).
+function pruneSiteMaps() {
+  let changed = false;
+  for (const key of ['site_types', 'site_purposes']) {
+    const saved = (state.options || {})[key];
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
+    for (const name of SITE_MAP_RETIRED) {
+      if (Object.prototype.hasOwnProperty.call(saved, name)) {
+        delete saved[name];
+        changed = true;
+      }
+    }
+  }
+  if (changed) persistOptions();
+}
+
 function siteMap(key) {
   const out = new Map((SITE_MAP_DEFAULTS[key] || []).map(([n, v]) => [n, v]));
   const saved = (state.options || {})[key];
   if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
     for (const [n, v] of Object.entries(saved)) {
       const name = String(n).trim();
-      if (!name) continue;
+      if (!name || SITE_MAP_RETIRED.includes(name)) continue;
       const raw = v === null || v === undefined ? '' : String(v).trim();
       out.set(name, raw === '' ? null : raw);
     }
@@ -1568,10 +1584,15 @@ async function renderLists() {
   el('btn-lists-match').hidden = kind !== 'api';
   const body = el('lists-body');
   if (kind === 'api') {
+    pruneSiteMaps();
     body.innerHTML = '';
     for (const [key, title] of [['site_types', 'الأنواع'], ['site_purposes', 'الأغراض']]) {
       body.appendChild(groupBand(title));
-      for (const [name, value] of siteMap(key)) body.appendChild(siteMapRow(key, name, value));
+      for (const [name, value] of siteMap(key)) {
+        // «أخرى» = الخيار الفاضي على الموقع، مش محتاجة صف في الشاشة
+        if (name === 'أخرى') continue;
+        body.appendChild(siteMapRow(key, name, value));
+      }
     }
     return;
   }

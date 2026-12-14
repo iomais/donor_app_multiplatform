@@ -280,13 +280,14 @@ void writeAgentSettings(String category, Map<String, dynamic> settings) {
 
 /// أرقام الأنواع والأغراض على الموقع (خصائص API) — نفس مفاتيح lists.json.
 /// الافتراضي هنا بس عشان أي ملف قديم من غير المفاتيح يفضل شغال.
+/// أسماء اتشالت من القايمة (مالهاش خيار على الموقع) — بتتشال من أي ملف قديم.
+const List<String> kSiteMapRetired = ['جدي', 'جمل'];
+
 const Map<String, List<(String, String?)>> kSiteMapDefaults = {
   'site_types': [
     ('خروف', '1'),
     ('بقرة', '2'),
     ('ماعز', '3'),
-    ('جدي', '3'),
-    ('جمل', null),
   ],
   'site_purposes': [
     ('أضحية', '1'),
@@ -299,6 +300,7 @@ const Map<String, List<(String, String?)>> kSiteMapDefaults = {
 
 /// خريطة أرقام الموقع (اسم -> رقم أو null لو مش متسجل).
 Map<String, String?> readSiteMap(String key) {
+  _pruneRetiredSiteNames(key);
   final out = <String, String?>{
     for (final e in kSiteMapDefaults[key] ?? const <(String, String?)>[]) e.$1: e.$2
   };
@@ -310,7 +312,7 @@ Map<String, String?> readSiteMap(String key) {
       if (saved is Map) {
         saved.forEach((k, v) {
           final name = "$k".trim();
-          if (name.isEmpty) return;
+          if (name.isEmpty || kSiteMapRetired.contains(name)) return;
           final raw = v == null ? "" : "$v".trim();
           out[name] = raw.isEmpty ? null : raw;
         });
@@ -318,6 +320,29 @@ Map<String, String?> readSiteMap(String key) {
     }
   } catch (_) {}
   return out;
+}
+
+/// بيشيل الأسماء القديمة من الملف المخزن (من نسخة قديمة).
+void _pruneRetiredSiteNames(String key) {
+  try {
+    final path = getPaths()["options_json"]!;
+    if (!File(path).existsSync()) return;
+    final raw = jsonDecode(File(path).readAsStringSync());
+    if (raw is! Map<String, dynamic>) return;
+    final saved = raw[key];
+    if (saved is! Map) return;
+    var changed = false;
+    for (final name in kSiteMapRetired) {
+      if (saved.containsKey(name)) {
+        saved.remove(name);
+        changed = true;
+      }
+    }
+    if (changed) {
+      raw[key] = saved;
+      _atomicWriteJson(path, raw);
+    }
+  } catch (_) {}
 }
 
 /// تعديل رقم واحد. القيمة الفاضية = النوع مش متسجل على الموقع.

@@ -345,9 +345,9 @@ pub const SITE_TYPES: &[(&str, Option<&str>)] = &[
     ("خروف", Some("1")),
     ("بقرة", Some("2")),
     ("ماعز", Some("3")),
-    ("جدي", Some("3")),
-    ("جمل", None),
 ];
+/// أسماء اتشالت من القايمة (مالهاش خيار على الموقع) — بتتشال من أي ملف قديم.
+pub const SITE_TYPES_RETIRED: &[&str] = &["جدي", "جمل"];
 /// أرقام الأغراض على الموقع (`أخرى` = الفراغ في قائمة الموقع).
 pub const SITE_PURPOSES: &[(&str, Option<&str>)] = &[
     ("أضحية", Some("1")),
@@ -378,7 +378,7 @@ pub fn site_map_from_options(
     };
     for (name, val) in obj {
         let name = name.trim();
-        if name.is_empty() {
+        if name.is_empty() || SITE_TYPES_RETIRED.contains(&name) {
             continue;
         }
         let value = match val {

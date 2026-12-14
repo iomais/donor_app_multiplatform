@@ -1684,13 +1684,15 @@ class _ListsTabState extends State<ListsTab> {
                                 fontWeight: FontWeight.bold, fontSize: 15)),
                       ),
                       for (final row in readSiteMap(sec.$1).entries)
-                        ApiNumberTile(
-                          keyName: sec.$1,
-                          name: row.key,
-                          value: row.value,
-                          onChanged: () => _loadItems(),
-                          onSnap: _snap,
-                        ),
+                        // «أخرى» = الخيار الفاضي على الموقع، مش محتاجة صف في الشاشة
+                        if (row.key != 'أخرى')
+                          ApiNumberTile(
+                            keyName: sec.$1,
+                            name: row.key,
+                            value: row.value,
+                            onChanged: () => _loadItems(),
+                            onSnap: _snap,
+                          ),
                     ],
                   ],
                 );
