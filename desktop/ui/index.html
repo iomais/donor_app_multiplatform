@@ -17,6 +17,7 @@
         <button class="rail-btn" data-view="records"><span class="ico">▤</span><span>السجل</span></button>
         <button class="rail-btn" data-view="upload"><span class="ico">↥</span><span>رفع</span></button>
         <button class="rail-btn" data-view="settings"><span class="ico">⚙</span><span>الإعدادات</span></button>
+        <button class="rail-btn rail-undo" id="btn-approve-undo" title="تراجع عن آخر خطوة" aria-label="تراجع عن آخر خطوة" disabled><span class="ico">↶</span></button>
       </nav>
     </aside>
 
@@ -231,7 +232,6 @@
         <header class="view-head">
           <span class="count" id="approve-count"></span>
           <div class="spacer"></div>
-          <button id="btn-approve-undo" class="secondary" title="تراجع عن آخر خطوة" disabled>↩ تراجع</button>
           <button id="btn-approve-all" class="primary">اعتماد الكل</button>
         </header>
         <div id="approve-messages" hidden>
@@ -400,7 +400,6 @@
               </div>
               <span class="spacer"></span>
               <button class="secondary small" id="btn-lists-match" hidden title="قراءة أرقام الأنواع والأغراض من الموقع">↻ مطابقة مع الموقع</button>
-              <button class="secondary small" id="btn-lists-undo" disabled title="تراجع عن آخر تعديل">↶ تراجع</button>
               <button class="primary" id="btn-lists-add">＋ إضافة وكيل</button>
             </div>
             <div class="list-scroll" id="lists-body"></div>

@@ -1207,6 +1207,7 @@ async function saveRecord() {
   const sookSum = rec.donors.reduce((a, d) => a + (/^[0-9]+$/.test(d.sook) ? parseInt(d.sook, 10) : 0), 0);
   if (sookSum > MAX_SOOK) return toast('مجموع أرقام الصكوك للمتبرعين يتجاوز الحد الأقصى (' + MAX_SOOK + ' صكوك). راجع وعدّل أرقام الصكوك.', true);
 
+  const wasEdit = !!rec.code;
   if (rec.code) {
     const prevRec = (state.records || []).find((r) => r.code === rec.code);
     if (prevRec) {
@@ -1235,6 +1236,21 @@ async function saveRecord() {
     }
   } else {
     state.records = await tauri.invoke('save_record', { record: rec });
+  }
+  // تراجع عن الإضافة: السجل الجديد بيتشال خالص
+  if (!wasEdit && rec.code) {
+    const code = rec.code;
+    pushUndo({
+      kind: 'record-add',
+      label: 'إضافة سجل ' + code,
+      undo: async () => {
+        if (demo) {
+          state.records = (state.records || []).filter((r) => r.code !== code);
+        } else {
+          state.records = await tauri.invoke('purge_record', { code });
+        }
+      },
+    });
   }
   toast(rec.code ? 'تم تحديث السجل ' + rec.code + '.' : 'تم حفظ السجل الجديد.');
   clearForm();
@@ -1287,7 +1303,7 @@ const LIST_KINDS = {
   api: { add: '＋ إضافة', empty: 'مفيش أرقام.' },
 };
 state.listsKind = 'agents';
-state.listsUndo = [];
+
 state.agentCodes = {};
 let dlgAgent = null;
 let dlgKind = 'dhabaih';
@@ -1381,19 +1397,16 @@ async function persistOptions() {
 }
 
 function listsSnapshot() {
-  state.listsUndo.push(JSON.stringify(state.options || {}));
-  if (state.listsUndo.length > 30) state.listsUndo.shift();
-  el('btn-lists-undo').disabled = false;
-}
-
-async function listsUndo() {
-  if (!state.listsUndo.length) return;
-  state.options = JSON.parse(state.listsUndo.pop());
-  el('btn-lists-undo').disabled = state.listsUndo.length === 0;
-  await persistOptions();
-  await renderLists();
-  fillOptionsJson(true);
-  toast('تم التراجع.');
+  const snap = JSON.stringify(state.options || {});
+  pushUndo({
+    label: 'تعديل في القوائم',
+    undo: async () => {
+      state.options = JSON.parse(snap);
+      await persistOptions();
+      await renderLists();
+      fillOptionsJson(true);
+    },
+  });
 }
 
 function agentSettingsAll() {
@@ -1815,7 +1828,6 @@ function wireSettings() {
       renderLists();
     });
   });
-  el('btn-lists-undo').addEventListener('click', listsUndo);
   el('btn-lists-add').addEventListener('click', addToList);
   el('btn-lists-match').addEventListener('click', matchSiteOptions);
   el('options-json').addEventListener('input', () => { optsDirty = true; });
@@ -1895,28 +1907,38 @@ async function setupLoadFile(file) {
 }
 
 // ---------- اعتماد ----------
-// سجل خطوات تاب الاعتماد (اعتماد/حذف/اعتماد الكل) عشان زر التراجع
-const approveUndo = [];
-const APPROVE_UNDO_MAX = 25;
+// مكدس تراجع واحد لكل خطوات البرنامج: إضافة سجل، اعتماد، حذف/استرجاع، تعديل،
+// وأي تغيير في القوائم أو أرقام API. الرفع على الموقع مش داخل (مش رجوع سهل).
+const undoStack = [];
+const UNDO_MAX = 50;
 
+function pushUndo(step) {
+  undoStack.push(step);
+  if (undoStack.length > UNDO_MAX) undoStack.shift();
+  refreshUndoBtn();
+}
+
+function refreshUndoBtn() {
+  const btn = el('btn-approve-undo');
+  if (!btn) return;
+  btn.disabled = undoStack.length === 0;
+  const label = undoStack.length ? undoStack[undoStack.length - 1].label : '';
+  btn.title = undoStack.length ? 'تراجع عن: ' + label : 'مفيش حاجة للتراجع';
+  btn.setAttribute('aria-label', btn.title);
+}
+
+// الأسماء القديمة بتستدعي نفس المكدس
 function approveUndoPush(step) {
-  approveUndo.push(step);
-  if (approveUndo.length > APPROVE_UNDO_MAX) approveUndo.shift();
-  refreshApproveUndo();
+  pushUndo(step);
 }
 
 function refreshApproveUndo() {
-  const btn = el('btn-approve-undo');
-  if (!btn) return;
-  btn.disabled = approveUndo.length === 0;
-  btn.title = approveUndo.length
-    ? 'تراجع عن آخر خطوة (' + approveUndo[approveUndo.length - 1].label + ')'
-    : 'لا توجد خطوة للتراجع';
+  refreshUndoBtn();
 }
 
 // خطوة واحدة للخلف: بترجع حالة السجلات اللي اتغيرت في آخر خطوة
-async function approveUndoLast() {
-  const step = approveUndo.pop();
+async function undoLast() {
+  const step = undoStack.pop();
   if (!step) return;
   // خطوة بتعرف ترجّع نفسها (تعديل رسالة / تغيير نوع / تعديل سجل)
   if (typeof step.undo === 'function') {
@@ -1926,8 +1948,8 @@ async function approveUndoLast() {
       toast('تعذر التراجع: ' + err, true);
     }
     renderApprove();
-    refreshApproveUndo();
-    toast('تم التراجع عن آخر خطوة (' + step.label + ').');
+    refreshUndoBtn();
+    toast('تم التراجع عن: ' + step.label + '.');
     return;
   }
   // كروت الرسائل اللي اتعمدت في الخطوة دي بترجع للانتظار زي ما كانت
@@ -1972,8 +1994,8 @@ async function approveUndoLast() {
     }
   }
   renderApprove();
-  refreshApproveUndo();
-  toast('تم التراجع عن آخر خطوة (' + step.label + ').');
+  refreshUndoBtn();
+  toast('تم التراجع عن: ' + step.label + '.');
 }
 
 function renderApprove() {
@@ -4293,7 +4315,7 @@ function wireEvents() {
   });
   el('btn-copy-dir').addEventListener('click', copyDataDir);
   el('btn-approve-all').addEventListener('click', approveAll);
-  el('btn-approve-undo').addEventListener('click', approveUndoLast);
+  el('btn-approve-undo').addEventListener('click', undoLast);
   el('setup-text').addEventListener('input', setupResync);
   el('btn-setup-parse').addEventListener('click', setupParse);
   el('btn-setup-save').addEventListener('click', setupSave);

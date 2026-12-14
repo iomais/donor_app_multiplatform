@@ -15,6 +15,7 @@ import 'creds.dart';
 import 'crop_screen.dart';
 import 'engine/engine.dart';
 import 'login_screen.dart';
+import 'undo.dart';
 import 'upload_client.dart';
 import 'upload_tab.dart';
 
@@ -168,6 +169,25 @@ class _MainScreenState extends State<MainScreen> {
       );
     }
     return Scaffold(
+      appBar: AppBar(
+        title: const Text('أمة واحدة'),
+        actions: [
+          ValueListenableBuilder<int>(
+            valueListenable: AppUndo.depth,
+            builder: (ctx, d, _) => IconButton(
+              tooltip: d == 0 ? 'مفيش حاجة للتراجع' : 'تراجع عن: ${AppUndo.label.value}',
+              icon: const Icon(Icons.undo),
+              onPressed: d == 0
+                  ? null
+                  : () async {
+                      await AppUndo.undoLast();
+                      _reloadRecords();
+                      if (mounted) setState(() {});
+                    },
+            ),
+          ),
+        ],
+      ),
       body: IndexedStack(
         index: _tab,
         children: [
@@ -281,7 +301,9 @@ class _HomeTabState extends State<HomeTab> {
     rec['body_text'] = ((rec['notes'] as List?) ?? []).cast<String>().join('\n');
     rec.remove('notes');
     rec['timestamp'] = DateTime.now().toIso8601String().split('.').first;
+    final undoSnap = AppUndo.snapshotFiles();
     final result = appendRecord(rec);
+    if (result.$1) AppUndo.pushSnapshot('اعتماد سجل', undoSnap);
     if (!mounted) return;
     if (result.$1) {
       setState(() => _approved.add(idx));
@@ -936,7 +958,9 @@ class RecordsTabState extends State<RecordsTab> {
       final dup = res.$2;
       if (fresh.isNotEmpty) {
         assignImportCodes(existing, fresh);
+        final undoSnap = AppUndo.snapshotFiles();
         final saved = saveJson([...existing, ...fresh]);
+        if (saved.$1) AppUndo.pushSnapshot('استيراد سجلات', undoSnap);
         if (!saved.$1) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1005,8 +1029,10 @@ class RecordsTabState extends State<RecordsTab> {
     if (ok != true) return;
     final lr = loadRecords();
     final records = lr.$1 ?? [];
+    final undoSnap = AppUndo.snapshotFiles();
     records.removeWhere((r) => str_(r['code']) == str_(rec['code']));
     final saved = saveJson(records);
+    if (saved.$1) AppUndo.pushSnapshot('حذف سجل', undoSnap);
     if (saved.$1) regenerateTxt();
     reload();
   }
@@ -1287,8 +1313,6 @@ class _ListsTabState extends State<ListsTab> {
   Set<String> _adahiOnly = {};
   List<String> _items = [];
   bool _matching = false;
-  // تراجع: لقطات من ملف القوائم قبل كل تعديل في تبويب القوائم بس
-  final List<String> _undo = [];
 
   String? _readSnapshot() {
     try {
@@ -1301,16 +1325,7 @@ class _ListsTabState extends State<ListsTab> {
 
   void _snap() {
     final t = _readSnapshot();
-    if (t != null) _undo.add(t);
-  }
-
-  void _undoLast() {
-    if (_undo.isEmpty) return;
-    final t = _undo.removeLast();
-    try {
-      File(getPaths()["options_json"]!).writeAsStringSync(t, flush: true);
-    } catch (_) {}
-    _loadItems();
+    if (t != null) AppUndo.pushSnapshot('تعديل في القوائم', AppUndo.snapshotFiles());
   }
 
   @override
@@ -1647,13 +1662,6 @@ class _ListsTabState extends State<ListsTab> {
                         : const Icon(Icons.sync),
                     onPressed: _matching ? null : _matchSite,
                   ),
-                IconButton(
-                  tooltip: 'تراجع',
-                  icon: const Icon(Icons.undo),
-                  onPressed: _undo.isEmpty
-                      ? null
-                      : _undoLast,
-                ),
               ],
             ),
           ),

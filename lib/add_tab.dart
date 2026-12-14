@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'engine/engine.dart';
+import 'undo.dart';
 
 const String kModeDhabaih = "dhabaih";
 const String kModeAdahi = "adahi";
@@ -310,11 +311,13 @@ class AddTabState extends State<AddTab> {
     if (_editIndex != null) {
       record["code"] = str_(records[_editIndex!]["code"]);
       records[_editIndex!] = record;
+      final undoSnap = AppUndo.snapshotFiles();
       final saved = saveJson(records);
       if (!saved.$1) {
         _snack("فشل التعديل: ${saved.$2}", error: true);
         return;
       }
+      AppUndo.pushSnapshot("تعديل سجل ${record["code"]}", undoSnap);
       final txt = regenerateTxt();
       _snack(txt.$1
           ? "تم تحديث السجل رقم ${_editIndex! + 1} في مكانه الأصلي بنجاح."
@@ -361,11 +364,13 @@ class AddTabState extends State<AddTab> {
       if (ok != true) return;
     }
 
+    final undoSnap = AppUndo.snapshotFiles();
     final res = appendRecord(record);
     if (!res.$1) {
       _snack(res.$3 ?? "فشل الحفظ", error: true);
       return;
     }
+    AppUndo.pushSnapshot("إضافة سجل", undoSnap);
     if (res.$2 == "txt_error") {
       _snack("تم الحفظ في JSON لكن تعذرت إضافته إلى TXT: ${res.$3}");
     } else {

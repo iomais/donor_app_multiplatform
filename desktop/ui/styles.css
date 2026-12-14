@@ -97,6 +97,11 @@ body {
 .rail-btn.active .ico { color: #d9ece1; }
 /* تبويب التهيئة مقفول: مكانه زي ما هو، شكله باهت، والماوس عليه ممنوع */
 .rail-btn.rail-off { opacity: .45; cursor: not-allowed; }
+/* تراجع: سهم لوحده في آخر الشريط، وباهت لما مفيش خطوة */
+.rail-btn.rail-undo { padding: 11px 10px; }
+.rail-btn.rail-undo .ico { font-size: 18px; }
+.rail-btn.rail-undo:disabled { opacity: .35; cursor: default; }
+.rail-btn.rail-undo:disabled:hover { background: transparent; }
 .rail-btn.rail-off:hover { background: transparent; }
 .rail-btn.rail-off .ico { color: var(--muted); }
 
