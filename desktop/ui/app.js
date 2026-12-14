@@ -1284,6 +1284,7 @@ const LIST_KINDS = {
   agents: { add: '＋ إضافة وكيل', empty: 'مفيش وكلاء في القايمة دي.' },
   coops: { add: '＋ إضافة متعاون', empty: 'مفيش جهات تعاون.' },
   intentions: { add: '＋ إضافة نية', empty: 'مفيش نوايا.' },
+  api: { add: '＋ إضافة', empty: 'مفيش أرقام.' },
 };
 state.listsKind = 'agents';
 state.listsUndo = [];
@@ -1302,6 +1303,74 @@ function optionList(key) {
 function setOptionList(key, list) {
   state.options = state.options || {};
   state.options[key] = list;
+}
+
+// أرقام الأنواع والأغراض على الموقع (خصائص API). المصدر واحد: lists.json —
+// الافتراضي هنا بس عشان الملف القديم اللي من غير المفاتيح يفضل شغال.
+const SITE_MAP_DEFAULTS = {
+  site_types: [
+    ['خروف', '1'],
+    ['بقرة', '2'],
+    ['ماعز', '3'],
+    ['جدي', '3'],
+    ['جمل', null],
+  ],
+  site_purposes: [
+    ['أضحية', '1'],
+    ['صدقة', '2'],
+    ['عقيقة', '3'],
+    ['نذر', '4'],
+    ['أخرى', ''],
+  ],
+};
+
+function siteMap(key) {
+  const out = new Map((SITE_MAP_DEFAULTS[key] || []).map(([n, v]) => [n, v]));
+  const saved = (state.options || {})[key];
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+    for (const [n, v] of Object.entries(saved)) {
+      const name = String(n).trim();
+      if (!name) continue;
+      const raw = v === null || v === undefined ? '' : String(v).trim();
+      out.set(name, raw === '' ? null : raw);
+    }
+  }
+  return out;
+}
+
+function setSiteNumber(key, name, value) {
+  state.options = state.options || {};
+  const prev = state.options[key];
+  const cur = Object.assign({}, prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {});
+  const v = value === null || value === undefined ? '' : String(value).trim();
+  cur[name] = v === '' ? null : v;
+  state.options[key] = cur;
+}
+
+function deleteSiteNumber(key, name) {
+  const isDefault = (SITE_MAP_DEFAULTS[key] || []).some(([n]) => n === name);
+  state.options = state.options || {};
+  const prev = state.options[key];
+  const cur = Object.assign({}, prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {});
+  if (isDefault) {
+    cur[name] = null; // متسجلش: الرفع بيقف بدل ما يبعت رقم غلط
+  } else {
+    delete cur[name];
+  }
+  state.options[key] = cur;
+}
+
+/// دمج أرقام الموقع: اللي عنده رقم بياخده، واللي مش موجود على الموقع بيبقى فاضي.
+function mergeSiteMap(key, site) {
+  const cur = {};
+  for (const name of siteMap(key).keys()) {
+    cur[name] = Object.prototype.hasOwnProperty.call(site, name) ? String(site[name]) : null;
+  }
+  for (const [name, v] of Object.entries(site || {})) {
+    if (!Object.prototype.hasOwnProperty.call(cur, name)) cur[name] = String(v);
+  }
+  state.options = state.options || {};
+  state.options[key] = cur;
 }
 
 // كل تعديل في القوائم بيتحفظ في نفس ملف الخيارات فورًا (زي الموبايل)،
@@ -1372,6 +1441,74 @@ function groupBand(text) {
   return band;
 }
 
+/// صف في «خصائص API»: الاسم + سطر صغير + خانة الرقم + حذف (نفس ستايل صف الوكيل).
+function siteMapRow(key, name, value) {
+  const row = document.createElement('div');
+  row.className = 'agent-row';
+  const who = document.createElement('div');
+  who.className = 'who';
+  const nm = document.createElement('span');
+  nm.className = 'nm';
+  nm.textContent = name;
+  who.appendChild(nm);
+  const sub = document.createElement('span');
+  sub.className = 'sub';
+  sub.textContent = key === 'site_types' ? 'رقم النوع على الموقع' : 'رقم الغرض على الموقع';
+  who.appendChild(sub);
+  row.appendChild(who);
+  const box = document.createElement('span');
+  box.className = 'api-val';
+  const inp = document.createElement('input');
+  inp.type = 'number';
+  inp.min = '0';
+  inp.step = '1';
+  inp.inputMode = 'numeric';
+  inp.value = value === null ? '' : value;
+  inp.placeholder = '—';
+  inp.title = 'رقم «' + name + '» على الموقع';
+  inp.addEventListener('change', async () => {
+    listsSnapshot();
+    setSiteNumber(key, name, inp.value);
+    await persistOptions();
+    fillOptionsJson(true);
+    toast(inp.value.trim() === '' ? 'الرقم فاضي — الرفع هيقف لو اتطلب.' : 'اتحفظ.');
+  });
+  box.appendChild(inp);
+  row.appendChild(box);
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  const edit = document.createElement('button');
+  edit.className = 'icon-btn';
+  edit.title = 'تعديل الاسم';
+  edit.textContent = '⚙';
+  edit.addEventListener('click', async () => {
+    const res = await askText('تعديل الاسم: ' + name, false);
+    if (!res || !res.value || res.value === name) return;
+    listsSnapshot();
+    const oldVal = value;
+    deleteSiteNumber(key, name);
+    setSiteNumber(key, res.value, oldVal === null ? '' : oldVal);
+    await persistOptions();
+    await renderLists();
+    fillOptionsJson(true);
+  });
+  acts.appendChild(edit);
+  const del = document.createElement('button');
+  del.className = 'icon-btn danger';
+  del.title = 'حذف';
+  del.textContent = '🗑';
+  del.addEventListener('click', async () => {
+    listsSnapshot();
+    deleteSiteNumber(key, name);
+    await persistOptions();
+    await renderLists();
+    fillOptionsJson(true);
+  });
+  acts.appendChild(del);
+  row.appendChild(acts);
+  return row;
+}
+
 function agentRow(name, kind) {
   const row = document.createElement('div');
   row.className = 'agent-row';
@@ -1415,7 +1552,16 @@ async function renderLists() {
     b.classList.toggle('active', b.dataset.listKind === kind);
   });
   el('btn-lists-add').textContent = LIST_KINDS[kind].add;
+  el('btn-lists-match').hidden = kind !== 'api';
   const body = el('lists-body');
+  if (kind === 'api') {
+    body.innerHTML = '';
+    for (const [key, title] of [['site_types', 'الأنواع'], ['site_purposes', 'الأغراض']]) {
+      body.appendChild(groupBand(title));
+      for (const [name, value] of siteMap(key)) body.appendChild(siteMapRow(key, name, value));
+    }
+    return;
+  }
   if (kind === 'agents') {
     const dhabaih = optionList(KEY_DHABAIH);
     const adahi = optionList(KEY_ADAHI);
@@ -1502,6 +1648,16 @@ function askText(title, withKind) {
 
 async function addToList() {
   const kind = state.listsKind;
+  if (kind === 'api') {
+    const res = await askText('إضافة اسم جديد (نوع أو غرض)', false);
+    if (!res || !res.value) return;
+    listsSnapshot();
+    setSiteNumber('site_types', res.value, '');
+    await persistOptions();
+    await renderLists();
+    fillOptionsJson(true);
+    return;
+  }
   const title = kind === 'agents' ? 'إضافة وكيل' : (kind === 'coops' ? 'إضافة متعاون' : 'إضافة نية');
   const res = await askText(title, kind === 'agents');
   if (!res) return;
@@ -1523,6 +1679,33 @@ async function addToList() {
   await persistOptions();
   await renderLists();
   fillOptionsJson(true);
+}
+
+/// «مطابقة مع الموقع»: قراءة أسماء الأنواع والأغراض وأرقامها من فورم الموقع
+/// (قراءة بس — مفيش أي كتابة) وضبط الخانات عليها.
+async function matchSiteOptions() {
+  const btn = el('btn-lists-match');
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '… بيقرأ من الموقع';
+  try {
+    const res = await tauri.invoke('site_match_options');
+    const types = (res && res.types) || {};
+    const purposes = (res && res.purposes) || {};
+    if (!Object.keys(types).length) throw new Error('مفيش أرقام أنواع رجعت من الموقع.');
+    listsSnapshot();
+    mergeSiteMap('site_types', types);
+    if (Object.keys(purposes).length) mergeSiteMap('site_purposes', purposes);
+    await persistOptions();
+    await renderLists();
+    fillOptionsJson(true);
+    toast('اتظبطت من الموقع: ' + Object.keys(types).length + ' أنواع و' + Object.keys(purposes).length + ' أغراض.');
+  } catch (e) {
+    toast('تعذرت القراءة من الموقع: ' + (e && e.message ? e.message : e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
 }
 
 // ---------- حوار إعدادات الوكيل ----------
@@ -1634,6 +1817,7 @@ function wireSettings() {
   });
   el('btn-lists-undo').addEventListener('click', listsUndo);
   el('btn-lists-add').addEventListener('click', addToList);
+  el('btn-lists-match').addEventListener('click', matchSiteOptions);
   el('options-json').addEventListener('input', () => { optsDirty = true; });
   document.querySelectorAll('#agent-dlg-kind .pill').forEach((b) => {
     b.addEventListener('click', () => {

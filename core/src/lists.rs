@@ -6,6 +6,8 @@
 //! دي المصدر الوحيد للقوائم في التطبيقين. خيارات صفحة الموقع (props) بتغلب
 //! الأرقام دي وقت الرفع لو رجعت.
 
+use std::collections::BTreeMap;
+
 use serde_json::{json, Value};
 
 /// الوكلاء وأكوادهم (AGENT_CODES).
@@ -337,6 +339,81 @@ pub fn purpose_id(name: &str) -> Option<&'static str> {
     PURPOSES.iter().find(|(k, _)| *k == n).map(|(_, v)| *v)
 }
 
+/// أرقام الأنواع على الموقع — الافتراضي مطابق للموقع النهارده.
+/// `None` = النوع مش متسجل على الموقع، والرفع بيقف بدل ما يبعت رقم غلط.
+pub const SITE_TYPES: &[(&str, Option<&str>)] = &[
+    ("خروف", Some("1")),
+    ("بقرة", Some("2")),
+    ("ماعز", Some("3")),
+    ("جدي", Some("3")),
+    ("جمل", None),
+];
+/// أرقام الأغراض على الموقع (`أخرى` = الفراغ في قائمة الموقع).
+pub const SITE_PURPOSES: &[(&str, Option<&str>)] = &[
+    ("أضحية", Some("1")),
+    ("صدقة", Some("2")),
+    ("عقيقة", Some("3")),
+    ("نذر", Some("4")),
+    ("أخرى", Some("")),
+];
+
+/// خريطة الأرقام الافتراضية: اسم -> رقم أو None.
+pub fn site_map_defaults(items: &[(&str, Option<&str>)]) -> BTreeMap<String, Option<String>> {
+    items
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.map(|s| s.to_string())))
+        .collect()
+}
+
+/// خريطة الأرقام من محتوى lists.json. أي اسم ناقص بياخد الافتراضي،
+/// فأي ملف قديم من غير المفتاح بيفضل شغال.
+pub fn site_map_from_options(
+    options: &Value,
+    key: &str,
+    defaults: &[(&str, Option<&str>)],
+) -> BTreeMap<String, Option<String>> {
+    let mut map = site_map_defaults(defaults);
+    let Some(obj) = options.get(key).and_then(|v| v.as_object()) else {
+        return map;
+    };
+    for (name, val) in obj {
+        let name = name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let value = match val {
+            Value::Null => None,
+            Value::Number(n) => Some(n.to_string()),
+            Value::String(s) => {
+                let t = s.trim();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(t.to_string())
+                }
+            }
+            _ => continue,
+        };
+        map.insert(name.to_string(), value);
+    }
+    map
+}
+
+/// خريطة الأرقام الافتراضية كـJSON (اسم -> رقم أو null).
+pub fn site_map_json(items: &[(&str, Option<&str>)]) -> Value {
+    let mut obj = serde_json::Map::new();
+    for (k, v) in items {
+        obj.insert(
+            k.to_string(),
+            match v {
+                Some(s) => Value::String(s.to_string()),
+                None => Value::Null,
+            },
+        );
+    }
+    Value::Object(obj)
+}
+
 fn pairs_json(items: &[(&str, &str)]) -> Value {
     Value::Array(
         items
@@ -367,6 +444,8 @@ pub fn all() -> Value {
         "animal_types": strs_json(ANIMAL_TYPES),
         "animal_canon": pairs_json(ANIMAL_CANON),
         "purposes": pairs_json(PURPOSES),
+        "site_types": site_map_json(SITE_TYPES),
+        "site_purposes": site_map_json(SITE_PURPOSES),
         "purpose_types": strs_json(PURPOSE_TYPES),
         "purpose_alias": pairs_json(PURPOSE_ALIAS),
         "purpose_canon": pairs_json(PURPOSE_CANON),

@@ -108,6 +108,20 @@ class OmmahApiClient {
     }
   }
 
+  /// قراءة أرقام الأنواع والأغراض من فورم الموقع (قراءة بس — مفيش أي كتابة).
+  Future<Map<String, dynamic>> fetchSiteOptions() async {
+    try {
+      final res = await _call('site_options');
+      if (res['ok'] == true) return res;
+      return {
+        'ok': false,
+        'error': (res['error'] ?? 'تعذرت القراءة من الموقع.').toString()
+      };
+    } catch (e) {
+      return {'ok': false, 'error': 'تعذر الاتصال بالموقع: $e'};
+    }
+  }
+
   // ---------- رفع ----------
   /// رفع سجل واحد. نفس حقول البايثون بالحرف (الفئة/النوع/الغرض أرقام، وquota).
   Future<(bool, String)> uploadRecord(Map<String, dynamic> record, int index,

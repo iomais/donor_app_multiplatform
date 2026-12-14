@@ -84,6 +84,10 @@ pub struct SiteClient {
     category_ids: BTreeMap<String, String>,
     animal_ids: BTreeMap<String, String>,
     purpose_ids: BTreeMap<String, String>,
+    /// أرقام الأنواع من lists.json (اسم -> رقم أو None لو مش متسجل على الموقع).
+    type_map: BTreeMap<String, Option<String>>,
+    /// أرقام الأغراض من lists.json.
+    purpose_map: BTreeMap<String, Option<String>>,
     pub default_code: String,
     pub logged_in: bool,
     /// مولّد الكود لو السجل جاي من غير كود (نفس make_code بتاع البايثون).
@@ -102,8 +106,10 @@ impl SiteClient {
             csrf: String::new(),
             create_url: format!("{SITE}/sacrifices"),
             category_ids: BTreeMap::new(),
-            animal_ids: seeded(crate::lists::ANIMALS),
-            purpose_ids: seeded(crate::lists::PURPOSES),
+            animal_ids: BTreeMap::new(),
+            purpose_ids: BTreeMap::new(),
+            type_map: crate::lists::site_map_defaults(crate::lists::SITE_TYPES),
+            purpose_map: crate::lists::site_map_defaults(crate::lists::SITE_PURPOSES),
             default_code: String::new(),
             logged_in: false,
             code_gen: None,
@@ -113,6 +119,37 @@ impl SiteClient {
     }
 
     // ------------------------------------------------ إيقاف
+    /// ضبط أرقام الأنواع والأغراض من محتوى lists.json (خصائص API).
+    pub fn set_site_maps(
+        &mut self,
+        types: BTreeMap<String, Option<String>>,
+        purposes: BTreeMap<String, Option<String>>,
+    ) {
+        self.type_map = types;
+        self.purpose_map = purposes;
+    }
+
+    /// نفس الحاجة من محتوى lists.json مباشرة.
+    pub fn set_site_maps_from_options(&mut self, options: &Value) {
+        self.type_map =
+            crate::lists::site_map_from_options(options, "site_types", crate::lists::SITE_TYPES);
+        self.purpose_map = crate::lists::site_map_from_options(
+            options,
+            "site_purposes",
+            crate::lists::SITE_PURPOSES,
+        );
+    }
+
+    /// خريطة الأنواع الحالية (اسم -> رقم) زي ما هي شغالة دلوقتي.
+    pub fn type_map(&self) -> &BTreeMap<String, Option<String>> {
+        &self.type_map
+    }
+
+    /// خريطة الأغراض الحالية.
+    pub fn purpose_map(&self) -> &BTreeMap<String, Option<String>> {
+        &self.purpose_map
+    }
+
     /// ربط مولّد الكود (بيستخدم عدادات التطبيق زي البايثون).
     pub fn set_code_generator(&mut self, f: Arc<dyn Fn(&Value) -> String + Send + Sync>) {
         self.code_gen = Some(f);
@@ -402,6 +439,48 @@ impl SiteClient {
         }))
     }
 
+    /// قراءة أسماء الأنواع والأغراض وأرقامها من فورم الموقع (قراءة بس، مفيش أي كتابة).
+    /// بترجع {"types": {اسم: رقم}, "purposes": {اسم: رقم}} زي ما الموقع بيعرضها دلوقتي.
+    pub fn fetch_site_options(&mut self) -> Result<Value, String> {
+        if !self.logged_in {
+            self.login()?;
+        }
+        let mut res = self.get(&format!("{SITE}/sacrifices/create"))?;
+        if res.is_login() || res.status == 419 {
+            self.logged_in = false;
+            self.login()?;
+            res = self.get(&format!("{SITE}/sacrifices/create"))?;
+            if res.is_login() {
+                self.logged_in = false;
+                return Err("انتهت الجلسة، سجّل الدخول إلى الموقع مرة أخرى.".to_string());
+            }
+        }
+        if res.status >= 400 {
+            return Err(format!("صفحة الإنشاء رجّعت {}.", res.status));
+        }
+        let html = res.text();
+        let types = select_options(&html, "type");
+        let mut purposes = select_options(&html, "purpose");
+        // «أخرى» في الموقع = الخيار الفاضي في قائمة الغرض
+        if !purposes.iter().any(|(n, _)| n == "أخرى") {
+            purposes.push(("أخرى".to_string(), String::new()));
+        }
+        if types.is_empty() {
+            return Err("مفيش قائمة أنواع في صفحة الموقع.".to_string());
+        }
+        let to_map = |items: Vec<(String, String)>| {
+            let mut m = serde_json::Map::new();
+            for (name, value) in items {
+                m.insert(name, Value::String(value));
+            }
+            Value::Object(m)
+        };
+        Ok(json!({
+            "types": to_map(types),
+            "purposes": to_map(purposes),
+        }))
+    }
+
     /// نفس `_map_options_from_props` في البايثون.
     fn map_options(&mut self, page: &Value) {
         let props = match page.get("props") {
@@ -491,26 +570,30 @@ impl SiteClient {
         "11".to_string()
     }
 
-    pub fn resolve_type_id(&self, animal: &str) -> String {
+    /// رقم النوع على الموقع. `None` = النوع مش متسجل (مفيش تخمين).
+    pub fn resolve_type_id(&self, animal: &str) -> Option<String> {
         let a = animal.trim();
         if let Some(v) = self.animal_ids.get(a) {
-            return v.clone();
+            return Some(v.clone());
         }
-        if let Some(v) = crate::lists::animal_id(a) {
-            return v.to_string();
+        match self.type_map.get(a) {
+            Some(Some(v)) => Some(v.clone()),
+            _ => None,
         }
-        "1".to_string()
     }
 
-    pub fn resolve_purpose_id(&self, purpose: &str) -> String {
+    pub fn resolve_purpose_id(&self, purpose: &str) -> Option<String> {
         let p = purpose.trim();
         if let Some(v) = self.purpose_ids.get(p) {
+            return Some(v.clone());
+        }
+        if let Some(v) = self.purpose_map.get(p) {
             return v.clone();
         }
         if let Some(v) = crate::lists::purpose_id(p) {
-            return v.to_string();
+            return Some(v.to_string());
         }
-        "1".to_string()
+        None
     }
 
     // ------------------------------------------------ دخول
@@ -623,7 +706,10 @@ impl SiteClient {
                 return fail(e);
             }
             let token = self.csrf.clone();
-            let payload = build_payload(record, &token, self);
+            let payload = match build_payload(record, &token, self) {
+                Ok(p) => p,
+                Err(e) => return fail(e),
+            };
             let referer = format!("{SITE}/sacrifices/create");
             let url = self.create_url.clone();
             let res = match self.post_form(&url, &payload, &referer, &token, 20) {
@@ -1169,12 +1255,101 @@ fn gender_code(donor: &Value) -> String {
     }
 }
 
+
+/// خيارات `<select name="...">` من HTML الموقع: (النص، الرقم) بالترتيب.
+/// الخيار الفاضي («إختر نوع») بيتشال.
+pub fn select_options(html: &str, name: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let dq = format!("name=\"{name}\"");
+    let sq = format!("name='{name}'");
+    let mut pos = 0usize;
+    while let Some(rel) = html[pos..].find("<select") {
+        let start = pos + rel;
+        let end = match html[start..].find("</select>") {
+            Some(e) => start + e,
+            None => break,
+        };
+        let block = &html[start..end];
+        if block.contains(&dq) || block.contains(&sq) {
+            for part in block.split("<option").skip(1) {
+                let close = part.find("</option>").unwrap_or(part.len());
+                let opt = &part[..close];
+                let value = tag_attr(opt, "value").unwrap_or_default();
+                // نص الخيار بعد نهاية التاج
+                let body = match opt.find('>') {
+                    Some(i) => &opt[i + 1..],
+                    None => "",
+                };
+                let text = strip_tags(body);
+                let text = text.trim().to_string();
+                let value = value.trim().to_string();
+                if !text.is_empty() && !value.is_empty() {
+                    out.push((text, value));
+                }
+            }
+            break;
+        }
+        pos = end;
+    }
+    out
+}
+
+/// قيمة خاصية في تاج HTML (أول تطابق).
+fn tag_attr(tag: &str, name: &str) -> Option<String> {
+    let dq = format!("{name}=\"");
+    if let Some(i) = tag.find(&dq) {
+        let rest = &tag[i + dq.len()..];
+        if let Some(j) = rest.find('"') {
+            return Some(rest[..j].to_string());
+        }
+    }
+    let sq = format!("{name}='");
+    if let Some(i) = tag.find(&sq) {
+        let rest = &tag[i + sq.len()..];
+        if let Some(j) = rest.find('\'') {
+            return Some(rest[..j].to_string());
+        }
+    }
+    None
+}
+
+/// نص من غير تاجات.
+fn strip_tags(s: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for ch in s.chars() {
+        match ch {
+            '<' => inside = true,
+            '>' => inside = false,
+            c if !inside => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&amp;", "&").replace("&nbsp;", " ")
+}
+
 /// حقول الفورم بالحرف زي `payload` في البايثون.
-pub fn build_payload(record: &Value, token: &str, client: &SiteClient) -> Vec<(String, String)> {
+pub fn build_payload(
+    record: &Value,
+    token: &str,
+    client: &SiteClient,
+) -> Result<Vec<(String, String)>, String> {
     let cat_name = raw_str(record, "category");
     let cat_id = client.resolve_category_id(&cat_name);
-    let type_id = client.resolve_type_id(&raw_str(record, "animal"));
-    let purpose_id = client.resolve_purpose_id(&raw_str(record, "purpose"));
+    let animal = raw_str(record, "animal");
+    let animal = animal.trim();
+    let type_id = client.resolve_type_id(animal).ok_or_else(|| {
+        format!(
+            "النوع «{animal}» مش متسجل على الموقع — ظبط أرقام الأنواع من الإعدادات ← القوائم ← خصائص API."
+        )
+    })?;
+    let purpose = raw_str(record, "purpose");
+    let purpose = purpose.trim();
+    let purpose_id = client.resolve_purpose_id(purpose).ok_or_else(|| {
+        format!(
+            "الغرض «{purpose}» مش متسجل على الموقع — ظبط أرقام الأغراض من خصائص API."
+        )
+    })?;
     // مفيش صفر ومفيش None: العدد أقله 1 (نفس قاعدة الشاشتين).
     let quantity = crate::count_text(record.get("quantity"));
     let body_text = raw_str(record, "body_text").trim().to_string();
@@ -1213,7 +1388,7 @@ pub fn build_payload(record: &Value, token: &str, client: &SiteClient) -> Vec<(S
             }
         }
     }
-    p
+    Ok(p)
 }
 
 /// صفوف صفحة السجلات من props.sacrifices، وإلا من أزرار الحذف في HTML.
@@ -1300,7 +1475,7 @@ mod tests {
     #[test]
     fn payload_keys_match_python() {
         let c = SiteClient::new("u", "p");
-        let p = build_payload(&record(), "TOK", &c);
+        let p = build_payload(&record(), "TOK", &c).expect("payload");
         assert_eq!(
             keys(&p),
             vec![
@@ -1335,6 +1510,62 @@ mod tests {
     }
 
     #[test]
+    fn site_maps_come_from_options() {
+        let mut c = SiteClient::new("u", "p");
+        // الافتراضي: نفس أرقام الموقع النهارده
+        assert_eq!(c.resolve_type_id("ماعز").as_deref(), Some("3"));
+        assert_eq!(c.resolve_type_id("بقرة").as_deref(), Some("2"));
+        assert_eq!(c.resolve_type_id("جدي").as_deref(), Some("3"));
+        assert_eq!(c.resolve_type_id("جمل"), None);
+        assert_eq!(c.resolve_purpose_id("نذر").as_deref(), Some("4"));
+        // لو المستخدم عدّل الأرقام في lists.json بتوصل للعميل
+        let opts = json!({
+            "site_types": {"ماعز": 7, "جمل": "5"},
+            "site_purposes": {"نذر": 9}
+        });
+        c.set_site_maps_from_options(&opts);
+        assert_eq!(c.resolve_type_id("ماعز").as_deref(), Some("7"));
+        assert_eq!(c.resolve_type_id("جمل").as_deref(), Some("5"));
+        assert_eq!(c.resolve_type_id("خروف").as_deref(), Some("1")); // الناقص ياخد الافتراضي
+        assert_eq!(c.resolve_purpose_id("نذر").as_deref(), Some("9"));
+    }
+
+    #[test]
+    fn unmapped_animal_stops_the_upload() {
+        let c = SiteClient::new("u", "p");
+        let rec = json!({
+            "category": "ذبائح امه واحده",
+            "animal": "جمل",
+            "purpose": "صدقة",
+            "donors": [{"name": "أحمد", "gender": "ذكر"}]
+        });
+        let err = build_payload(&rec, "TOK", &c).expect_err("جمل مش متسجل");
+        assert!(err.contains("جمل"), "{err}");
+        assert!(err.contains("خصائص API"), "{err}");
+    }
+
+    #[test]
+    fn select_options_reads_the_site_form() {
+        let html = r#"<form><select name="category"><option value="11">ذبائح امه واحده</option></select>
+        <select class="x" name="type"><option value="">إختر نوع</option>
+        <option value="1">خروف</option><option value="2">بقرة</option><option value="3">ماعز</option></select>
+        <select name="purpose"><option value="">أخرى</option><option value="2">صدقة</option></select></form>"#;
+        assert_eq!(
+            select_options(html, "type"),
+            vec![
+                ("خروف".to_string(), "1".to_string()),
+                ("بقرة".to_string(), "2".to_string()),
+                ("ماعز".to_string(), "3".to_string()),
+            ]
+        );
+        assert_eq!(
+            select_options(html, "purpose"),
+            vec![("صدقة".to_string(), "2".to_string())]
+        );
+        assert!(select_options(html, "nope").is_empty());
+    }
+
+    #[test]
     fn gender_follows_hint_first() {
         let c = SiteClient::new("u", "p");
         let rec = json!({
@@ -1347,7 +1578,7 @@ mod tests {
                 {"name": "منى", "gender": "أنثى", "hint": ""}
             ]
         });
-        let p = build_payload(&rec, "TOK", &c);
+        let p = build_payload(&rec, "TOK", &c).expect("payload");
         let get = |k: &str| {
             p.iter()
                 .find(|(kk, _)| kk == k)
@@ -1362,7 +1593,7 @@ mod tests {
     #[test]
     fn quota_never_sent_as_sook() {
         let c = SiteClient::new("u", "p");
-        let p = build_payload(&record(), "TOK", &c);
+        let p = build_payload(&record(), "TOK", &c).expect("payload");
         assert!(!keys(&p).iter().any(|k| k.contains("sook")));
     }
 
@@ -1378,13 +1609,16 @@ mod tests {
     #[test]
     fn numbers_maps_match_python() {
         let c = SiteClient::new("u", "p");
-        assert_eq!(c.resolve_type_id("ماعز"), "2");
-        assert_eq!(c.resolve_type_id("جدي"), "2");
-        assert_eq!(c.resolve_type_id("بقرة"), "3");
-        assert_eq!(c.resolve_type_id("حاجة غريبة"), "1");
-        assert_eq!(c.resolve_purpose_id("نذر"), "4");
-        assert_eq!(c.resolve_purpose_id("nazr"), "4");
-        assert_eq!(c.resolve_purpose_id("عقيقة"), "3");
+        // أرقام الموقع النهارده: 1 خروف، 2 بقرة، 3 ماعز (جدي بتروح ماعز، جمل مش متسجل).
+        assert_eq!(c.resolve_type_id("خروف").as_deref(), Some("1"));
+        assert_eq!(c.resolve_type_id("بقرة").as_deref(), Some("2"));
+        assert_eq!(c.resolve_type_id("ماعز").as_deref(), Some("3"));
+        assert_eq!(c.resolve_type_id("جدي").as_deref(), Some("3"));
+        assert_eq!(c.resolve_type_id("جمل"), None);
+        assert_eq!(c.resolve_type_id("حاجة غريبة"), None);
+        assert_eq!(c.resolve_purpose_id("نذر").as_deref(), Some("4"));
+        assert_eq!(c.resolve_purpose_id("nazr").as_deref(), Some("4"));
+        assert_eq!(c.resolve_purpose_id("عقيقة").as_deref(), Some("3"));
         assert_eq!(c.resolve_category_id("مؤسسة أمة_واحدة"), "11");
     }
 

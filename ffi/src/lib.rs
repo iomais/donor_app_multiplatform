@@ -377,6 +377,10 @@ pub extern "C" fn donor_site_open(
     let mut client = SiteClient::new(&user, &pass);
     let cancel = Arc::new(AtomicBool::new(false));
     client.set_cancel_flag(cancel.clone());
+    // أرقام الأنواع والأغراض من lists.json (خصائص API) — المصدر الواحد
+    let site_options: serde_json::Value =
+        serde_json::from_str(&options_raw).unwrap_or_else(|_| serde_json::json!({}));
+    client.set_site_maps_from_options(&site_options);
     if !dir.trim().is_empty() {
         let codes = donor_core::codes::Codes::new(dir.trim());
         let options: serde_json::Value = serde_json::from_str(&options_raw)
@@ -415,6 +419,29 @@ pub extern "C" fn donor_site_login(handle: i64) -> *mut c_char {
                     "logged_in": guard.logged_in,
                     "default_code": guard.default_code,
                     "maps": guard.maps(),
+                })
+                .to_string(),
+            ),
+            Err(e) => into_c(serde_json::json!({"ok": false, "error": e}).to_string()),
+        }
+    })
+}
+
+/// قراءة أرقام الأنواع والأغراض من فورم الموقع (قراءة بس)
+/// -> {"ok":true,"types":{اسم:رقم},"purposes":{اسم:رقم}}
+#[no_mangle]
+pub extern "C" fn donor_site_options_live(handle: i64) -> *mut c_char {
+    with_client(handle, |client, _cancel| {
+        let mut guard = match client.lock() {
+            Ok(g) => g,
+            Err(_) => return err_json("client poisoned"),
+        };
+        match guard.fetch_site_options() {
+            Ok(v) => into_c(
+                serde_json::json!({
+                    "ok": true,
+                    "types": v.get("types").cloned().unwrap_or_else(|| serde_json::json!({})),
+                    "purposes": v.get("purposes").cloned().unwrap_or_else(|| serde_json::json!({})),
                 })
                 .to_string(),
             ),

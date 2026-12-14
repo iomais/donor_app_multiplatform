@@ -278,6 +278,93 @@ void writeAgentSettings(String category, Map<String, dynamic> settings) {
   _atomicWriteJson(path, data);
 }
 
+/// أرقام الأنواع والأغراض على الموقع (خصائص API) — نفس مفاتيح lists.json.
+/// الافتراضي هنا بس عشان أي ملف قديم من غير المفاتيح يفضل شغال.
+const Map<String, List<(String, String?)>> kSiteMapDefaults = {
+  'site_types': [
+    ('خروف', '1'),
+    ('بقرة', '2'),
+    ('ماعز', '3'),
+    ('جدي', '3'),
+    ('جمل', null),
+  ],
+  'site_purposes': [
+    ('أضحية', '1'),
+    ('صدقة', '2'),
+    ('عقيقة', '3'),
+    ('نذر', '4'),
+    ('أخرى', ''),
+  ],
+};
+
+/// خريطة أرقام الموقع (اسم -> رقم أو null لو مش متسجل).
+Map<String, String?> readSiteMap(String key) {
+  final out = <String, String?>{
+    for (final e in kSiteMapDefaults[key] ?? const <(String, String?)>[]) e.$1: e.$2
+  };
+  try {
+    ensureOptionsFile();
+    final data = jsonDecode(File(getPaths()["options_json"]!).readAsStringSync());
+    if (data is Map<String, dynamic>) {
+      final saved = data[key];
+      if (saved is Map) {
+        saved.forEach((k, v) {
+          final name = "$k".trim();
+          if (name.isEmpty) return;
+          final raw = v == null ? "" : "$v".trim();
+          out[name] = raw.isEmpty ? null : raw;
+        });
+      }
+    }
+  } catch (_) {}
+  return out;
+}
+
+/// تعديل رقم واحد. القيمة الفاضية = النوع مش متسجل على الموقع.
+void setSiteMapValue(String key, String name, String? value) {
+  final path = getPaths()["options_json"]!;
+  ensureOptionsFile();
+  Map<String, dynamic> data;
+  try {
+    final raw = jsonDecode(File(path).readAsStringSync());
+    data = raw is Map<String, dynamic>
+        ? Map<String, dynamic>.from(raw)
+        : Map<String, dynamic>.from(DEFAULTS);
+  } catch (_) {
+    data = Map<String, dynamic>.from(DEFAULTS);
+  }
+  final current = data[key];
+  final map = current is Map ? Map<String, dynamic>.from(current) : <String, dynamic>{};
+  final v = (value ?? "").trim();
+  map[name.trim()] = v.isEmpty ? null : v;
+  data[key] = map;
+  _atomicWriteJson(path, data);
+}
+
+/// كل الأرقام اللي رجعت من الموقع تتكتب مرة واحدة.
+void mergeSiteMap(String key, Map<String, dynamic> site) {
+  final path = getPaths()["options_json"]!;
+  ensureOptionsFile();
+  Map<String, dynamic> data;
+  try {
+    final raw = jsonDecode(File(path).readAsStringSync());
+    data = raw is Map<String, dynamic>
+        ? Map<String, dynamic>.from(raw)
+        : Map<String, dynamic>.from(DEFAULTS);
+  } catch (_) {
+    data = Map<String, dynamic>.from(DEFAULTS);
+  }
+  final map = <String, dynamic>{};
+  for (final name in readSiteMap(key).keys) {
+    map[name] = site.containsKey(name) ? "${site[name]}".trim() : null;
+  }
+  site.forEach((name, v) {
+    if (!map.containsKey(name)) map[name] = "$v".trim();
+  });
+  data[key] = map;
+  _atomicWriteJson(path, data);
+}
+
 List<String> readOptions(String key) {
   List<String> result;
   try {

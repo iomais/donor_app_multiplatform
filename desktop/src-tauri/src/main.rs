@@ -501,6 +501,12 @@ fn write_duplicate_log(
     None
 }
 
+/// قراءة أرقام الأنواع والأغراض من الموقع (خصائص API) — قراءة بس.
+#[tauri::command]
+async fn site_match_options(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
+    site.match_options().await
+}
+
 /// رفع سجل واحد. بيرجّع الكود لما ينجح، والسبب لما يفشل.
 /// engine = "browser" بيمشي بمحرك المتصفح (CDP)، وغير كده الـAPI العادي.
 #[tauri::command]
@@ -992,6 +998,7 @@ fn main() {
             site_session,
             site_logout,
             site_options,
+            site_match_options,
             site_upload_one,
             site_delete_codes,
             site_rows,

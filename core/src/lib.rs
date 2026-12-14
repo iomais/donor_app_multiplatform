@@ -293,6 +293,9 @@ pub fn default_options() -> Value {
     json!({
         "animals": lists::ANIMAL_TYPES,
         "purposes": lists::PURPOSE_TYPES,
+        // أرقام الأنواع والأغراض على الموقع (خصائص API) — المصدر الواحد
+        "site_types": lists::site_map_json(lists::SITE_TYPES),
+        "site_purposes": lists::site_map_json(lists::SITE_PURPOSES),
         "categories": lists::CATEGORIES,
         "category_options": lists::CATEGORY_OPTIONS,
         "adahi_categories": lists::ADAHI_CATEGORIES,

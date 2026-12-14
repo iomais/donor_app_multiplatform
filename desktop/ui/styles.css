@@ -830,7 +830,7 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
   border-bottom: 1px solid #eef2ef;
 }
 .agent-row:hover { background: #fafcfa; }
-.agent-row .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.agent-row .who { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .agent-row .nm { font-weight: 700; font-size: 13.5px; }
 .agent-row .sub {
   color: var(--muted); font-size: 12px;
@@ -872,3 +872,17 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 /* تأكيد داخل التطبيق: الرسالة على سطرها، و«موافق» على اليمين و«إلغاء» على الشمال */
 .confirm-msg { margin: 2px 0 6px; font-size: 14px; line-height: 1.75; color: var(--ink); white-space: pre-line; }
 .dlg .confirm-acts { justify-content: space-between; }
+
+/* خصائص API: خانة رقم في صف الوكيل */
+.api-val { display: inline-flex; flex: 0 0 auto; }
+.api-val input {
+  width: 74px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 5px 4px;
+  border: 1px solid #cfcfcf;
+  border-radius: 8px;
+  background: #fff;
+  font-family: inherit;
+}

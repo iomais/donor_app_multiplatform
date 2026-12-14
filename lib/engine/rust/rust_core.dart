@@ -267,6 +267,8 @@ class RustSite {
         _rows = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_rows'),
         _delete = lib.lookupFunction<_Site2C, _Site2Dart>('donor_site_delete'),
         _cookies = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_cookies'),
+        _siteOptions =
+            lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_options_live'),
         _cancel = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_cancel'),
         _close = lib.lookupFunction<_Site1C, _Site1Dart>('donor_site_close'),
         _free = lib.lookupFunction<_FreeC, _FreeDart>('donor_free');
@@ -278,6 +280,7 @@ class RustSite {
   final _Site1Dart _rows;
   final _Site2Dart _delete;
   final _Site1Dart _cookies;
+  final _Site1Dart _siteOptions;
   final _Site1Dart _cancel;
   final _Site1Dart _close;
   final _FreeDart _free;
@@ -310,6 +313,8 @@ class RustSite {
         return api._read(api._rows(handle));
       case 'cookies':
         return api._read(api._cookies(handle));
+      case 'site_options':
+        return api._read(api._siteOptions(handle));
       case 'cancel':
         return api._read(api._cancel(handle));
       case 'close':
