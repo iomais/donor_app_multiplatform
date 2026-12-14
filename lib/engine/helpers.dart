@@ -216,6 +216,27 @@ List<T> orderedUnique<T>(Iterable<T> xs) {
 
 // Dynamic record access helpers
 String str_(Object? v, [String def = ""]) => v == null ? def : v.toString();
+
+// التمييز بيتبع النوع: الدكتور -> الدكتورة (نفس جدول الكور)
+const Map<String, String> kTitleFemOf = {
+  "الدكتور": "الدكتورة",
+  "الأستاذ": "الأستاذة",
+  "المهندس": "المهندسة",
+  "الحاج": "الحاجة",
+  "المستشار": "المستشارة",
+  "الطفل": "الطفلة",
+};
+final Map<String, String> kTitleMaleOf = {
+  for (final e in kTitleFemOf.entries) e.value: e.key,
+};
+
+String matchTitleGender(String title, String gender) {
+  final v = title.trim();
+  if (v.isEmpty) return title;
+  if (gender == "أنثى") return kTitleFemOf[v] ?? title;
+  if (gender == "ذكر") return kTitleMaleOf[v] ?? title;
+  return title;
+}
 List<dynamic> lst_(Object? v) => v is List ? v : <dynamic>[];
 Map<String, dynamic> map_(Object? v) =>
     v is Map<String, dynamic> ? v : <String, dynamic>{};

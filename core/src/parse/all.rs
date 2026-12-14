@@ -9,7 +9,7 @@ use super::intent::is_dua_text;
 use super::intent::is_location_line;
 use super::message::{clean_text, drop_chatter, is_start_line, split_messages};
 use super::notes::{remember_original_lines, restore_name_harakat};
-use super::record::{memory_gender, Corrections, Donor, Memory};
+use super::record::{memory_gender, split_name_gender, Corrections, Donor, Memory};
 use super::record_parse::{parse_record, ParsedRecord};
 use super::regexes;
 use super::settings::ParseSettings;
@@ -209,6 +209,19 @@ pub fn parse_all(
         r.no = start_no + records.len() as i64;
         seen.push((key, r.no));
         records.push(r);
+    }
+
+    // «(انثى)» / «(ذكر)» في آخر الاسم: نوع مش جزء من الاسم
+    for r in records.iter_mut() {
+        for d in r.donors.iter_mut() {
+            if let Some((clean, g)) = split_name_gender(&d.name) {
+                d.name = clean;
+                if d.gender.is_empty() {
+                    d.gender = g.clone();
+                }
+                d.hint = g;
+            }
+        }
     }
 
     // apply_memory_hints + restore_name_harakat

@@ -6,7 +6,7 @@ use donor_core::card::{card_lines, card_json, notes_lines, title_sentence};
 use donor_core::parse_whatsapp_text;
 use serde_json::json;
 
-const MSG: &str = "مؤسسة أمة_واحدة بالتعاون مع فريق ومما رزقناهم ينفقون \n\n1️⃣ خروف صدقة بالاطعام بنية الشفاء و العافية شفاء لا يغادر سقما و الحفظ من كل سوء لكل من : \n\n/ نجاة ابو النور أمين \n/ رنا رضا صالح \n\nوالدعاء لهما كثيرا";
+const MSG: &str = "مؤسسة أمة_واحدة بالتعاون مع فريق ومما رزقناهم ينفقون \n\n1️⃣ خروف صدقة بالإطعام بنية الشفاء و العافية شفاء لا يغادر سقما و الحفظ من كل سوء لكل من : \n\n/ نجاة ابو النور أمين \n/ رنا رضا صالح \n\nوالدعاء لهما كثيرا";
 
 const NOTE: &str = "شفاء لا يغادر سقما والحفظ من كل سوء، والدعاء لهما كثيرا";
 
@@ -22,7 +22,7 @@ fn card_matches_the_text_he_confirmed() {
         vec![
             "ذبائح امه واحده".to_string(),
             "فريق \"ومما رزقناهم ينفقون\"".to_string(),
-            "1 خروف صدقة بالاطعام بنية الشفاء والعافية عن كلا من".to_string(),
+            "1 خروف صدقة بالإطعام بنية الشفاء والعافية عن كلا من".to_string(),
             "نجاة ابو النور أمين".to_string(),
             "رنا رضا صالح".to_string(),
             NOTE.to_string(),
@@ -57,7 +57,7 @@ fn old_records_without_body_text_still_show_the_notes() {
         texts,
         vec![
             "ذبائح امه واحده".to_string(),
-            "1 خروف صدقة بالاطعام بنية الشفاء عن".to_string(),
+            "1 خروف صدقة بالإطعام بنية الشفاء عن".to_string(),
             "محمد أحمد".to_string(),
             "دعاء أول".to_string(),
             "دعاء تاني".to_string(),
@@ -71,13 +71,13 @@ fn counts_and_purposes_read_right() {
     assert_eq!(title_sentence(&one), "1 خروف أضحية عن");
 
     let two = json!({ "animal": "خروف", "quantity": "2", "purpose": "عقيقة", "donors": [] });
-    assert_eq!(title_sentence(&two), "2 خروف عقيقة بالاطعام عن");
+    assert_eq!(title_sentence(&two), "2 خروف عقيقة بالإطعام عن");
 
     let many = json!({ "animal": "خروف", "quantity": 3, "purpose": "نذر", "donors": [] });
-    assert_eq!(title_sentence(&many), "3 خروف نذر بالاطعام عن");
+    assert_eq!(title_sentence(&many), "3 خروف نذر بالإطعام عن");
 
     let cow = json!({ "animal": "بقرة", "quantity": 2, "purpose": "صدقة", "donors": [] });
-    assert_eq!(title_sentence(&cow), "2 بقرة صدقة بالاطعام عن");
+    assert_eq!(title_sentence(&cow), "2 بقرة صدقة بالإطعام عن");
 }
 
 #[test]
@@ -90,9 +90,9 @@ fn two_donors_say_kulla_man_and_the_first_title_is_skipped() {
             { "title1": "الحاج", "title2": "الشيخ", "name": "محمود" }
         ],
     });
-    assert_eq!(title_sentence(&rec), "1 خروف صدقة بالاطعام عن كلا من الحاج");
+    assert_eq!(title_sentence(&rec), "1 خروف صدقة بالإطعام عن كلا من الحاج");
     let texts: Vec<String> = card_lines(&rec).into_iter().map(|l| l.text).collect();
-    assert_eq!(texts, vec!["1 خروف صدقة بالاطعام عن كلا من الحاج", "أحمد", "الحاج الشيخ/ محمود"]);
+    assert_eq!(texts, vec!["1 خروف صدقة بالإطعام عن كلا من الحاج", "أحمد", "الحاج الشيخ/ محمود"]);
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn card_json_is_what_the_ui_gets() {
     let recs = parse_whatsapp_text(MSG);
     let card = card_json(recs.first().expect("سجل واحد"));
     assert_eq!(card["status"], "معتمد");
-    assert_eq!(card["title"], "1 خروف صدقة بالاطعام بنية الشفاء والعافية عن كلا من");
+    assert_eq!(card["title"], "1 خروف صدقة بالإطعام بنية الشفاء والعافية عن كلا من");
     assert_eq!(card["notes"], json!([NOTE]));
     assert_eq!(card["donors"], json!(["نجاة ابو النور أمين", "رنا رضا صالح"]));
     assert_eq!(card["lines"].as_array().map(|a| a.len()), Some(6));

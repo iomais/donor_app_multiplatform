@@ -338,6 +338,30 @@ pub fn name_gender(mem: &Memory, name: &str) -> String {
     String::new()
 }
 
+/// «(انثى)» / «(ذكر)» في آخر الاسم: نوع مش جزء من الاسم.
+/// بترجع (الاسم من غيرها، النوع).
+pub fn split_name_gender(name: &str) -> Option<(String, String)> {
+    let rx = regexes::cached(r"\s*\(\s*(انثى|أنثى|ذكر)\s*\)\s*$")?;
+    let caps = rx.captures(name).ok()??;
+    let word = caps.get(1)?.as_str();
+    let g = if norm(word).trim().starts_with("انث") { "أنثى" } else { "ذكر" };
+    let clean = name[..caps.get(0)?.start()].trim().to_string();
+    if clean.is_empty() {
+        None
+    } else {
+        Some((clean, g.to_string()))
+    }
+}
+
+/// لقب التمييز المذكر -> المؤنث والعكس (اللي ليه مؤنث).
+fn fem_of_male(t: &str) -> Option<&'static str> {
+    crate::tables::FEM_TITLE.iter().find(|(m, _)| *m == t).map(|(_, f)| *f)
+}
+
+fn male_of_fem(t: &str) -> Option<&'static str> {
+    crate::tables::MALE_TITLE.iter().find(|(f, _)| *f == t).map(|(_, m)| *m)
+}
+
 /// «بإذن الله» بتتحط بعد «المغفور لها/له/لهما/لهم» مباشرة، مش في آخر اللقب
 /// (المنطق نفسه في `crate::titles` عشان العرض والطباعة والرفع يستخدموه).
 pub fn attach_bidn(donors: &mut [Donor]) {
@@ -359,6 +383,20 @@ pub fn apply_title_agreement(donors: &mut Vec<Donor>, flags: &mut Vec<String>, m
                 "اللقب \"الطفلة\" اتغير لـ \"الطفل\" لأن الاسم \"{}\" ولد - راجعه",
                 n
             ));
+        }
+        // نوع الاسم من الذاكرة بيغلب اللقب: «د . ايمان عادل» -> «الدكتورة»
+        // (تغيير متوقع، مش محتاج مراجعة)
+        if g == "أنثى" {
+            if let Some(f) = fem_of_male(&d.title2) {
+                d.title2 = f.to_string();
+            }
+        } else if g == "ذكر" {
+            if let Some(m) = male_of_fem(&d.title2) {
+                d.title2 = m.to_string();
+            }
+        }
+        if !g.is_empty() {
+            d.hint = g.clone();
         }
         let t1n = norm(&d.title1).trim().to_string();
         if t1n == "المغفور له" || t1n == "المغفور لها" {

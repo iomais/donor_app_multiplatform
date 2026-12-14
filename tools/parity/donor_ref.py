@@ -12,7 +12,7 @@ class _StubModule(types.ModuleType):
         if name.startswith("__"): raise AttributeError(name)
         return _Dummy
 
-def load(path="/downloads/donor_original-ff859cb3.py"):
+def load(path="/downloads/donor_original.py"):
     for name in ["tkinter","tkinter.ttk","tkinter.font","tkinter.messagebox","tkinter.filedialog",
                  "tkinterdnd2","segno","neonize","neonize.client","neonize.events"]:
         sys.modules[name] = _StubModule(name)

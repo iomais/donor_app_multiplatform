@@ -172,9 +172,11 @@ class AddTabState extends State<AddTab> {
         ..addAll(((record["donors"] as List?) ?? []).map((d) {
           final row = DonorRow();
           row.sook = str_(d["sook"]);
-          row.title2 = str_(d["title2"]);
           row.name = str_(d["name"]);
-          row.gender = str_(d["gender"]).isEmpty ? "ذكر" : str_(d["gender"]);
+          // نوع فاضي يرجع لنوع الاسم اللي التحليل استنتجه (hint) بدل ما يفترض ذكر
+          final g = str_(d["gender"]).trim();
+          row.gender = g.isNotEmpty ? g : str_(d["hint"]).trim();
+          row.title2 = matchTitleGender(str_(d["title2"]), row.gender);
           return row;
         }));
       if (_donors.isEmpty) _donors.add(DonorRow());
@@ -768,12 +770,18 @@ class AddTabState extends State<AddTab> {
                     children: [
                       Expanded(
                         child: _genderChip(context, "ذكر", d.gender == "ذكر",
-                            () => setState(() => d.gender = "ذكر")),
+                            () => setState(() {
+                                  d.gender = "ذكر";
+                                  d.title2 = matchTitleGender(d.title2, "ذكر");
+                                })),
                       ),
                       const SizedBox(width: 3),
                       Expanded(
                         child: _genderChip(context, "أنثى", d.gender == "أنثى",
-                            () => setState(() => d.gender = "أنثى")),
+                            () => setState(() {
+                                  d.gender = "أنثى";
+                                  d.title2 = matchTitleGender(d.title2, "أنثى");
+                                })),
                       ),
                     ],
                   ),

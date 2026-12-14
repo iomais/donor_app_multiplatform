@@ -5,6 +5,13 @@ m = __import__("donor_ref").load()
 
 m.MEMORY["females"] = {"نورا", "سلمى"}
 m.MEMORY["males"] = {"عبد الله", "مصطفى"}
+# نفس الملف المولّد اللي الكور بيقراه (الاختبار في Rust بيحمّله)
+_gen_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets",
+                         "generated_gender_by_name.json")
+with open(_gen_path, encoding="utf-8") as _f:
+    _gen = json.load(_f)
+m.GENERATED["females"] = list(_gen.get("females", []))
+m.GENERATED["males"] = list(_gen.get("males", []))
 
 NAMES = ["أحمد محمد", "فاطمة السيد", "نورا علي", "سلمى", "عبد الله محمد", "عبد الرحمن",
          "مصطفى كامل", "وائل محمد", "سارة", "خالد", "منى", "أم كلثوم", "أبو بكر",

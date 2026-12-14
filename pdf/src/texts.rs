@@ -98,7 +98,7 @@ pub fn purpose_text(purpose: &str) -> String {
         return "أضحية".to_string();
     }
     if matches!(p, "عقيقة" | "نذر" | "صدقة") {
-        return format!("{p} بالاطعام");
+        return format!("{p} بالإطعام");
     }
     p.to_string()
 }

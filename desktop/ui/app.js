@@ -840,6 +840,22 @@ document.addEventListener('scroll', (e) => {
 window.addEventListener('resize', () => { if (combo.el && !combo.el.hidden) comboClose(); });
 
 // ---------- النموذج ----------
+// التمييز بيتبع النوع: الدكتور -> الدكتورة (نفس جدول الكور)
+const T2_FEM_OF = {
+  'الدكتور': 'الدكتورة', 'الأستاذ': 'الأستاذة', 'المهندس': 'المهندسة',
+  'الحاج': 'الحاجة', 'المستشار': 'المستشارة', 'الطفل': 'الطفلة',
+};
+const T2_MALE_OF = Object.fromEntries(Object.entries(T2_FEM_OF).map(([m, f]) => [f, m]));
+
+function titleFollowsGender(input, gender) {
+  if (!input) return;
+  const v = String(input.value || '').trim();
+  if (!v) return;
+  const next = gender === 'أنثى' ? (T2_FEM_OF[v] || v)
+    : (gender === 'ذكر' ? (T2_MALE_OF[v] || v) : v);
+  if (next !== input.value) input.value = next;
+}
+
 function donorRow(donor = {}) {
   const row = document.createElement('div');
   row.className = 'donor-row';
@@ -883,10 +899,13 @@ function donorRow(donor = {}) {
       genderSel.value = b.dataset.g;
       // اختيار صريح من المستخدم: بيلغي نوع الاسم اللي التحليل استنتجه
       row.dataset.genderTouched = '1';
+      titleFollowsGender(row.querySelector('[data-f="title2"]'), b.dataset.g);
       genderBtns.forEach((x) => x.classList.toggle('on', x === b));
       genderSel.dispatchEvent(new Event('change', { bubbles: true }));
     });
   });
+  // التمييز يتبع النوع لما السجل يتفتح
+  titleFollowsGender(row.querySelector('[data-f="title2"]'), gUse === 'أنثى' ? 'أنثى' : (male ? 'ذكر' : ''));
   const sookEl = row.querySelector('[data-f="sook"]');
   let sookTimer = null; let sookLong = false;
   // قيمة الصك: مينفعش تتحدد بالماوس ولا بـCtrl+A، ومينفعش يفتح عليها كليك يمين.

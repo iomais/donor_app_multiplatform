@@ -1119,7 +1119,7 @@ pub fn on_behalf_text(record: &Value) -> String {
     let base = if purpose == "أضحية" {
         "أضحية".to_string()
     } else if ["عقيقة", "نذر", "صدقة"].contains(&purpose.as_str()) {
-        format!("{purpose} بالاطعام")
+        format!("{purpose} بالإطعام")
     } else if purpose.is_empty() {
         "أضحية".to_string()
     } else {

@@ -269,6 +269,10 @@ pub fn resolve_intention(
             .into_iter()
             .next()
             .unwrap_or_else(|| norm(&c1));
+        // بند اتفرّغ بعد ما اتشال منه الحشو (زي «اطعام الطعام») مايتحسبش
+        if c1.trim().is_empty() {
+            continue;
+        }
         if seen_lab.contains(&lab) {
             continue;
         }

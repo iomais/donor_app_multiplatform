@@ -3,6 +3,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import donor_ref
 m = donor_ref.load()
+# نفس قائمة الأسماء المولّدة اللي الكور بيحمّلها في الاختبار (assets/generated_gender_by_name.json)
+_gen_path = os.path.join(HERE, "..", "..", "assets", "generated_gender_by_name.json")
+with open(_gen_path, encoding="utf-8") as _f:
+    _gen = json.load(_f)
+m.GENERATED["females"] = list(_gen.get("females", []))
+m.GENERATED["males"] = list(_gen.get("males", []))
 PASTES = os.path.join(HERE, "..", "..", "core", "tests", "fixtures", "parse_all.json")
 OUT = os.path.join(HERE, "..", "..", "core", "tests", "fixtures", "record_parse.json")
 
