@@ -1506,22 +1506,6 @@ function siteMapRow(key, name, value) {
   row.appendChild(box);
   const acts = document.createElement('div');
   acts.className = 'acts';
-  const edit = document.createElement('button');
-  edit.className = 'icon-btn';
-  edit.title = 'تعديل الاسم';
-  edit.textContent = '⚙';
-  edit.addEventListener('click', async () => {
-    const res = await askText('تعديل الاسم: ' + name, false);
-    if (!res || !res.value || res.value === name) return;
-    listsSnapshot();
-    const oldVal = value;
-    deleteSiteNumber(key, name);
-    setSiteNumber(key, res.value, oldVal === null ? '' : oldVal);
-    await persistOptions();
-    await renderLists();
-    fillOptionsJson(true);
-  });
-  acts.appendChild(edit);
   const del = document.createElement('button');
   del.className = 'icon-btn danger';
   del.title = 'حذف';

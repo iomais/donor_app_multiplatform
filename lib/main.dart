@@ -1816,7 +1816,6 @@ class _ApiNumberTileState extends State<ApiNumberTile> {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: const Icon(Icons.settings_outlined),
       title: Text(widget.name),
       subtitle: Text(widget.keyName == 'site_types'
           ? 'رقم النوع على الموقع'
