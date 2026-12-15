@@ -22,7 +22,7 @@ fn card_matches_the_text_he_confirmed() {
         vec![
             "ذبائح امه واحده".to_string(),
             "فريق \"ومما رزقناهم ينفقون\"".to_string(),
-            "1 خروف صدقة بالإطعام بنية الشفاء والعافية عن كلا من".to_string(),
+            "1 خروف صدقة بالإطعام بنية الشفاء والعافية عن كلا من:".to_string(),
             "نجاة ابو النور أمين".to_string(),
             "رنا رضا صالح".to_string(),
             NOTE.to_string(),
@@ -57,7 +57,7 @@ fn old_records_without_body_text_still_show_the_notes() {
         texts,
         vec![
             "ذبائح امه واحده".to_string(),
-            "1 خروف صدقة بالإطعام بنية الشفاء عن".to_string(),
+            "1 خروف صدقة بالإطعام بنية الشفاء عن:".to_string(),
             "محمد أحمد".to_string(),
             "دعاء أول".to_string(),
             "دعاء تاني".to_string(),
@@ -68,16 +68,16 @@ fn old_records_without_body_text_still_show_the_notes() {
 #[test]
 fn counts_and_purposes_read_right() {
     let one = json!({ "animal": "خروف", "quantity": 1, "purpose": "أضحية", "donors": [] });
-    assert_eq!(title_sentence(&one), "1 خروف أضحية عن");
+    assert_eq!(title_sentence(&one), "1 خروف أضحية عن:");
 
     let two = json!({ "animal": "خروف", "quantity": "2", "purpose": "عقيقة", "donors": [] });
-    assert_eq!(title_sentence(&two), "2 خروف عقيقة بالإطعام عن");
+    assert_eq!(title_sentence(&two), "2 خروف عقيقة بالإطعام عن:");
 
     let many = json!({ "animal": "خروف", "quantity": 3, "purpose": "نذر", "donors": [] });
-    assert_eq!(title_sentence(&many), "3 خروف نذر بالإطعام عن");
+    assert_eq!(title_sentence(&many), "3 خروف نذر بالإطعام عن:");
 
     let cow = json!({ "animal": "بقرة", "quantity": 2, "purpose": "صدقة", "donors": [] });
-    assert_eq!(title_sentence(&cow), "2 بقرة صدقة بالإطعام عن");
+    assert_eq!(title_sentence(&cow), "2 بقرة صدقة بالإطعام عن:");
 }
 
 #[test]
@@ -90,9 +90,9 @@ fn two_donors_say_kulla_man_and_the_first_title_is_skipped() {
             { "title1": "الحاج", "title2": "الشيخ", "name": "محمود" }
         ],
     });
-    assert_eq!(title_sentence(&rec), "1 خروف صدقة بالإطعام عن كلا من الحاج");
+    assert_eq!(title_sentence(&rec), "1 خروف صدقة بالإطعام عن كلا من الحاج:");
     let texts: Vec<String> = card_lines(&rec).into_iter().map(|l| l.text).collect();
-    assert_eq!(texts, vec!["1 خروف صدقة بالإطعام عن كلا من الحاج", "أحمد", "الحاج الشيخ/ محمود"]);
+    assert_eq!(texts, vec!["1 خروف صدقة بالإطعام عن كلا من الحاج:", "أحمد", "الحاج الشيخ/ محمود"]);
 }
 
 #[test]
@@ -100,8 +100,32 @@ fn card_json_is_what_the_ui_gets() {
     let recs = parse_whatsapp_text(MSG);
     let card = card_json(recs.first().expect("سجل واحد"));
     assert_eq!(card["status"], "معتمد");
-    assert_eq!(card["title"], "1 خروف صدقة بالإطعام بنية الشفاء والعافية عن كلا من");
+    assert_eq!(card["title"], "1 خروف صدقة بالإطعام بنية الشفاء والعافية عن كلا من:");
     assert_eq!(card["notes"], json!([NOTE]));
     assert_eq!(card["donors"], json!(["نجاة ابو النور أمين", "رنا رضا صالح"]));
     assert_eq!(card["lines"].as_array().map(|a| a.len()), Some(6));
+}
+
+#[test]
+fn companion_sits_on_its_own_line_under_the_name() {
+    // «وال بيته» في سطر لوحده في الرسالة: مرافق، مش ملاحظة ومش جوه الاسم.
+    let recs = parse_whatsapp_text("مؤسسة أمة_واحدة \n\n1️⃣ خروف صدقة بالاطعام بنيه الشفاء عن\n علي أنس علي\nوال بيته");
+    let rec = recs.first().expect("سجل واحد");
+    assert_eq!(rec["donors"][0]["name"], "علي أنس علي");
+    assert_eq!(rec["donors"][0]["companion"], "وال بيته");
+    assert_eq!(rec["notes"], json!([]));
+    let lines = card_lines(rec);
+    let texts: Vec<String> = lines.iter().map(|l| l.text.clone()).collect();
+    assert!(texts.contains(&"وال بيته".to_string()));
+    let kinds: Vec<&str> = lines.iter().map(|l| l.kind).collect();
+    assert!(kinds.contains(&"companion"));
+}
+
+#[test]
+fn companion_inside_the_name_is_split_out() {
+    let recs = parse_whatsapp_text("1️⃣ خروف صدقة بالاطعام عن\n\n دكتور/ كريم المرسي و عائلته\n\nبنيه الشفاء و فك الكرب");
+    let rec = recs.first().expect("سجل واحد");
+    assert_eq!(rec["donors"][0]["name"], "كريم المرسي");
+    assert_eq!(rec["donors"][0]["companion"], "و عائلته");
+    assert_eq!(rec["intention"], "الشفاء وتفريج الكرب");
 }

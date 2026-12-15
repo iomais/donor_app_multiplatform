@@ -173,6 +173,12 @@ pub fn fix_intention(t: &str) -> String {
     if s == "رجوع بالسلامة" {
         return "الرجوع بالسلامة".to_string();
     }
+    // «فك الكرب» مش لغة القاعدة: بتتكتب «تفريج الكرب»
+    if let Some(rx) = regexes::cached(r"فك\s+(?:ال)?كرب") {
+        if rx.is_match(&s).unwrap_or(false) {
+            s = rx.replace_all(&s, "تفريج الكرب").into_owned();
+        }
+    }
     s
 }
 
@@ -186,7 +192,7 @@ pub fn pick_dua_intentions(text_n: &str) -> Vec<String> {
         (&["ينجح", "نجاح"], "النجاح", 2),
         (
             &["يفك كرب", "فك الكرب", "يفرج عنها كرب", "يفرج عنه كرب", "يفرج كرب"],
-            "فك الكرب",
+            "تفريج الكرب",
             2,
         ),
         (&["يفرج هم", "تفريج الهم"], "تفريج الهم", 2),

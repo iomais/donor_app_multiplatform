@@ -191,7 +191,7 @@ function cardLines(rec) {
   const donors = Array.isArray(rec.donors) ? rec.donors : [];
   if (donors.length) {
     const title1 = cardTitle1(rec);
-    lines.push({ text: 'بالإطعام عن كلٍّ من' + (title1 ? ' ' + title1 : ''), cls: '' });
+    lines.push({ text: 'بالإطعام عن كلٍّ من' + (title1 ? ' ' + title1 : '') + ':', cls: '' });
     donors.forEach((d) => {
       const sook = (d.sook || '').trim();
       const title2 = (d.title2 || '').trim();
@@ -200,6 +200,9 @@ function cardLines(rec) {
       if (title2) line += title2 + '/ ';
       line += name;
       if (line.trim()) lines.push({ text: line.trim(), cls: 'donor' });
+      // المرافق («و عائلته» / «وال بيته») في سطر لوحده تحت الاسم
+      const companion = (d.companion || '').trim();
+      if (companion) lines.push({ text: companion, cls: 'donor' });
     });
   }
 

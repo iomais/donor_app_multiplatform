@@ -30,6 +30,10 @@ pub struct Donor {
     /// عنوان مشترك (المغفور له بإذن الله) اتقرأ فوق المتبرع.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub st: String,
+    /// مرافق المتبرع («و عائلته» / «وأسرته» / «وأهله» / «وال بيته») زي ما اتكتب،
+    /// بيتعرض في سطر لوحده تحت الاسم.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub companion: String,
 }
 
 fn rahma_sfx_re() -> &'static Regex {
@@ -468,6 +472,54 @@ impl Corrections {
     }
 }
 
+/// كلمة مرافق (أسرة/عائلة/أهل/بيت...) سواء بدأت بـ«و» أو لا.
+fn is_rel_word(w: &str) -> bool {
+    let n = norm(w);
+    if regexes::RELATION_WORDS.contains(&n.as_str()) {
+        return true;
+    }
+    match n.strip_prefix('و') {
+        Some(rest) => rest.chars().count() > 2 && regexes::RELATION_WORDS.contains(&rest),
+        None => false,
+    }
+}
+
+/// العبارة كلها مرافق واحد؟ («و عائلته» / «وال بيته» / «وأسرته وأهله»)
+fn is_companion_phrase(toks: &[&str]) -> bool {
+    if toks.is_empty() || toks.len() > 4 {
+        return false;
+    }
+    let first = norm(toks[0]);
+    let start = if first == "و" || first == "وال" { 1 } else { 0 };
+    if start >= toks.len() {
+        return false;
+    }
+    toks[start..].iter().all(|t| is_rel_word(t))
+}
+
+/// آخر جزء من الاسم شكله مرافق: (الاسم من غيره، المرافق زي ما اتكتب).
+fn split_companion(name: &str) -> Option<(String, String)> {
+    let toks: Vec<&str> = name.split_whitespace().collect();
+    if toks.len() < 2 {
+        return None;
+    }
+    for start in 1..toks.len() {
+        if is_companion_phrase(&toks[start..]) {
+            return Some((toks[..start].join(" "), toks[start..].join(" ")));
+        }
+    }
+    None
+}
+
+/// ملاحظة كلها مرافق بس («وال بيته»).
+fn companion_only(note: &str) -> Option<String> {
+    let toks: Vec<&str> = note.split_whitespace().collect();
+    if toks.len() < 2 || !is_companion_phrase(&toks) {
+        return None;
+    }
+    Some(toks.join(" "))
+}
+
 /// المرحلة الأخيرة: مراجعة الأسماء والألقاب وتسجيل التصحيحات.
 #[allow(clippy::too_many_arguments)]
 pub fn finalize_record_donors(
@@ -480,6 +532,32 @@ pub fn finalize_record_donors(
     mem: &Memory,
     corrections: &mut Corrections,
 ) {
+    // المرافقين («و عائلته» / «وأسرته» / «وأهله» / «وال بيته») في سطر لوحدهم:
+    // بنفصلهم من آخر الاسم، وبنطلّعهم من الملاحظات لو الملاحظة كلها مرافق.
+    for d in donors.iter_mut() {
+        if let Some((name, comp)) = split_companion(&d.name) {
+            d.name = name;
+            d.companion = comp;
+        }
+    }
+    if !donors.is_empty() {
+        let mut kept: Vec<String> = Vec::with_capacity(notes.len());
+        for n in notes.iter() {
+            match companion_only(n) {
+                Some(comp) => {
+                    let last = donors.len() - 1;
+                    if donors[last].companion.is_empty() {
+                        donors[last].companion = comp;
+                    } else {
+                        donors[last].companion = format!("{} {}", donors[last].companion, comp);
+                    }
+                }
+                None => kept.push(n.clone()),
+            }
+        }
+        *notes = kept;
+    }
+
     // دعاء شفاء جنب الاسم ومفيش داعي له لو النية "الشفاء"
     if norm(intention).contains("شفاء") {
         notes.retain(|n| !(name_tails.iter().any(|t| t == n.trim()) && norm(n).contains("شفا")));

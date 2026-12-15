@@ -110,6 +110,7 @@ pub fn resolve_intention(
 
     let mut chosen: Vec<String> = Vec::new();
     let mut dropped = false;
+    let mut full_note_added = false;
     let mut original_from_notes: Option<String> = None;
 
     if !int_items.is_empty() {
@@ -169,23 +170,15 @@ pub fn resolve_intention(
                 }
             }
             if heads.len() > 2 {
-                let extra = heads.split_off(2);
-                let pure = extra.iter().all(|e| {
-                    let ws: Vec<&str> = e.split_whitespace().collect();
-                    ws.len() <= 2
-                        && ws
-                            .iter()
-                            .all(|w| regexes::INTENT_START_WORDS.contains(&norm(w).as_str()))
-                });
-                if pure {
-                    dropped = true;
-                    let line = format!("بنية {}", full_int);
-                    if !at_int.contains(&line) {
-                        at_int.push(line);
-                    }
-                } else {
-                    tail.extend(extra);
+                heads.truncate(2);
+                dropped = true;
+                // السطر الأصلي كامل بيفضل في الملاحظات (زي البايثون)، والنوايا
+                // الزيادة مبتنزلش لوحدها عشان النص ما يتقطّعش.
+                let line = format!("بنية {}", full_int);
+                if !at_int.contains(&line) {
+                    at_int.push(line);
                 }
+                full_note_added = true;
             }
             if let Some(first_head) = heads.first_mut() {
                 if let Some(rx) = regexes::cached(r"^(?:ال)?شفاء\s+من\b") {
@@ -195,7 +188,7 @@ pub fn resolve_intention(
                 }
             }
             chosen = heads;
-            if !tail.is_empty() {
+            if !tail.is_empty() && !full_note_added {
                 // النص الباقي زي ما هو، والواو ملزوقة زي ما الناس بتكتبها
                 let mut rest = String::new();
                 for (i, t) in tail.iter().enumerate() {

@@ -348,6 +348,18 @@ fn body_items(
                 h: lh * n,
                 kind: Kind::Donor { size, lh, lines, color, sook },
             });
+            // المرافق في سطر لوحده تحت الاسم
+            let comp = texts::companion_line(d);
+            if !comp.is_empty() {
+                let clines = wrap(font, &comp, size, cwid);
+                let cn = clines.len().max(1) as f64;
+                items.push(Item {
+                    mt: 0.0,
+                    mb: NAME_MARGIN_MM,
+                    h: lh * cn,
+                    kind: Kind::Donor { size, lh, lines: clines, color, sook: None },
+                });
+            }
         }
     }
 
@@ -853,6 +865,10 @@ impl<'a> Sheet<'a> {
             let sm = sook_metrics(self.fonts, d, n_size);
             let avail = cwid - sm.as_ref().map(|s| s.bw + s.gap).unwrap_or(0.0);
             n += wrap(self.fonts.req(Role::Name), &line, n_size, avail).len();
+            let comp = texts::companion_line(d);
+            if !comp.is_empty() {
+                n += wrap(self.fonts.req(Role::Name), &comp, n_size, cwid).len();
+            }
         }
 
         let notes = texts::notes_lines(record);

@@ -17,7 +17,7 @@ pub const TITLE2_SEPARATOR: &str = "/ ";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardLine {
     pub text: String,
-    /// نوع السطر: category / coop / title / donor / note
+    /// نوع السطر: category / coop / title / donor / companion / note
     pub kind: &'static str,
 }
 
@@ -112,7 +112,12 @@ pub fn title_sentence(rec: &Value) -> String {
         parts.push(t1);
     }
     parts.retain(|p| !p.is_empty());
-    parts.join(" ")
+    let mut out = parts.join(" ");
+    // سطر العنوان في القاعدة بينتهي بنقطتين بعد «عن» / «عن كلا من»
+    if !out.is_empty() && !out.ends_with(':') {
+        out.push(':');
+    }
+    out
 }
 
 /// سطر متبرع: «اللقب الثاني/ الاسم»، واللقب الأول بيظهر من المتبرع التاني.
@@ -166,6 +171,11 @@ pub fn card_lines(rec: &Value) -> Vec<CardLine> {
             let line = donor_line(d, i == 0);
             if !line.is_empty() {
                 lines.push(CardLine::new(line, "donor"));
+            }
+            // المرافق («و عائلته» / «وال بيته») في سطر لوحده تحت الاسم
+            let comp = text(d, "companion");
+            if !comp.is_empty() {
+                lines.push(CardLine::new(comp, "companion"));
             }
         }
     }

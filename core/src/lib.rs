@@ -1018,7 +1018,7 @@ fn record_value(r: &parse::all::Record) -> Value {
         "donors": r.donors.iter().map(|d| json!({
             "title1": d.title1, "title2": d.title2, "name": d.name,
             "gender": d.gender, "hint": d.hint, "sook": d.sook,
-            "intention": d.intention,
+            "intention": d.intention, "companion": d.companion,
         })).collect::<Vec<_>>(),
     })
 }

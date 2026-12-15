@@ -134,11 +134,21 @@ pub fn title_sentence(record: &Value) -> String {
         t1 = donor_core::titles::with_bidn(&t1);
         parts.push(t1);
     }
-    parts
+    let mut out = parts
         .into_iter()
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    // سطر العنوان في القاعدة بينتهي بنقطتين بعد «عن» / «عن كلا من»
+    if !out.is_empty() && !out.ends_with(':') {
+        out.push(':');
+    }
+    out
+}
+
+/// سطر المرافق («و عائلته» / «وأسرته» / «وال بيته») تحت اسم المتبرع.
+pub fn companion_line(donor: &Value) -> String {
+    text_of(donor.get("companion")).trim().to_string()
 }
 
 pub fn donor_line(donor: &Value, first: bool) -> String {

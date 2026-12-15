@@ -42,6 +42,7 @@ fn json_record(r: &donor_core::parse::all::Record) -> serde_json::Value {
             "hint": d.hint,
             "sook": d.sook,
             "intention": d.intention,
+            "companion": d.companion,
         })).collect::<Vec<_>>(),
     })
 }

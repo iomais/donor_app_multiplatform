@@ -243,12 +243,16 @@ pub fn parse_record(
     );
 
     let intention;
+    // ملاحظات "بنية …" اللي بتحل مكان خانة النية (زي note_at_int في البايثون):
+    // بتتجمّع من حل النية وبتتحط في الملاحظات في مكان سطر النية.
+    let mut at_int_all: Vec<String> = Vec::new();
     if assigned {
         let entries: Vec<(usize, Vec<String>)> = owned.iter().map(|(k, v)| (*k, v.clone())).collect();
         for (di, txts) in entries {
             if ctx.donors[di].intention.is_empty() {
                 let r = resolve_intention(&txts, &mut ctx.flags, &mut ctx.notes, false);
                 ctx.donors[di].intention = r.intention;
+                at_int_all.extend(r.at_int);
             }
         }
         intention = field_out.first().cloned().unwrap_or_default();
@@ -257,6 +261,7 @@ pub fn parse_record(
         for (di, txts) in entries {
             let r = resolve_intention(&txts, &mut ctx.flags, &mut ctx.notes, false);
             ctx.donors[di].intention = r.intention;
+            at_int_all.extend(r.at_int);
         }
         let rest_groups: Vec<String> = ctx
             .int_groups
@@ -268,10 +273,17 @@ pub fn parse_record(
         intention = if rest_groups.is_empty() {
             String::new()
         } else {
-            resolve_intention(&rest_groups, &mut ctx.flags, &mut ctx.notes, true).intention
+            let r = resolve_intention(&rest_groups, &mut ctx.flags, &mut ctx.notes, true);
+            at_int_all.extend(r.at_int);
+            r.intention
         };
     } else {
-        intention = resolve_intention(&ctx.int_groups, &mut ctx.flags, &mut ctx.notes, true).intention;
+        let r = resolve_intention(&ctx.int_groups, &mut ctx.flags, &mut ctx.notes, true);
+        at_int_all.extend(r.at_int);
+        intention = r.intention;
+    }
+    for s in at_int_all {
+        ctx.note_at_int(&s);
     }
 
     finalize_record_donors(

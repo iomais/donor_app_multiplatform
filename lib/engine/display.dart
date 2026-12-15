@@ -51,6 +51,8 @@ List<String> homeCardLines(Map<String, dynamic> appRecord) {
   for (var i = 0; i < donors.length; i++) {
     final line = donorLine(donors[i] as Map<String, dynamic>, i == 0);
     if (line.isNotEmpty) lines.add(line);
+    final companion = str_((donors[i] as Map)["companion"]).trim();
+    if (companion.isNotEmpty) lines.add(companion);
   }
   final notes = notesLines(appRecord);
   if (notes.isNotEmpty) {
@@ -98,7 +100,10 @@ String titleSentence(Map<String, dynamic> record) {
     }
     parts.add(t1);
   }
-  return parts.where((p) => p.isNotEmpty).join(" ");
+  final out = parts.where((p) => p.isNotEmpty).join(" ");
+  // سطر العنوان في القاعدة بينتهي بنقطتين بعد «عن» / «عن كلا من»
+  if (out.isEmpty || out.endsWith(":")) return out;
+  return "$out:";
 }
 
 String donorLine(Map<String, dynamic> donor, bool first) {
