@@ -275,8 +275,9 @@ td.people { color: #33473c; }
 .combo-pop .it.on { background: #f1f1f1; }
 
 /* ---------- إضافة ---------- */
-/* زرار حفظ/تحديث: عرض ثابت بأوسع نص عشان «نموذج جديد» ميتحركش مع تغيير الكلمة */
-#btn-save { min-width: 74px; }
+/* زرار حفظ/تحديث: عرض ثابت بأوسع نص عشان «نموذج جديد» ميتحركش مع تغيير الكلمة.
+   العرض مقاس على الحالة الأعرض («تحديث» + الأيقونة) فالاتنين بنفس المقاس. */
+#btn-save { width: 102px; min-width: 102px; }
 /* وفي وضع تعديل سجل قديم الزرار يبقى أزرق (نفس أزرق الواجهة) بدل الأخضر */
 #btn-save.is-update { background: var(--blue); }
 #btn-save.is-update:hover { background: #0f4c93; }
@@ -895,3 +896,32 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
   background: #fff;
   font-family: inherit;
 }
+
+/* ---------- أيقونات أزرار «نموذج جديد» و«حفظ/تحديث» ----------
+   نفس أيقونات الهاتف (Material: save / update / note_add) مرسومة SVG
+   عشان متحتاجش تحميل خط أيقونات مع التطبيق. */
+#btn-save, #btn-clear { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+#btn-save .ico { width: 18px; height: 18px; flex: 0 0 auto; fill: currentColor; }
+#btn-save .ico-update { display: none; }
+#btn-save.is-update .ico-save { display: none; }
+#btn-save.is-update .ico-update { display: block; }
+#btn-clear .ico { width: 17px; height: 17px; flex: 0 0 auto; fill: currentColor; opacity: .85; }
+
+/* ---------- مسلسل في تبويب السجل ---------- */
+/* العمود الجديد بياكل مساحة من الجدول، فبناخدها من حشو الخلايا (14px → 10px)
+   بدل ما الكود والاسم يتكسّروا على سطرين في عرض النافذة الافتراضي (760). */
+#records-table thead th, #records-table tbody td { padding-inline: 10px; }
+td.serial { color: var(--muted); }
+#records-table td.code { white-space: nowrap; }
+
+/* ---------- شريط التنقّل بين السجلات (آخر حاجة تحت في تبويب إضافة) ---------- */
+#add-nav { justify-content: center; margin-top: 2px; }
+#add-nav .nav-jump { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+#add-nav .nav-jump input { width: 54px; height: 34px; border: 1px solid var(--line); border-radius: 10px;
+  background: #fff; color: var(--ink); font: inherit; font-size: 13px; text-align: center; padding: 0 4px; }
+#add-nav .nav-jump input::-webkit-outer-spin-button,
+#add-nav .nav-jump input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#add-nav .nav-btn { display: inline-flex; align-items: center; gap: 6px; }
+#add-nav .nav-btn .arw { font-size: 15px; line-height: 1; opacity: .8; }
+#add-nav .nav-btn svg.enter-arw { flex: 0 0 auto; transform: translateY(-1px); }
+#add-nav .nav-btn:disabled { opacity: .45; }

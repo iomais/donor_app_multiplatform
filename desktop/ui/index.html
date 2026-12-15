@@ -48,6 +48,7 @@
             <thead>
               <tr>
                 <th class="check-col"></th>
+                <th data-col="serial" class="sortable num">مسلسل</th>
                 <th data-col="code" class="sortable">الكود</th>
                 <th data-col="animal" class="sortable">النوع</th>
                 <th data-col="quantity" class="sortable num">العدد</th>
@@ -71,8 +72,8 @@
             <button type="button" data-mode="adahi"><span class="chk">✓</span>أضاحي</button>
           </div>
           <div class="spacer"></div>
-          <button id="btn-clear" class="secondary">نموذج جديد</button>
-          <button id="btn-save" class="primary">حفظ</button>
+          <button id="btn-clear" class="secondary"><svg class="ico ico-new" viewBox="0 0 512 512" width="17" height="17" aria-hidden="true" focusable="false"><g transform="translate(0,512) scale(1,-1)"><path d="M299 469H128C105 469 86 450 86 427L85 85C85 62 104 43 128 43H384C407 43 427 62 427 85V341L299 469ZM341 171H277V107H235V171H171V213H235V277H277V213H341V171ZM277 320V437L395 320H277Z"/></g></svg><span>نموذج جديد</span></button>
+          <button id="btn-save" class="primary"><svg class="ico ico-save" viewBox="0 0 512 512" width="18" height="18" aria-hidden="true" focusable="false"><g transform="translate(0,512) scale(1,-1)"><path d="M363 448H107C83 448 64 429 64 405V107C64 83 83 64 107 64H405C429 64 448 83 448 107V363L363 448ZM256 107C221 107 192 135 192 171C192 206 221 235 256 235C291 235 320 206 320 171C320 135 291 107 256 107ZM320 320H107V405H320V320Z"/></g></svg><svg class="ico ico-update" viewBox="0 0 512 512" width="18" height="18" aria-hidden="true" focusable="false"><g transform="translate(0,512) scale(1,-1)"><path d="M448 296H303L362 356C304 414 209 416 151 358C93 301 93 207 151 150C209 92 304 92 362 150C391 178 405 212 405 254H448C448 212 429 157 392 120C317 45 195 45 120 120C46 194 45 314 120 388C195 462 315 462 390 388L448 448V296ZM267 341V251L341 206L326 180L235 235V341H267Z"/></g></svg><span class="lbl">حفظ</span></button>
         </header>
         <div class="add-layout">
           <form id="record-form" class="card form" autocomplete="off">
@@ -127,6 +128,12 @@
             </label>
           </form>
 
+        </div>
+        <div class="toolbar add-nav" id="add-nav">
+          <button type="button" class="secondary small nav-btn" id="btn-prev"><span class="arw" dir="ltr">›</span>السابق</button>
+          <button type="button" class="secondary small nav-btn" id="btn-next">التالي<span class="arw" dir="ltr">‹</span></button>
+          <label class="nav-jump"><span>رقم السجل</span><input id="nav-num" type="number" min="1" step="1" inputmode="numeric" /></label>
+          <button type="button" class="primary small nav-btn" id="btn-go">انتقال<svg class="enter-arw" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M9.7 2.3v3.7H2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.6 4.2 2.1 6l2.5 1.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
       </section>
 

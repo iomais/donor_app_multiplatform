@@ -40,7 +40,7 @@ const state = {
   records: [],
   options: null,
   view: 'records',
-  sort: { col: 'code', dir: 'desc' },
+  sort: { col: 'serial', dir: 'asc' },
   statusFilter: 'الكل',
   typeFilter: 'الكل',
   // فلتر النوع بالكروت: أكتر من نوع مع بعض = اتحاد، وفاضي = الكل
@@ -49,6 +49,8 @@ const state = {
   coopFilter: '',
   search: '',
   editing: null,
+  // رقم السجل المفتوح في تبويب «إضافة» (نفس المسلسل بتاع تبويب السجل)
+  navSerial: null,
   selected: new Set(),
   recordsPath: '',
   parsed: [],
@@ -326,6 +328,7 @@ function setView(view) {
   if (view === 'records') renderRecords();
   if (view === 'add') {
     if (!el('donors-list').children.length) renderDonors();
+    renderNav();
     renderPreview();
   }
   if (view === 'setup') renderSetupPreview();
@@ -365,7 +368,15 @@ function filteredRecords() {
   });
 }
 
+// المسلسل الثابت: مكان السجل في الملف + 1. المحذوف بيفضل واخد رقمه، فالأرقام
+// فيها فراغات — وده اللي بيخلي «رقم السجل» في تبويب إضافة يطابق تبويب السجل.
+function serialOf(rec) {
+  const i = (state.records || []).indexOf(rec);
+  return i >= 0 ? i + 1 : null;
+}
+
 function sortValue(rec, col) {
+  if (col === 'serial') return serialOf(rec) || 0;
   if (col === 'code') {
     const n = parseInt(rec.code, 10);
     return Number.isFinite(n) ? String(n).padStart(12, '0') : String(rec.code || '');
@@ -600,6 +611,7 @@ function renderRecords() {
     tr.classList.toggle('selected', checked);
     tr.innerHTML = `
       <td class="check-col"><input type="checkbox" class="row-check"${checked ? ' checked' : ''} aria-label="تحديد السجل" /></td>
+      <td class="num serial">${serialOf(rec) ?? ''}</td>
       <td class="code">${escapeHtml(rec.code || '—')}</td>
       <td>${escapeHtml(animalType(rec))}</td>
       <td class="num">${quantityOf(rec)}</td>
@@ -1152,10 +1164,64 @@ function setSelectValue(sel, value) {
   sel.value = v;
 }
 
+// ---------- التنقّل بين السجلات في تبويب إضافة ----------
+// أول سجل موجود (مش محذوف) في اتجاه معيّن — عشان المحذوف يتخطّاه التنقّل،
+// والزرار يتقفل لو مفيش سجل ظاهر بعده.
+function serialStepFrom(cur, delta) {
+  const total = (state.records || []).length;
+  let n = (cur || 0) + delta;
+  while (n >= 1 && n <= total) {
+    if (statusOf(state.records[n - 1]) !== 'محذوف') return n;
+    n += delta;
+  }
+  return null;
+}
+
+function renderNav(force) {
+  const box = el('add-nav');
+  if (!box) return;
+  const total = (state.records || []).length;
+  const cur = state.navSerial || null;
+  const num = el('nav-num');
+  if (force || document.activeElement !== num) num.value = cur ? String(cur) : '';
+  num.max = String(Math.max(total, 1));
+  el('btn-prev').disabled = !cur || serialStepFrom(cur, -1) === null;
+  el('btn-next').disabled = !cur || serialStepFrom(cur, 1) === null;
+}
+
+function goToSerial(n) {
+  const total = (state.records || []).length;
+  if (!Number.isFinite(n) || n < 1 || n > total) {
+    renderNav(true);
+    return toast('مفيش سجل برقم ' + (Number.isFinite(n) ? n : '') + '.', true);
+  }
+  const rec = state.records[n - 1];
+  if (statusOf(rec) === 'محذوف') {
+    renderNav(true);
+    return toast('السجل رقم ' + n + ' محذوف.', true);
+  }
+  startEdit(rec);
+}
+
+// السابق/التالي بيتخطّوا المحذوف وبالسلامة على أول وآخر سجل
+function navStep(delta) {
+  const target = serialStepFrom(state.navSerial, delta);
+  if (target === null) return renderNav(true);
+  startEdit(state.records[target - 1]);
+}
+
+function setSaveButton(label, isUpdate) {
+  const btn = el('btn-save');
+  const lbl = btn.querySelector('.lbl');
+  if (lbl) lbl.textContent = label;
+  btn.classList.toggle('is-update', !!isUpdate);
+}
+
 function startEdit(rec) {
   state.editing = rec;
-  el('btn-save').textContent = 'تحديث';
-  el('btn-save').classList.add('is-update');
+  setSaveButton('تحديث', true);
+  state.navSerial = serialOf(rec);
+  renderNav();
   state.mode = String(rec.purpose || '').trim() === 'أضحية' ? MODE_ADAHI : MODE_DHABAIH;
   const form = el('record-form');
   applyModeUi(rec.purpose || '');
@@ -1191,8 +1257,9 @@ function startEdit(rec) {
 
 function clearForm() {
   state.editing = null;
-  el('btn-save').textContent = 'حفظ';
-  el('btn-save').classList.remove('is-update');
+  setSaveButton('حفظ', false);
+  state.navSerial = null;
+  renderNav();
   el('record-form').reset();
   const addTitle = el('add-title');
   if (addTitle) addTitle.textContent = 'إضافة ذبيحة';
@@ -4661,6 +4728,12 @@ function wireEvents() {
   el('record-form').addEventListener('submit', (e) => e.preventDefault());
   el('btn-save').addEventListener('click', saveRecord);
   el('btn-clear').addEventListener('click', clearForm);
+  el('btn-prev').addEventListener('click', () => navStep(-1));
+  el('btn-next').addEventListener('click', () => navStep(1));
+  el('btn-go').addEventListener('click', () => goToSerial(parseInt(el('nav-num').value, 10)));
+  el('nav-num').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); goToSerial(parseInt(el('nav-num').value, 10)); }
+  });
   el('btn-save-options').addEventListener('click', saveOptions);
   wireSettings();
 
