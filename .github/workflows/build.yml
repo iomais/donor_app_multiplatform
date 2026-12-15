@@ -41,6 +41,8 @@ jobs:
           filters: |
             desktop:
               - 'desktop/**'
+              # تعديل في خطوات التجميع نفسها لازم يعيد بناء سطح المكتب
+              - '.github/workflows/build.yml'
 
   desktop:
     name: سطح المكتب (Tauri + نفس الكور)
