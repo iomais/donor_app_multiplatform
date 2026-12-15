@@ -116,6 +116,14 @@ jobs:
           Copy-Item out/generated_gender_by_name.json out/portable/generated_gender_by_name.json -Force
           Compress-Archive -Path out/portable/* -DestinationPath out/DonorsDesktop-portable.zip -Force
           Remove-Item -Recurse -Force out/portable
+          # نسخة من غير الليستنر: نفس الملفات بدون donor_listener.exe (التطبيق بيفتح
+          # وبيعرض «اسحب ملف donor_listener.exe» في تبويب الاستماع).
+          New-Item -ItemType Directory -Force -Path out/nolistener | Out-Null
+          Copy-Item out/DonorsDesktop.exe out/nolistener/DonorsDesktop.exe -Force
+          Copy-Item out/generated_gender_by_name.json out/nolistener/generated_gender_by_name.json -Force
+          if (Test-Path out/nolistener/donor_listener.exe) { throw "نسخة nolistener فيها الليستنر" }
+          Compress-Archive -Path out/nolistener/* -DestinationPath out/DonorsDesktop-portable-nolistener.zip -Force
+          Remove-Item -Recurse -Force out/nolistener
           foreach ($nsis in @("target/release/bundle/nsis", "desktop/target/release/bundle/nsis")) {
             if (Test-Path $nsis) {
               Get-ChildItem $nsis -Filter *.exe | ForEach-Object { Copy-Item $_.FullName "out/$($_.Name)" -Force }

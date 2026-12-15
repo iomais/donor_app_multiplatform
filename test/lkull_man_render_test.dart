@@ -29,7 +29,7 @@ void main() {
     expect(r['intention'], 'الشفاء والعافية');
     expect((r['notes'] as List).cast<String>(), [_note]);
     expect(((r['flags'] as List?) ?? const []).cast<String>(), isEmpty);
-    expect(titleSentence(r), 'خروف صدقة بالاطعام بنية الشفاء والعافية عن كلا من');
+    expect(titleSentence(r), 'خروف صدقة بالاطعام بنية الشفاء والعافية عن كلا من:');
     final donors = <String>[
       for (var i = 0; i < (r['donors'] as List).length; i++)
         donorLine(Map<String, dynamic>.from((r['donors'] as List)[i] as Map), i == 0),
