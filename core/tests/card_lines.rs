@@ -129,3 +129,17 @@ fn companion_inside_the_name_is_split_out() {
     assert_eq!(rec["donors"][0]["companion"], "و عائلته");
     assert_eq!(rec["intention"], "الشفاء وتفريج الكرب");
 }
+
+#[test]
+fn a_sentence_line_is_a_note_not_a_donor() {
+    // «مغ الدعوات بنجاح عملية القلب المفتوح» جملة/دعاء مش اسم: متبرع واحد والجملة ملاحظات.
+    let recs = parse_whatsapp_text(
+        "ضروري اليوم\nمؤسسه أمة واحدة \n\n1️⃣ خروف صدقة بالاطعام بنية الشفاء والفداء عن \n\nروفيدة عمرو محمد هيكل\n\nمغ الدعوات بنجاح عملية القلب المفتوح",
+    );
+    let rec = recs.first().expect("سجل واحد");
+    assert_eq!(rec["donors"].as_array().map(|a| a.len()), Some(1));
+    assert_eq!(rec["donors"][0]["name"], "روفيدة عمرو محمد هيكل");
+    assert_eq!(rec["notes"], json!(["مغ الدعوات بنجاح عملية القلب المفتوح"]));
+    assert_eq!(title_sentence(rec), "1 خروف صدقة بالإطعام بنية الشفاء والفداء عن:");
+    assert!(rec["flags"].as_array().map(|a| a.len()).unwrap_or(0) >= 1);
+}

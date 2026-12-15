@@ -511,6 +511,13 @@ fn split_companion(name: &str) -> Option<(String, String)> {
     None
 }
 
+/// السطر شكله جملة/دعاء مش اسم متبرع؟ («مغ الدعوات بنجاح عملية القلب المفتوح»)
+fn looks_like_sentence(name: &str) -> bool {
+    norm(name)
+        .split_whitespace()
+        .any(|t| regexes::SENTENCE_WORDS.contains(&t))
+}
+
 /// ملاحظة كلها مرافق بس («وال بيته»).
 fn companion_only(note: &str) -> Option<String> {
     let toks: Vec<&str> = note.split_whitespace().collect();
@@ -540,6 +547,33 @@ pub fn finalize_record_donors(
             d.companion = comp;
         }
     }
+    // سطر شكله جملة/دعاء مش اسم (زي «مغ الدعوات بنجاح عملية القلب المفتوح»):
+    // بيروح الملاحظات بدل ما يبقى متبرع تاني، بشرط يفضل متبرع واحد على الأقل.
+    if donors.len() > 1 {
+        let mut moved: Vec<String> = Vec::new();
+        let mut kept: Vec<Donor> = Vec::with_capacity(donors.len());
+        for d in donors.drain(..) {
+            if looks_like_sentence(&d.name) {
+                moved.push(d.name.clone());
+            } else {
+                kept.push(d);
+            }
+        }
+        if kept.is_empty() {
+            // كله جمل: نسيب السجل زي ما هو بدل ما يفضل من غير متبرعين
+            donors.extend(kept);
+        } else {
+            donors.extend(kept);
+            for m in moved {
+                flags.push(format!(
+                    "السطر \"{}\" شكله جملة/دعاء مش اسم متبرع - اتحط في الملاحظات",
+                    m
+                ));
+                notes.push(m);
+            }
+        }
+    }
+
     if !donors.is_empty() {
         let mut kept: Vec<String> = Vec::with_capacity(notes.len());
         for n in notes.iter() {
