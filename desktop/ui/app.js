@@ -54,7 +54,7 @@ const state = {
   selected: new Set(),
   recordsPath: '',
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, count: 0, excluded: [], feed: [], groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false, qrRefreshing: false },
+  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, count: 0, excluded: [], feed: [], dropped: {}, groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false, qrRefreshing: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -2138,6 +2138,46 @@ async function parseReport(text) {
   }
 }
 
+// ---------- سجل = كارت ----------
+// الرسالة الواحدة ممكن تطلع أكتر من سجل (باتش ملزوق من غير هيدرات واتساب)،
+// وكل سجل لازم يبان في كارت لوحده ويتعتمد لوحده.
+let msgKeySeq = 0;
+function newMsgKey(id) {
+  if (id) return String(id);
+  msgKeySeq += 1;
+  return 'local-' + Date.now() + '-' + msgKeySeq;
+}
+
+// بصمة السجل: ثابتة مهما اتعاد تحليل الرسالة، عشان نعرف نستبعد سجل المستخدم حذفه.
+function recPrint(rec) {
+  const r = rec || {};
+  const donors = (Array.isArray(r.donors) ? r.donors : [])
+    .map((d) => String((d && d.name) || '').trim());
+  return [r.category, r.animal, r.purpose, r.quantity]
+    .map((x) => String(x == null ? '' : x).trim()).join('|') + '|' + donors.join('+');
+}
+
+// كل كروت الرسالة الواحدة
+function messageParts(m) {
+  if (!m) return [];
+  if (!m.msgId) return [m];
+  return (state.listen.feed || []).filter((x) => x && x.msgId === m.msgId);
+}
+
+function rememberDropped(msgId, fp) {
+  if (!msgId || !fp) return;
+  const box = state.listen.dropped || (state.listen.dropped = {});
+  const list = box[msgId] || (box[msgId] = []);
+  if (list.indexOf(fp) === -1) list.push(fp);
+}
+
+function forgetDropped(msgId, fp) {
+  const box = state.listen.dropped || {};
+  const list = box[msgId] || [];
+  const at = list.indexOf(fp);
+  if (at >= 0) list.splice(at, 1);
+}
+
 async function parseAndQueue(p) {
   const st = state.listen;
   if (demo) return;
@@ -2172,13 +2212,21 @@ async function parseAndQueue(p) {
     if (state.view === 'approve') renderApprove();
     return;
   }
-  const rec = list[0];
-  st.feed.push({
-    id: p.id || '', time: p.time, name: p.name, number: p.number, text: p.text,
-    // raw = نص الرسالة زي ما وصلت بالظبط — ده اللي بيتفتح في صندوق التعديل
-    raw: p.text, coop: rec.coop || '', rec: rec, recs: list,
+  // سجل = كارت: كل سجل من نتيجة التحليل بياخد كارت لوحده، ونص الرسالة الأصلي
+  // بيفضل على كل جزء عشان «تعديل» يعيد تحليل الرسالة كلها ويعيد تقسيمها.
+  const key = newMsgKey(p.id);
+  const parts = list.length;
+  const dropped = (state.listen.dropped || {})[key] || [];
+  list.forEach((rec, k) => {
+    if (dropped.indexOf(recPrint(rec)) >= 0) return;
+    st.feed.push({
+      id: p.id || '', msgId: key, part: k, parts: parts,
+      time: p.time, name: p.name, number: p.number, text: p.text,
+      // raw = نص الرسالة زي ما وصلت بالظبط — ده اللي بيتفتح في صندوق التعديل
+      raw: p.text, coop: rec.coop || '', rec: rec, recs: [rec],
+    });
   });
-  if (st.feed.length > 300) st.feed.shift();
+  while (st.feed.length > 300) st.feed.shift();
   if (state.view === 'approve') renderApprove();
 }
 
@@ -2459,7 +2507,13 @@ function renderApproveMessages() {
   const grid = el('msg-grid');
   const msgs = state.listen.mode === 'approve' ? state.listen.feed : [];
   box.hidden = msgs.length === 0;
-  el('msg-count').textContent = msgs.length ? arCount(msgs.length, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة') : '';
+  // عدد الكروت = عدد السجلات، وجنبه عدد الرسايل اللي جابتهم (رسالة واحدة ممكن
+  // تطلع كذا سجل، والكارت بقى لكل سجل).
+  const msgKeys = new Set(msgs.map((m) => (m && m.msgId) || m));
+  el('msg-count').textContent = msgs.length
+    ? arCount(msgKeys.size, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة') + ' · ' +
+      arCount(msgs.length, 'سجل واحد', 'سجلان', 'سجلات', 'سجل')
+    : '';
   grid.innerHTML = '';
   msgs.forEach((m, i) => {
     const card = document.createElement('article');
@@ -2673,29 +2727,43 @@ async function setRecordDonorGender(rec, idx, value) {
 // حذف رسالة من قائمة الانتظار نهائيًا: مش بتعمل سجل ومش بترجع تاني
 function deleteMessage(msg) {
   const idx = Math.max(0, state.listen.feed.indexOf(msg));
+  // كارت من رسالة فيها أكتر من سجل: بنفتكر السجل ده عشان ما يرجعش لو الرسالة
+  // اتحللت تاني بعد تعديل كارت تاني منها.
+  const fp = msg && msg.parts > 1 && msg.rec ? recPrint(msg.rec) : '';
+  if (fp) rememberDropped(msg.msgId, fp);
   state.listen.feed = state.listen.feed.filter((x) => x !== msg);
   approveUndoPush({
     kind: 'message-delete', label: 'حذف رسالة',
     items: [], messages: [{ msg, idx }],
+    undo: fp ? () => {
+      forgetDropped(msg.msgId, fp);
+      if (state.listen.feed.indexOf(msg) < 0) {
+        state.listen.feed.splice(Math.min(idx, state.listen.feed.length), 0, msg);
+      }
+    } : undefined,
   });
   renderApprove();
   toast('تمت إزالتها من الانتظار.');
 }
 
-// تعديل نص رسالة فشل تحليلها، وبعد الحفظ بنحاول نحللها تاني
+// تعديل كارت = تعديل نص الرسالة الأصلية: بعد الحفظ بنعيد تحليل الرسالة كلها
+// ونعيد تقسيمها لكروت (مش جزء واحد).
 async function saveEditedMessage(msg) {
   const text = (msg.draft !== undefined ? msg.draft : msg.text) || '';
-  // لقطة قبل التعديل عشان زر التراجع
-  const prev = {
-    text: msg.text, raw: msg.raw, draft: msg.draft, failed: msg.failed,
-    reasons: msg.reasons, coop: msg.coop, rec: msg.rec, recs: msg.recs,
-  };
+  const group = messageParts(msg);
+  const at = Math.max(0, state.listen.feed.indexOf(group[0] || msg));
+  const key = msg.msgId || '';
+  // لقطة قبل التعديل عشان زر التراجع (كل كروت الرسالة)
+  const prev = group.map((it) => Object.assign({}, it));
   approveUndoPush({
     kind: 'message-edit', label: 'تعديل رسالة',
-    undo: () => { Object.assign(msg, prev, { editing: false }); },
+    undo: () => {
+      const keep = state.listen.feed.filter((x) => x !== msg && !(key && x && x.msgId === key));
+      keep.splice(Math.min(at, keep.length), 0,
+        ...prev.map((p) => Object.assign({}, p, { editing: false })));
+      state.listen.feed = keep;
+    },
   });
-  msg.text = text;
-  msg.raw = text;
   msg.editing = false;
   msg.draft = text;
   let list = [];
@@ -2705,24 +2773,42 @@ async function saveEditedMessage(msg) {
     list = res.records || [];
     reasons = res.reasons || [];
   }
+  const base = {
+    id: msg.id || '', time: msg.time, name: msg.name, number: msg.number,
+    text: text, raw: text,
+  };
+  // بنشيل كروت الرسالة القديمة كلها ونحط الجديدة مكانها
+  const rest = state.listen.feed.filter((x) => x !== msg && !(key && x && x.msgId === key));
+  const put = (items) => {
+    rest.splice(Math.min(at, rest.length), 0, ...items);
+    state.listen.feed = rest;
+  };
   const overSook = sookOverLimit(list);
   if (overSook.length) {
-    msg.failed = true;
-    msg.reasons = overSook;
+    put([Object.assign({}, base, {
+      msgId: key || newMsgKey(msg.id), part: 0, parts: 1, failed: true, reasons: overSook,
+    })]);
     renderApprove();
     toast('لم يتم تحليلها: رقم الصك أكبر من الحد الأقصى (' + MAX_SOOK + ').', true);
     return;
   }
   if (list && list.length) {
-    const rec = list[0];
-    msg.failed = false;
-    msg.coop = rec.coop || '';
-    msg.rec = rec;
-    msg.recs = list;
+    const newKey = key || newMsgKey(msg.id);
+    const dropped = (state.listen.dropped || {})[newKey] || [];
+    const parts = list.length;
+    const items = [];
+    list.forEach((rec, k) => {
+      if (dropped.indexOf(recPrint(rec)) >= 0) return;
+      items.push(Object.assign({}, base, {
+        msgId: newKey, part: k, parts: parts, coop: rec.coop || '', rec: rec, recs: [rec],
+      }));
+    });
+    put(items);
     toast('تم التحليل. يمكنك اعتمادها الآن.');
   } else {
-    msg.failed = true;
-    msg.reasons = reasons;
+    put([Object.assign({}, base, {
+      msgId: key || newMsgKey(msg.id), part: 0, parts: 1, failed: true, reasons: reasons,
+    })]);
     toast('لم يتم تحليلها بعد. عدّل النص وحاول مرة أخرى.', true);
   }
   renderApprove();
