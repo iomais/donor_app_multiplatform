@@ -1177,6 +1177,32 @@ function serialStepFrom(cur, delta) {
   return null;
 }
 
+// أول وآخر سجل ظاهر (مش محذوف) — للنموذج الفاضي.
+function firstVisibleSerial() {
+  const total = (state.records || []).length;
+  for (let n = 1; n <= total; n += 1) {
+    if (statusOf(state.records[n - 1]) !== 'محذوف') return n;
+  }
+  return null;
+}
+
+function lastVisibleSerial() {
+  const total = (state.records || []).length;
+  for (let n = total; n >= 1; n -= 1) {
+    if (statusOf(state.records[n - 1]) !== 'محذوف') return n;
+  }
+  return null;
+}
+
+// وجهة زرار التنقل: من سجل مفتوح بخطوة عادية، ومن نموذج فاضي من الطرف
+// («السابق» آخر سجل، «التالي» أول سجل) عشان الشريط يبقى شغال من أول ما
+// يفتح تبويب الإضافة، مش بس بعد «تعديل».
+function navTarget(delta) {
+  const cur = state.navSerial || null;
+  if (cur) return serialStepFrom(cur, delta);
+  return delta < 0 ? lastVisibleSerial() : firstVisibleSerial();
+}
+
 function renderNav(force) {
   const box = el('add-nav');
   if (!box) return;
@@ -1185,8 +1211,9 @@ function renderNav(force) {
   const num = el('nav-num');
   if (force || document.activeElement !== num) num.value = cur ? String(cur) : '';
   num.max = String(Math.max(total, 1));
-  el('btn-prev').disabled = !cur || serialStepFrom(cur, -1) === null;
-  el('btn-next').disabled = !cur || serialStepFrom(cur, 1) === null;
+  // الزرار بيتقفل بس عند الطرف الحقيقي: أول سجل أو آخره (أو مفيش سجلات خالص).
+  el('btn-prev').disabled = navTarget(-1) === null;
+  el('btn-next').disabled = navTarget(1) === null;
 }
 
 function goToSerial(n) {
@@ -1205,7 +1232,7 @@ function goToSerial(n) {
 
 // السابق/التالي بيتخطّوا المحذوف وبالسلامة على أول وآخر سجل
 function navStep(delta) {
-  const target = serialStepFrom(state.navSerial, delta);
+  const target = navTarget(delta);
   if (target === null) return renderNav(true);
   startEdit(state.records[target - 1]);
 }
