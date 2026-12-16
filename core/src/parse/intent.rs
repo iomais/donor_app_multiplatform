@@ -182,10 +182,8 @@ pub fn fix_intention(t: &str) -> String {
     s
 }
 
-/// النوايا المستخرجة من دعاء: الشفاء دايمًا الأول، وبعدها الترتيب بمكان النية في النص
-/// زي ما الرسالة وصلت (مش بأولوية الحفظ).
-pub fn pick_dua_intentions(text_n: &str) -> Vec<String> {
-    const MAP: [(&[&str], &str, u8); 12] = [
+/// مفاتيح النوايا اللي بتتقرا من الدعاء (نفس اللي `pick_dua_intentions` بيدور عليها).
+pub const DUA_INTENT_MAP: [(&[&str], &str, u8); 12] = [
         (&["شفاء", "يشفي", "شفا", "يشاف"], "الشفاء", 0),
         (&["يحفظ", "حفظ"], "الحفظ", 1),
         (&["ينجي", "نجاه"], "النجاة", 2),
@@ -216,9 +214,14 @@ pub fn pick_dua_intentions(text_n: &str) -> Vec<String> {
             "الذرية الصالحة",
             0,
         ),
-    ];
+];
+
+/// النوايا المستخرجة من دعاء: الشفاء دايمًا الأول، وبعدها الترتيب بمكان النية في النص
+/// زي ما الرسالة وصلت (مش بأولوية الحفظ).
+pub fn pick_dua_intentions(text_n: &str) -> Vec<String> {
+    let map = &DUA_INTENT_MAP;
     let mut found: Vec<(u8, usize, usize, String)> = Vec::new();
-    for (idx, (keys, lab, tier)) in MAP.iter().enumerate() {
+    for (idx, (keys, lab, tier)) in map.iter().enumerate() {
         let pos: Vec<usize> = keys.iter().filter_map(|k| text_n.find(k)).collect();
         if let Some(min) = pos.iter().copied().min() {
             // الأولوية بقت للشفاء بس (0)، والباقي كله بمكانه في النص (1).
@@ -234,6 +237,14 @@ pub fn pick_dua_intentions(text_n: &str) -> Vec<String> {
         labels.retain(|l| l != "زيادة الرزق");
     }
     labels
+}
+
+/// كل مفاتيح النوايا مسطحة — بتستخدم في تمييز «الملاحظة كلها نيات» من اللي فيها دعاء.
+pub fn dua_intent_keys() -> Vec<&'static str> {
+    DUA_INTENT_MAP
+        .iter()
+        .flat_map(|(keys, _, _)| keys.iter().copied())
+        .collect()
 }
 
 /// هل السطر دعاء؟
