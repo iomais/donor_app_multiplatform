@@ -3,8 +3,8 @@
 use fancy_regex::Regex;
 
 use super::intent::{
-    canon_intention_item, fix_intention, is_dua_text, pick_dua_intentions, split_intentions,
-    strip_recipient,
+    canon_intention_item, fix_intention, is_dua_text, is_intention_line, pick_dua_intentions,
+    split_intentions, strip_recipient,
 };
 use super::text::norm;
 use crate::parse::regexes;
@@ -18,6 +18,43 @@ pub struct IntentionResult {
     pub intention: String,
     /// سطور "بنية ..." اللي بتتحط في مكان خانة النية.
     pub at_int: Vec<String>,
+}
+
+/// هل الملاحظة نيات وبس (زي «بنية الشفاء والعافية» أو «بنية ربنا يشفيه») من غير أي
+/// دعاء أو كلام تاني؟ لو فيها أي نص زيادة، الملاحظات بتفضل كاملة زي ما جت.
+fn note_is_only_intentions(note: &str) -> bool {
+    const FILLER: &[&str] = &[
+        "ربنا", "الله", "يارب", "اللهم", "نسال", "اسال", "الدعاء", "دعاء", "نيه",
+        "بني", "بنيه", "لها", "له", "لهم", "لهما", "عن", "من", "في", "هذه", "هذا",
+    ];
+    let nn = norm(note);
+    let body = match regexes::cached(r"^\s*بني[هت]\b") {
+        Some(rx) => rx.replace(&nn, " ").into_owned(),
+        None => nn.clone(),
+    };
+    // سطر عباراته كلها نيات (بما فيها العبارات المركبة زي «زيادة الرزق»)
+    if is_intention_line(&body) {
+        return true;
+    }
+    let keys = super::intent::dua_intent_keys();
+    for raw in body.split_whitespace() {
+        let tok = raw.trim_matches(|c: char| " .,،:;-–—…()".contains(c)).to_string();
+        if tok.is_empty() {
+            continue;
+        }
+        let bare = tok.strip_prefix('و').unwrap_or(&tok).to_string();
+        let known = |t: &str| {
+            !t.is_empty()
+                && (FILLER.contains(&t)
+                    || regexes::INTENT_LINE_PHRASES.contains(&t)
+                    || keys.iter().any(|k| t.contains(k)))
+        };
+        if known(&tok) || known(&bare) {
+            continue;
+        }
+        return false;
+    }
+    true
 }
 
 fn re_sub_first_an(s: &str) -> String {
@@ -228,7 +265,9 @@ pub fn resolve_intention(
             dropped = more;
             flags.push("النية اتاخدت من ملاحظة \"بنية ...\" - راجعها".to_string());
             original_from_notes = Some(notes[ni].clone());
-            if picked.len() <= 2 {
+            // القاعدة: الملاحظات تتفضى بس لو كلها نيات وكلها اتاخدت في العنوان.
+            // لو فيها دعاء أو أي نص تاني، تفضل كاملة زي ما جت.
+            if picked.len() <= 2 && note_is_only_intentions(&notes[ni]) {
                 notes.remove(ni);
             }
         }
@@ -307,4 +346,30 @@ pub fn resolve_intention(
         ));
     }
     IntentionResult { intention, at_int }
+}
+
+#[cfg(test)]
+mod note_keep_tests {
+    use super::*;
+
+    // ملاحظة فيها دعاء زيادة: النية تتاخد، والملاحظات تفضل كاملة زي ما جت.
+    #[test]
+    fn note_with_extra_dua_is_kept() {
+        let mut flags: Vec<String> = Vec::new();
+        let mut notes = vec!["بنية الشفاء والعافيه من كل مرض وسوء والدعاء له".to_string()];
+        let r = resolve_intention(&[], &mut flags, &mut notes, true);
+        assert_eq!(r.intention, "الشفاء");
+        assert_eq!(notes, vec!["بنية الشفاء والعافيه من كل مرض وسوء والدعاء له".to_string()]);
+        assert!(flags.iter().any(|f| f.contains("راجعها")));
+    }
+
+    // ملاحظة نيات وبس وكلها اتاخدت: تتفضى.
+    #[test]
+    fn note_only_intentions_is_removed() {
+        let mut flags: Vec<String> = Vec::new();
+        let mut notes = vec!["بنية الشفاء والعافيه".to_string()];
+        let r = resolve_intention(&[], &mut flags, &mut notes, true);
+        assert_eq!(r.intention, "الشفاء");
+        assert!(notes.is_empty());
+    }
 }
