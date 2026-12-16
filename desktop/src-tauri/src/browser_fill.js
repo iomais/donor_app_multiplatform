@@ -98,13 +98,84 @@ window.__donorsUpload = async function (rec, onBehalf) {
     return false;
   };
 
+  // ===== خانة الكود: بنشيلها قبل أي تعبئة =====
+  // الموقع بيشيل خانة الكود ويحط مكانها «سيتم توليد الكود تلقائياً» أول ما
+  // خانات التصنيف/النوع/الغرض تتلمس. لو الخانة فضلت موجودة، الحفظ بيبعت الكود
+  // القديم اللي الموقع كان كاتبه فيها، والسجل بياخد كود من عندنا بدل كود الموقع.
+  const setTriplet = (cat, typ, purp) => {
+    const miss = [];
+    if (!setField(['category_id', 'category'], cat, true)) miss.push('category');
+    if (!setField(['type_id', 'type'], typ, true)) miss.push('type');
+    if (!setField(['purpose_id', 'purpose'], purp, true)) miss.push('purpose');
+    return miss;
+  };
+  const codeCleared = () => (window.__donorsCodeCleared ? window.__donorsCodeCleared() === true : false);
+  const waitCleared = async (ms) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (codeCleared()) return true;
+      await sleep(150);
+    }
+    return codeCleared();
+  };
+  // قيم مخالفة لبيانات السجل. أول تلاتة هي اللي المستخدم وافق عليها، والباقي
+  // احتياطي لو الموقع مارضيش يغيّر حالته بالمجموعة الأولى.
+  const DECOYS = [
+    { cat: 'ذبائح يوم عرفه', type: 'بقرة', purpose: 'عقيقة' },
+    { cat: 'ذبائح ش/ايهاب', type: 'بقرة', purpose: 'عقيقة' },
+    { cat: 'اضاحي التيسير', type: 'ماعز', purpose: 'نذر' },
+  ];
+  // فتح قايمة التصنيف وقفلها من غير اختيار: أسرع طريقة بيرد بيها الموقع.
+  const openCategoryList = async () => {
+    try {
+      const el = byName('category') || byName('category_id');
+      if (!el) return false;
+      const sib = el.nextElementSibling;
+      const btn = sib && sib.tagName === 'BUTTON' ? sib
+        : (el.parentElement ? el.parentElement.querySelector('button') : null);
+      if (!btn) return false;
+      btn.click();
+      await sleep(400);
+      const ok = await waitCleared(1500);
+      // نقفل القايمة من غير ما نختار حاجة
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(200);
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  };
+  // بنلف لحد ما خانة الكود تختفي. بيرجّع اللي اتجرب عشان يتسجل في النتيجة.
+  const ensureAutoCode = async () => {
+    const tried = [];
+    if (codeCleared()) return { ok: true, via: 'already', tried };
+    const opened = await openCategoryList();
+    tried.push('فتح قايمة التصنيف');
+    if (opened && codeCleared()) return { ok: true, via: 'open-category', tried };
+    for (let i = 0; i < DECOYS.length; i += 1) {
+      const d = DECOYS[i];
+      setTriplet(d.cat, d.type, d.purpose);
+      tried.push(d.cat + ' / ' + d.type + ' / ' + d.purpose);
+      if (await waitCleared(2500)) return { ok: true, via: 'decoy:' + i, tried };
+    }
+    return { ok: false, via: '', tried };
+  };
+
+  // مكشوفة كمان عشان تتختبر لوحدها (وفي حالة احتجنا نتحقق منها من راست قبل الحفظ).
+  window.__donorsEnsureAutoCode = ensureAutoCode;
+
+  // ١) قبل تعبئة بيانات السجل: نشيل خانة الكود
+  const auto = await ensureAutoCode();
+
+  // ٢) بيانات السجل الحقيقية في نفس الصفحة، من غير ريفريش ولا رجوع
   const missing = [];
-  if (!setField(['category_id', 'category'], rec.category, true)) missing.push('category');
-  if (!setField(['type_id', 'type'], rec.animal, true)) missing.push('type');
-  if (!setField(['purpose_id', 'purpose'], rec.purpose, true)) missing.push('purpose');
+  const realMiss = setTriplet(rec.category, rec.animal, rec.purpose);
+  realMiss.forEach((m) => missing.push(m));
   setField(['coop'], rec.coop || '', false);
   setField(['count'], rec.quantity || '1', false);
-  setField(['on_behalf'], onBehalf || '', false);
+  // «عن»: لو السجل مافيهوش «عن» مش بنلمس الخانة أصلًا — الموقع بيحط فيها قيمة
+  // افتراضية («صدقة بالاطعام عن») وهي مطلوبة، وتفضيتها بتخلي الحفظ يرفض بـ«مطلوب».
+  if (onBehalf && String(onBehalf).trim()) setField(['on_behalf'], onBehalf, false);
   if (rec.body_text && rec.body_text !== '??') setField(['prayer'], rec.body_text, false);
 
   // عدد صفوف المتبرعين من أسماء الراديو الحقيقية على الموقع: donors.0.gender
@@ -213,13 +284,25 @@ window.__donorsUpload = async function (rec, onBehalf) {
     }
   }
 
+  // ٣) تأكيد قبل الحفظ: لو خانة الكود رجعت بعد تعبئة البيانات، نكرر الحلقة
+  // ونعيد التلات خانات الحقيقية بس (مش صفوف المتبرعين، عشان ما نضيفش صفوف
+  // زيادة على اللي اتعملوا).
+  let rounds = 0;
+  while (!codeCleared() && rounds < 2) {
+    rounds += 1;
+    await ensureAutoCode();
+    setTriplet(rec.category, rec.animal, rec.purpose);
+    await sleep(200);
+  }
+  const codeAuto = codeCleared();
+
   const codeEl = byName('code');
   const form = (byName('category_id') || byName('category') || codeEl || document.body).closest('form');
   const submitBtn = form ? (form.querySelector('button[type="submit"]') ||
     Array.from(form.querySelectorAll('button')).find((b) => /حفظ|إرسال|ارسال|تسجيل|submit|save/i.test(b.textContent || ''))) : null;
   if (!form && !submitBtn) return { ok: false, error: 'مفيش زرار إرسال في صفحة الإنشاء.', missing };
   // الحفظ نفسه بيحصل من __donorsSubmit بعد ما شرط الرسالة يتحقق (الحلقة في راست).
-  return { ok: true, filled: true, missing };
+  return { ok: true, filled: true, missing, code_auto: codeAuto, code_rounds: rounds, code_decoy: auto };
 };
 
 // رسالة «سيتم توليد الكود تلقائياً» جوه نفس صندوق حقل الكود.
@@ -232,6 +315,17 @@ window.__donorsCodeNote = function () {
       && (el.innerText || '').includes('سيتم توليد الكود تلقائياً')
       && el.offsetParent !== null
   );
+};
+
+// هل خانة الكود بقت «سيتم توليد الكود تلقائياً»؟ يعني اتشالت من الفورم، والحفظ
+// مش هيبعت كود من عندنا. بنشوف الخانة نفسها الأول، وبعدها الرسالة اللي مكانها.
+window.__donorsCodeCleared = function () {
+  const el = document.querySelector('[name="code"]');
+  const value = el ? String(el.value || '').trim() : '';
+  if (value) return false;                 // فيه كود جاهز في الخانة = لسه مش متولّد
+  if (window.__donorsCodeNote && window.__donorsCodeNote()) return true;
+  const body = document.body ? String(document.body.innerText || '') : '';
+  return !el && body.indexOf('سيتم توليد الكود تلقائياً') !== -1;
 };
 
 // حالة خانة الكود: رسالة التوليد التلقائي، أو خانة كود جاهزة بقيمة من الموقع.
