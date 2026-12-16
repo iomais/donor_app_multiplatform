@@ -242,7 +242,7 @@ pub fn parse_record(
         Some(&mut field_out),
     );
 
-    let intention;
+    let mut intention;
     // ملاحظات "بنية …" اللي بتحل مكان خانة النية (زي note_at_int في البايثون):
     // بتتجمّع من حل النية وبتتحط في الملاحظات في مكان سطر النية.
     let mut at_int_all: Vec<String> = Vec::new();
@@ -291,7 +291,7 @@ pub fn parse_record(
         &mut ctx.notes,
         &mut ctx.flags,
         &ctx.name_tails,
-        &intention,
+        &mut intention,
         &st,
         mem,
         &mut ctx.corrections,

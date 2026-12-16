@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::donor_extra::{is_multi_person, rahim_suffix};
 use super::regexes;
-use super::text::norm;
+use super::text::{norm, norm_ar};
 
 /// متبرع واحد في السجل.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -527,6 +527,81 @@ fn companion_only(note: &str) -> Option<String> {
     Some(toks.join(" "))
 }
 
+/// كلمة بعد اللام مش بداية اسم متبرع: ضمائر وأدوات («له» / «لها» / «لجميع» / «لكل»).
+fn lam_pronoun(rest: &str) -> bool {
+    const IGNORE: [&str; 17] = [
+        "ه", "ي", "ك", "ها", "هم", "هما", "نا", "كم", "كي", "ان", "كن", "من", "ما",
+        "مرضي", "للمرضي", "جميع", "كل",
+    ];
+    let n = norm(rest);
+    if IGNORE.contains(&n.as_str()) {
+        return true;
+    }
+    // «للمرضي» / «بالمرضي»: بنقارن بعد ما نشيل «ال» أو لام تانية
+    if let Some(t) = n.strip_prefix("ال") {
+        if IGNORE.contains(&t) {
+            return true;
+        }
+    }
+    if let Some(t) = n.strip_prefix('ل') {
+        if IGNORE.contains(&t) {
+            return true;
+        }
+    }
+    false
+}
+
+/// النية اللي فيها «لـ …» في آخرها ومفيش ولا اسم متبرع في الرسالة: اللي بعد اللام
+/// هو المتبرع، والنية تفضل اللي قبله. بترجع (اسم المتبرع، النية بعد ما الاسم اتشال).
+/// بتلف على الكلمات من الآخر، وأول كلمة تبدأ بـ«ل» وبعدها حرفين على الأقل هي الفاصل.
+pub fn split_intention_beneficiary(intention: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = intention.split_whitespace().collect();
+    if words.len() < 3 {
+        return None;
+    }
+    for i in (1..words.len()).rev() {
+        let rest = match words[i].strip_prefix('ل') {
+            Some(r) => r,
+            None => continue,
+        };
+        if rest.chars().count() < 2 || lam_pronoun(rest) {
+            continue;
+        }
+        // لازم تفضل كلمة واحدة على الأقل في النية
+        let before = words[..i].join(" ");
+        if before.trim().is_empty() {
+            continue;
+        }
+        let mut parts: Vec<&str> = vec![rest];
+        parts.extend_from_slice(&words[i + 1..]);
+        return Some((parts.join(" "), before));
+    }
+    None
+}
+
+/// «المولود» / «المولودة» (بنقطة أو من غيرها) في سطر لوحده قبل الاسم: لقب أول
+/// بيتكتب في سطر العنوان، مش متبرع. كل واحد بيفضل على جنسه: المذكر «المولود»
+/// والمؤنث «المولودة» بالتا المربوطة.
+fn newborn_title(name: &str) -> Option<String> {
+    let clean: String = norm_ar(name).chars().filter(|c| c.is_alphabetic()).collect();
+    match clean.as_str() {
+        "المولود" => Some("المولود".to_string()),
+        "المولوده" => Some("المولودة".to_string()),
+        _ => None,
+    }
+}
+
+/// «فاعل خير» / «فاعلة خير» / «فاعل الخير» / «فاعلة الخير» (بتشكيل أو مسافات
+/// زيادة): متبرع مش عايز يصرّح باسمه. سجلين من النوع ده مش تكرار — كل واحد
+/// متبرع مختلف (قرار المستخدم 2026-12-16).
+pub fn is_anonymous_donor(name: &str) -> bool {
+    let clean: String = norm_ar(name).chars().filter(|c| c.is_alphabetic()).collect();
+    matches!(
+        clean.as_str(),
+        "فاعلخير" | "فاعلهخير" | "فاعلالخير" | "فاعلهالخير"
+    )
+}
+
 /// المرحلة الأخيرة: مراجعة الأسماء والألقاب وتسجيل التصحيحات.
 #[allow(clippy::too_many_arguments)]
 pub fn finalize_record_donors(
@@ -534,7 +609,7 @@ pub fn finalize_record_donors(
     notes: &mut Vec<String>,
     flags: &mut Vec<String>,
     name_tails: &[String],
-    intention: &str,
+    intention: &mut String,
     st: &super::start::StartLine,
     mem: &Memory,
     corrections: &mut Corrections,
@@ -626,6 +701,22 @@ pub fn finalize_record_donors(
             let name = donors[0].name.clone();
             notes.insert(0, name);
             donors.clear();
+        }
+    }
+    // نية فيها «لـ …» ومفيش ولا اسم متبرع: اللي بعد اللام بيتاخد متبرع والنية تفضل
+    // اللي قبله، بدل ما السجل يتشال خالص. بتشتغل بس في الحالة اللي السجل كان هيتشال
+    // فيها، فأي سجل شغال مش بيوصلها.
+    if donors.is_empty() {
+        if let Some((name, rest)) = split_intention_beneficiary(intention) {
+            flags.push(format!(
+                "مفيش اسم متبرع في الرسالة: اتاخد \"{}\" من النية \"{}\" كمتبرع - راجعه",
+                name, rest
+            ));
+            *intention = rest;
+            donors.push(Donor {
+                name,
+                ..Default::default()
+            });
         }
     }
     if donors.is_empty() {
@@ -728,6 +819,44 @@ pub fn finalize_record_donors(
                     t1, d.name
                 ));
             }
+        }
+    }
+
+    // المرافق في سجل فيه متبرع واحد بس: بيتحوّل متبرع تاني في نفس السجل — الاسم
+    // نص المرافق زي ما هو بالحرف (بالواو بتاعته)، وبيتشال من companion بتاع الأول.
+    // لو السجل فيه أكتر من متبرع، المرافق بيفضل مع صاحبه في سطر تحته زي ما جاي
+    // في الرسالة.
+    if donors.len() == 1 {
+        let comp = donors[0].companion.trim().to_string();
+        if !comp.is_empty() && comp.chars().any(|c| c.is_alphabetic()) {
+            donors[0].companion = String::new();
+            flags.push(format!(
+                "المرافق \"{}\" في سجل فيه متبرع واحد اتحول لمتبرع تاني باسمه زي ما هو - مالوش نوع ولا لقب، حدد النوع قبل الاعتماد",
+                comp
+            ));
+            donors.push(Donor {
+                name: comp,
+                ..Default::default()
+            });
+        }
+    }
+
+    // «المولود»/«المولودة» في سطر لوحده قبل الاسم: لقب أول، مش متبرع — بس لما
+    // يبقى هو الزيادة الوحيدة في السجل (متبرعين اتنين، واحد منهم الكلمة دي). لو
+    // السجل فيه أكتر من متبرع غيرها، الكلمة بتفضل زي ما هي.
+    if donors.len() == 2 {
+        if let Some(i) = donors.iter().position(|d| newborn_title(&d.name).is_some()) {
+            let title = newborn_title(&donors[i].name).unwrap_or_default();
+            let other = 1 - i;
+            let word = donors[i].name.clone();
+            if donors[other].title1.is_empty() {
+                donors[other].title1 = title.clone();
+            }
+            flags.push(format!(
+                "\"{}\" اتحول للقب أول \"{}\" في سطر العنوان، مش متبرع - راجعه",
+                word, title
+            ));
+            donors.remove(i);
         }
     }
 

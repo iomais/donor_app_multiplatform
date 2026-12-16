@@ -76,12 +76,13 @@ fn finalize_matches_python() {
             animal_defaulted: c.st.animal_defaulted,
             ..Default::default()
         };
+        let mut intention = c.intention.clone();
         finalize_record_donors(
             &mut donors,
             &mut notes,
             &mut flags,
             &c.name_tails,
-            &c.intention,
+            &mut intention,
             &st,
             &mem,
             &mut corr,

@@ -9,7 +9,7 @@ use super::intent::is_dua_text;
 use super::intent::is_location_line;
 use super::message::{clean_text, drop_chatter, is_start_line, split_messages};
 use super::notes::{remember_original_lines, restore_name_harakat};
-use super::record::{memory_gender, split_name_gender, Corrections, Donor, Memory};
+use super::record::{is_anonymous_donor, memory_gender, split_name_gender, Corrections, Donor, Memory};
 use super::record_parse::{parse_record, ParsedRecord};
 use super::regexes;
 use super::settings::ParseSettings;
@@ -199,12 +199,17 @@ pub fn parse_all(
         let mut names: Vec<String> = r.donors.iter().map(|d| norm(&d.name)).collect();
         names.sort();
         let key = (r.animal.clone(), r.purpose.clone(), names);
-        if let Some((_, no)) = seen.iter().find(|(k, _)| *k == key) {
-            let no = *no;
-            r.flags
-                .push(format!("اتشال: مكرر - نفس بيانات السجل رقم {}", no));
-            excluded.push(r);
-            continue;
+        // «فاعل خير» وأخواتها مش تكرار: كل واحد متبرع مختلف مش عايز يصرّح باسمه،
+        // فبنعدّي فحص التكرار للسجلات اللي كل متبرعيها بالصيغة دي.
+        let anonymous = r.donors.iter().all(|d| is_anonymous_donor(&d.name));
+        if !anonymous {
+            if let Some((_, no)) = seen.iter().find(|(k, _)| *k == key) {
+                let no = *no;
+                r.flags
+                    .push(format!("اتشال: مكرر - نفس بيانات السجل رقم {}", no));
+                excluded.push(r);
+                continue;
+            }
         }
         r.no = start_no + records.len() as i64;
         seen.push((key, r.no));

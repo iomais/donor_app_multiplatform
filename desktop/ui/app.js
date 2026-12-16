@@ -2408,11 +2408,17 @@ function donorLines(rec) {
       // كلاس النوع: بيغيّر لون الاسم وحد الصك ورقمه زي الـ PDF
       const g = genderOf(d);
       const cls = g === 'أنثى' ? ' is-f' : (g === 'ذكر' ? ' is-m' : '');
-      return {
+      const rows = [{
         cls,
         html: '<span class="msg-donor-text">' + text + '</span>' + genderToggle(d, idx),
-      };
+      }];
+      // المرافق («واولاده وزوجته» / «وأسرته») في سطر لوحده تحت الاسم، بنفس قاعدة
+      // كارت الورقة (cardLines) — مش متبرع جديد، تابع لنفس المتبرع.
+      const comp = String(d.companion || '').trim();
+      if (comp) rows.push({ cls: ' is-companion', html: '<span class="msg-donor-text">' + escapeHtml(comp) + '</span>' });
+      return rows;
     })
+    .flat()
     .filter(Boolean);
 }
 
