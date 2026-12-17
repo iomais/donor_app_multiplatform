@@ -308,28 +308,51 @@ class _HomeTabState extends State<HomeTab> {
   Widget _batchRow() {
     final coops =
         readOptions("coop_options").where((x) => x.trim().isNotEmpty).toList();
-    return Row(
-      children: [
-        Expanded(
-          child: _batchDropdown(
-            label: "اختر وكيل",
-            value: _batchAgent,
-            emptyLabel: "— من غير وكيل —",
-            options: _agentNames(),
-            onChanged: _setBatchAgent,
+    // بلوك «تحديد ترويسة»: كارت بحدود مستديرة والعنوان في النص،
+    // وجواه كومبو الوكيل و«بالتعاون مع» بمسافة مريحة.
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFDFE6E1)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 14),
+      child: Column(
+        children: [
+          const Text(
+            "تحديد ترويسة",
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF173B59),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _batchDropdown(
-            label: "بالتعاون مع",
-            value: _batchCoop,
-            emptyLabel: "— من غير —",
-            options: coops,
-            onChanged: _setBatchCoop,
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _batchDropdown(
+                  label: "اختر وكيل",
+                  value: _batchAgent,
+                  emptyLabel: "— من غير وكيل —",
+                  options: _agentNames(),
+                  onChanged: _setBatchAgent,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _batchDropdown(
+                  label: "بالتعاون مع",
+                  value: _batchCoop,
+                  emptyLabel: "— من غير —",
+                  options: coops,
+                  onChanged: _setBatchCoop,
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

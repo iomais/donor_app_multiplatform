@@ -937,6 +937,17 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
   margin-top: -8px;
 }
 .listen-batch-row .field { width: 340px; }
+/* بلوك «تحديد ترويسة»: كارت بنفس عرض كومبو المجموعة، والعنوان في النص،
+   والكومبو جواه أصغر شوية عشان يبقى في مسافة مريحة */
+.listen-header-block {
+  width: 340px; max-width: 100%; margin: 4px auto 0;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 10px 14px;
+}
+.listen-header-head { display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+.listen-header-head strong { font-size: 14px; color: var(--ink); }
+.listen-header-block .listen-batch-row { margin-top: 0; gap: 8px; max-width: 100%; }
+.listen-header-block .listen-batch-row .field { width: 300px; max-width: 100%; }
 /* شيب على الكارت: الترويسة جت من وكيل الباتش */
 .batch-chip {
   display: inline-block; width: fit-content; margin-inline-start: 15px; font-size: 11px; font-weight: 700; line-height: 1.6;
