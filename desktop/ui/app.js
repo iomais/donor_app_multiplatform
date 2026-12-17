@@ -181,6 +181,8 @@ function cardLines(rec) {
   const category = (rec.category || '').trim();
   const coop = (rec.coop || '').trim();
   if (category || coop) lines.push({ text: [category, coop].filter(Boolean).join('  |  '), cls: 'head-line' });
+  // الترويسة دي اتضافت من وكيل الباتش المختار، مش مكتوبة في الرسالة
+  if (rec.agent_from_batch) lines.push({ text: 'ترويسة يدوية', cls: 'batch-chip' });
 
   const qty = quantityOf(rec);
   const animal = (rec.animal || '').trim();
@@ -267,6 +269,13 @@ async function loadAll() {
   }
   state.records = await tauri.invoke('list_records');
   state.options = await tauri.invoke('load_options');
+  // «بالتعاون مع» اللي المستخدم غيّره بنفسه بيفضل للجلسة بس: أول تشغيل جديد
+  // بيرجع لافتراضي الوكيل. فالاختيار القديم بيتشال من الملف هنا.
+  if (state.options && typeof state.options === 'object' && 'batch_coop' in state.options) {
+    delete state.options.batch_coop;
+    batchCoopOverride = null;
+    try { await tauri.invoke('save_options', { options: state.options }); } catch (_) {}
+  }
 }
 
 // نسخ مسار البيانات كامل للكليبورد، والأيقونة تبقى علامة صح لثانية
@@ -1350,6 +1359,13 @@ async function saveRecord() {
     });
   }
   toast(rec.code ? 'تم تحديث السجل ' + rec.code + '.' : 'تم حفظ السجل الجديد.');
+  // تعديل سجل موجود: بنفضل واقفين في تبويب «إضافة» والسجل مفتوح زي ما هو —
+  // مفيش تنقّل لتبويب «السجل» ومفيش تفريغ للنموذج (قرار إسلام 2026-12-16).
+  if (wasEdit) {
+    state.editing = rec;
+    renderNav();
+    return;
+  }
   clearForm();
   setView('records');
 }
@@ -1397,7 +1413,6 @@ const LIST_KINDS = {
   agents: { add: '＋ إضافة وكيل', empty: 'مفيش وكلاء في القايمة دي.' },
   coops: { add: '＋ إضافة متعاون', empty: 'مفيش جهات تعاون.' },
   intentions: { add: '＋ إضافة نية', empty: 'مفيش نوايا.' },
-  api: { add: '＋ إضافة', empty: 'مفيش أرقام.' },
 };
 state.listsKind = 'agents';
 
@@ -1416,90 +1431,6 @@ function optionList(key) {
 function setOptionList(key, list) {
   state.options = state.options || {};
   state.options[key] = list;
-}
-
-// أرقام الأنواع والأغراض على الموقع (خصائص API). المصدر واحد: lists.json —
-// الافتراضي هنا بس عشان الملف القديم اللي من غير المفاتيح يفضل شغال.
-// أسماء اتشالت من القايمة (مالهاش خيار على الموقع) — بتتشال من أي ملف قديم
-const SITE_MAP_RETIRED = ['جدي', 'جمل'];
-const SITE_MAP_DEFAULTS = {
-  site_types: [
-    ['خروف', '1'],
-    ['بقرة', '2'],
-    ['ماعز', '3'],
-  ],
-  site_purposes: [
-    ['أضحية', '1'],
-    ['صدقة', '2'],
-    ['عقيقة', '3'],
-    ['نذر', '4'],
-    ['أخرى', ''],
-  ],
-};
-
-/// بيشيل الأسماء القديمة من ملف القوائم لو كانت متسجلة (من نسخة قديمة).
-function pruneSiteMaps() {
-  let changed = false;
-  for (const key of ['site_types', 'site_purposes']) {
-    const saved = (state.options || {})[key];
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
-    for (const name of SITE_MAP_RETIRED) {
-      if (Object.prototype.hasOwnProperty.call(saved, name)) {
-        delete saved[name];
-        changed = true;
-      }
-    }
-  }
-  if (changed) persistOptions();
-}
-
-function siteMap(key) {
-  const out = new Map((SITE_MAP_DEFAULTS[key] || []).map(([n, v]) => [n, v]));
-  const saved = (state.options || {})[key];
-  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-    for (const [n, v] of Object.entries(saved)) {
-      const name = String(n).trim();
-      if (!name || SITE_MAP_RETIRED.includes(name)) continue;
-      const raw = v === null || v === undefined ? '' : String(v).trim();
-      out.set(name, raw === '' ? null : raw);
-    }
-  }
-  return out;
-}
-
-function setSiteNumber(key, name, value) {
-  state.options = state.options || {};
-  const prev = state.options[key];
-  const cur = Object.assign({}, prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {});
-  const v = value === null || value === undefined ? '' : String(value).trim();
-  cur[name] = v === '' ? null : v;
-  state.options[key] = cur;
-}
-
-function deleteSiteNumber(key, name) {
-  const isDefault = (SITE_MAP_DEFAULTS[key] || []).some(([n]) => n === name);
-  state.options = state.options || {};
-  const prev = state.options[key];
-  const cur = Object.assign({}, prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {});
-  if (isDefault) {
-    cur[name] = null; // متسجلش: الرفع بيقف بدل ما يبعت رقم غلط
-  } else {
-    delete cur[name];
-  }
-  state.options[key] = cur;
-}
-
-/// دمج أرقام الموقع: اللي عنده رقم بياخده، واللي مش موجود على الموقع بيبقى فاضي.
-function mergeSiteMap(key, site) {
-  const cur = {};
-  for (const name of siteMap(key).keys()) {
-    cur[name] = Object.prototype.hasOwnProperty.call(site, name) ? String(site[name]) : null;
-  }
-  for (const [name, v] of Object.entries(site || {})) {
-    if (!Object.prototype.hasOwnProperty.call(cur, name)) cur[name] = String(v);
-  }
-  state.options = state.options || {};
-  state.options[key] = cur;
 }
 
 // كل تعديل في القوائم بيتحفظ في نفس ملف الخيارات فورًا (زي الموبايل)،
@@ -1567,116 +1498,13 @@ function groupBand(text) {
   return band;
 }
 
-/// صف في «خصائص API»: الاسم + سطر صغير + خانة الرقم + حذف (نفس ستايل صف الوكيل).
-function siteMapRow(key, name, value) {
-  const row = document.createElement('div');
-  row.className = 'agent-row';
-  const who = document.createElement('div');
-  who.className = 'who';
-  const nm = document.createElement('span');
-  nm.className = 'nm';
-  nm.textContent = name;
-  who.appendChild(nm);
-  const sub = document.createElement('span');
-  sub.className = 'sub';
-  sub.textContent = key === 'site_types' ? 'رقم النوع على الموقع' : 'رقم الغرض على الموقع';
-  who.appendChild(sub);
-  row.appendChild(who);
-  const box = document.createElement('span');
-  box.className = 'api-val';
-  const inp = document.createElement('input');
-  inp.type = 'number';
-  inp.min = '0';
-  inp.step = '1';
-  inp.inputMode = 'numeric';
-  inp.value = value === null ? '' : value;
-  inp.placeholder = '—';
-  inp.title = 'رقم «' + name + '» على الموقع';
-  inp.addEventListener('change', async () => {
-    listsSnapshot();
-    setSiteNumber(key, name, inp.value);
-    await persistOptions();
-    fillOptionsJson(true);
-    toast(inp.value.trim() === '' ? 'الرقم فاضي — الرفع هيقف لو اتطلب.' : 'اتحفظ.');
-  });
-  box.appendChild(inp);
-  row.appendChild(box);
-  const acts = document.createElement('div');
-  acts.className = 'acts';
-  const del = document.createElement('button');
-  del.className = 'icon-btn danger';
-  del.title = 'حذف';
-  del.textContent = '🗑';
-  del.addEventListener('click', async () => {
-    listsSnapshot();
-    deleteSiteNumber(key, name);
-    await persistOptions();
-    await renderLists();
-    fillOptionsJson(true);
-  });
-  acts.appendChild(del);
-  row.appendChild(acts);
-  return row;
-}
-
-function agentRow(name, kind) {
-  const row = document.createElement('div');
-  row.className = 'agent-row';
-  const isAgent = kind === 'dhabaih' || kind === 'adahi';
-  if (isAgent) {
-    const gear = document.createElement('button');
-    gear.className = 'icon-btn';
-    gear.title = 'إعدادات الوكيل';
-    gear.textContent = '⚙';
-    gear.addEventListener('click', () => openAgentDialog(name, kind));
-    row.appendChild(gear);
-  }
-  const who = document.createElement('div');
-  who.className = 'who';
-  const nm = document.createElement('span');
-  nm.className = 'nm';
-  nm.textContent = name;
-  who.appendChild(nm);
-  if (isAgent) {
-    const sub = document.createElement('span');
-    sub.className = 'sub';
-    sub.textContent = agentSub(name);
-    who.appendChild(sub);
-  }
-  row.appendChild(who);
-  const acts = document.createElement('div');
-  acts.className = 'acts';
-  const del = document.createElement('button');
-  del.className = 'icon-btn danger';
-  del.title = 'حذف';
-  del.textContent = '🗑';
-  del.addEventListener('click', () => removeFromList(name, kind));
-  acts.appendChild(del);
-  row.appendChild(acts);
-  return row;
-}
-
 async function renderLists() {
   const kind = state.listsKind;
   document.querySelectorAll('#lists-kinds .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.listKind === kind);
   });
   el('btn-lists-add').textContent = LIST_KINDS[kind].add;
-  el('btn-lists-match').hidden = kind !== 'api';
   const body = el('lists-body');
-  if (kind === 'api') {
-    pruneSiteMaps();
-    body.innerHTML = '';
-    for (const [key, title] of [['site_types', 'الأنواع'], ['site_purposes', 'الأغراض']]) {
-      body.appendChild(groupBand(title));
-      for (const [name, value] of siteMap(key)) {
-        // «أخرى» = الخيار الفاضي على الموقع، مش محتاجة صف في الشاشة
-        if (name === 'أخرى') continue;
-        body.appendChild(siteMapRow(key, name, value));
-      }
-    }
-    return;
-  }
   if (kind === 'agents') {
     const dhabaih = optionList(KEY_DHABAIH);
     const adahi = optionList(KEY_ADAHI);
@@ -1700,14 +1528,31 @@ async function renderLists() {
   }
 }
 
+// الاسم اللي المستخدم شاله بنفسه بيتسجل في removed_defaults، عشان الدمج مع
+// القوايم الافتراضية في الكور ما يرجّعهوش تاني.
+function markRemoved(key, name, removed) {
+  state.options = state.options || {};
+  const all = state.options.removed_defaults;
+  const map = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+  const list = Array.isArray(map[key]) ? map[key].map(String) : [];
+  let next = list.filter((x) => x !== name);
+  if (removed && !next.includes(name)) next = next.concat([name]);
+  if (next.length) map[key] = next;
+  else delete map[key];
+  state.options.removed_defaults = map;
+}
+
 async function removeFromList(name, kind) {
   listsSnapshot();
   if (kind === 'dhabaih') {
+    markRemoved(KEY_DHABAIH, name, true);
     setOptionList(KEY_DHABAIH, optionList(KEY_DHABAIH).filter((x) => x !== name));
   } else if (kind === 'adahi') {
+    markRemoved(KEY_ADAHI, name, true);
     setOptionList(KEY_ADAHI, optionList(KEY_ADAHI).filter((x) => x !== name));
   } else {
     const key = kind === 'coops' ? KEY_COOPS : KEY_INTENTIONS;
+    markRemoved(key, name, true);
     setOptionList(key, optionList(key).filter((x) => x !== name));
   }
   await persistOptions();
@@ -1763,16 +1608,6 @@ function askText(title, withKind) {
 
 async function addToList() {
   const kind = state.listsKind;
-  if (kind === 'api') {
-    const res = await askText('إضافة اسم جديد (نوع أو غرض)', false);
-    if (!res || !res.value) return;
-    listsSnapshot();
-    setSiteNumber('site_types', res.value, '');
-    await persistOptions();
-    await renderLists();
-    fillOptionsJson(true);
-    return;
-  }
   const title = kind === 'agents' ? 'إضافة وكيل' : (kind === 'coops' ? 'إضافة متعاون' : 'إضافة نية');
   const res = await askText(title, kind === 'agents');
   if (!res) return;
@@ -1782,11 +1617,13 @@ async function addToList() {
     const key = res.kind === 'adahi' ? KEY_ADAHI : KEY_DHABAIH;
     const other = res.kind === 'adahi' ? KEY_DHABAIH : KEY_ADAHI;
     setOptionList(other, optionList(other).filter((x) => x !== name));
+    markRemoved(key, name, false);
     const list = optionList(key);
     if (!list.includes(name)) list.push(name);
     setOptionList(key, list);
   } else {
     const key = kind === 'coops' ? KEY_COOPS : KEY_INTENTIONS;
+    markRemoved(key, name, false);
     const list = optionList(key);
     if (!list.includes(name)) list.push(name);
     setOptionList(key, list);
@@ -1796,32 +1633,6 @@ async function addToList() {
   fillOptionsJson(true);
 }
 
-/// «مطابقة مع الموقع»: قراءة أسماء الأنواع والأغراض وأرقامها من فورم الموقع
-/// (قراءة بس — مفيش أي كتابة) وضبط الخانات عليها.
-async function matchSiteOptions() {
-  const btn = el('btn-lists-match');
-  const old = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = '… بيقرأ من الموقع';
-  try {
-    const res = await tauri.invoke('site_match_options');
-    const types = (res && res.types) || {};
-    const purposes = (res && res.purposes) || {};
-    if (!Object.keys(types).length) throw new Error('مفيش أرقام أنواع رجعت من الموقع.');
-    listsSnapshot();
-    mergeSiteMap('site_types', types);
-    if (Object.keys(purposes).length) mergeSiteMap('site_purposes', purposes);
-    await persistOptions();
-    await renderLists();
-    fillOptionsJson(true);
-    toast('اتظبطت من الموقع: ' + Object.keys(types).length + ' أنواع و' + Object.keys(purposes).length + ' أغراض.');
-  } catch (e) {
-    toast('تعذرت القراءة من الموقع: ' + (e && e.message ? e.message : e));
-  } finally {
-    btn.disabled = false;
-    btn.textContent = old;
-  }
-}
 
 // ---------- حوار إعدادات الوكيل ----------
 function setDlgLogoLabel() {
@@ -1931,7 +1742,6 @@ function wireSettings() {
     });
   });
   el('btn-lists-add').addEventListener('click', addToList);
-  el('btn-lists-match').addEventListener('click', matchSiteOptions);
   el('options-json').addEventListener('input', () => { optsDirty = true; });
   document.querySelectorAll('#agent-dlg-kind .pill').forEach((b) => {
     b.addEventListener('click', () => {
@@ -2219,11 +2029,14 @@ async function parseAndQueue(p) {
   const dropped = (state.listen.dropped || {})[key] || [];
   list.forEach((rec, k) => {
     if (dropped.indexOf(recPrint(rec)) >= 0) return;
+    // نص الجزء اللي طلّع السجل ده بس (سطر البداية وسطوره) — مش الرسالة كلها —
+    // عشان «تعديل» يفتح سجل واحد. الكور بيرجّعه في rec.source.
+    const src = String(rec.source || '').trim() ? String(rec.source) : p.text;
     st.feed.push({
       id: p.id || '', msgId: key, part: k, parts: parts,
-      time: p.time, name: p.name, number: p.number, text: p.text,
-      // raw = نص الرسالة زي ما وصلت بالظبط — ده اللي بيتفتح في صندوق التعديل
-      raw: p.text, coop: rec.coop || '', rec: rec, recs: [rec],
+      time: p.time, name: p.name, number: p.number, text: src,
+      // raw = نص السجل زي ما وصل — ده اللي بيتفتح في صندوق التعديل
+      raw: src, coop: rec.coop || '', rec: rec, recs: [rec],
     });
   });
   while (st.feed.length > 300) st.feed.shift();
@@ -2393,15 +2206,22 @@ function genderToggle(d, idx) {
     '</span>';
 }
 
-// سطور المتبرعين: كل متبرع في سطر لوحده — مربع الصك، بعده اللقب «/» الاسم،
+// رقم بالخط العربي الهندي (٢ بدل 2) لعرض الصك على الكارت
+function arabicNumeral(n) {
+  return String(n).replace(/[0-9]/g, (c) => '٠١٢٣٤٥٦٧٨٩'[Number(c)]);
+}
+
+// سطور المتبرعين: كل متبرع في سطر لوحده — «٢ صك» الرمادي، بعده اللقب «/» الاسم،
 // ومفتاح النوع في آخر سطر صاحبه
 function donorLines(rec) {
   const donors = Array.isArray(rec.donors) ? rec.donors : [];
   return donors
     .map((d, idx) => {
-      // مربع الصك بيتفضل جنب الاسم زي الـ PDF (الـ PDF بيرسمه مربع مش نص)
+      // الصك على الكارت: نص رمادي صغير قبل الاسم في نفس السطر — «٢ صك الحاج/ محمد».
+      // من غير صك = مفيش أي إضافة خالص.
       const n = parseInt(String((d.sook !== undefined && d.sook !== null) ? d.sook : '').trim(), 10);
-      const box = Number.isFinite(n) && n > 0 ? '<span class="msg-sook">' + escapeHtml(String(n)) + '</span> ' : '';
+      const sokText = Number.isFinite(n) && n > 0 ? arabicNumeral(n) + ' صك' : '';
+      const box = sokText ? '<span class="msg-sok-plain">' + escapeHtml(sokText) + '</span>' : '';
       const line = donorText(d, idx === 0);
       const text = box + escapeHtml(line);
       if (!text) return null;
@@ -2529,7 +2349,11 @@ function renderApproveMessages() {
     const rec = m.rec || {};
     const msgMiss = messageMissingFields(m);
     const agent = (rec.category || '').trim();
-    const agentPart = agent ? '<strong>' + escapeHtml(agent) + '</strong>' : '';
+    // الشيب جنب اسم الوكيل في نفس السطر، على شماله بـ15 بكسل
+    const chipPart = rec && rec.agent_from_batch
+      ? '<span class="batch-chip">ترويسة يدوية</span>'
+      : '';
+    const agentPart = (agent ? '<strong>' + escapeHtml(agent) + '</strong>' : '') + chipPart;
     // سبب الفشل زي ما المحلل رجّعه (ممكن يكون أكتر من سبب)
     const why = (m.reasons || []).filter((x) => (x || '').trim());
     const whyPart = why.length
@@ -2653,9 +2477,11 @@ function setDonorGender(msg, idx, value) {
   const key = nameKey(donor.name);
   const snap = [];
   const apply = (d) => {
-    snap.push([d, d.gender, d.hint]);
+    snap.push([d, d.gender, d.hint, d.title1, d.title2]);
     d.gender = value;
     d.hint = value;
+    d.title1 = genderedTitle1(d.title1, value);
+    d.title2 = genderedTitle2(d.title2, value);
   };
   [msg.rec].concat(msg.recs || []).forEach((rec) => {
     if (!rec || !Array.isArray(rec.donors) || !rec.donors[idx]) return;
@@ -2672,7 +2498,7 @@ function setDonorGender(msg, idx, value) {
   });
   approveUndoPush({
     kind: 'gender', label: 'تغيير النوع',
-    undo: () => { snap.slice().reverse().forEach(([d, g, h]) => { d.gender = g; d.hint = h; }); },
+    undo: () => { snap.slice().reverse().forEach(([d, g, h, t1, t2]) => { d.gender = g; d.hint = h; d.title1 = t1; d.title2 = t2; }); },
   });
   renderApprove();
   if (!demo) {
@@ -2680,6 +2506,26 @@ function setDonorGender(msg, idx, value) {
       .invoke('remember_gender', { name: donor.name, gender: value })
       .catch((err) => toast('تم التغيير على البطاقة، لكن لم يُكتب في ملف الأسماء: ' + err, true));
   }
+}
+
+// لقب المتوفى بيتطابق مع النوع اللي المستخدم اختاره: «المغفور له» / «المغفور لها»
+// (و«بإذن الله» اللي بعدها بتفضل زي ما هي). المثنى والجمع (لهما / لهم) بيفضلوا
+// زي ما هم — التغيير بيشتغل على المفرد بس.
+function genderedTitle1(title1, gender) {
+  const raw = String(title1 || '').trim();
+  if (!raw) return raw;
+  const m = raw.match(/^(.*المغفور)\s+(له|لها)(\s+بإذن\s+الله.*)?$/);
+  if (!m) return raw;
+  const tail = m[3] || '';
+  const word = gender === 'أنثى' ? 'لها' : 'له';
+  return m[1] + ' ' + word + tail;
+}
+
+// التمييز بيتطابق مع النوع: الحاج / الحاجة. أي تمييز تاني بيفضل زي ما هو.
+function genderedTitle2(title2, gender) {
+  const raw = String(title2 || '').trim();
+  if (raw !== 'الحاج' && raw !== 'الحاجة') return raw;
+  return gender === 'أنثى' ? 'الحاجة' : 'الحاج';
 }
 
 // تغيير نوع المتبرع من كارت الاعتماد: بيعدّل السجل نفسه (وبيحفظه)،
@@ -2690,14 +2536,16 @@ async function setRecordDonorGender(rec, idx, value) {
   const key = nameKey(donor.name);
   const snap = [];
   const apply = (d) => {
-    snap.push([d, d.gender, d.hint]);
+    snap.push([d, d.gender, d.hint, d.title1, d.title2]);
     d.gender = value;
     d.hint = value;
+    d.title1 = genderedTitle1(d.title1, value);
+    d.title2 = genderedTitle2(d.title2, value);
   };
   approveUndoPush({
     kind: 'gender', label: 'تغيير النوع',
     undo: async () => {
-      snap.slice().reverse().forEach(([d, g, h]) => { d.gender = g; d.hint = h; });
+      snap.slice().reverse().forEach(([d, g, h, t1, t2]) => { d.gender = g; d.hint = h; d.title1 = t1; d.title2 = t2; });
       if (!demo) state.records = await tauri.invoke('save_record', { record: rec });
     },
   });
@@ -2756,22 +2604,19 @@ function deleteMessage(msg) {
 // ونعيد تقسيمها لكروت (مش جزء واحد).
 async function saveEditedMessage(msg) {
   const text = (msg.draft !== undefined ? msg.draft : msg.text) || '';
-  const group = messageParts(msg);
-  const at = Math.max(0, state.listen.feed.indexOf(group[0] || msg));
+  const at = Math.max(0, state.listen.feed.indexOf(msg));
   const key = msg.msgId || '';
-  // لقطة قبل التعديل عشان زر التراجع (كل كروت الرسالة)
-  const prev = group.map((it) => Object.assign({}, it));
+  // التعديل بقى على سجل واحد: بنستبدل الكارت ده بس، والباقي زي ما هو.
+  const snapshot = state.listen.feed.slice();
   approveUndoPush({
-    kind: 'message-edit', label: 'تعديل رسالة',
+    kind: 'message-edit', label: 'تعديل سجل',
     undo: () => {
-      const keep = state.listen.feed.filter((x) => x !== msg && !(key && x && x.msgId === key));
-      keep.splice(Math.min(at, keep.length), 0,
-        ...prev.map((p) => Object.assign({}, p, { editing: false })));
-      state.listen.feed = keep;
+      snapshot.forEach((x) => { if (x) x.editing = false; });
+      state.listen.feed = snapshot.slice();
     },
   });
   msg.editing = false;
-  msg.draft = text;
+  msg.draft = undefined;
   let list = [];
   let reasons = [];
   if (!demo) {
@@ -2783,9 +2628,9 @@ async function saveEditedMessage(msg) {
     id: msg.id || '', time: msg.time, name: msg.name, number: msg.number,
     text: text, raw: text,
   };
-  // بنشيل كروت الرسالة القديمة كلها ونحط الجديدة مكانها
-  const rest = state.listen.feed.filter((x) => x !== msg && !(key && x && x.msgId === key));
+  // بنشيل الكارت ده بس ونحط اللي طلع من نصه مكانه
   const put = (items) => {
+    const rest = state.listen.feed.filter((x) => x !== msg);
     rest.splice(Math.min(at, rest.length), 0, ...items);
     state.listen.feed = rest;
   };
@@ -2810,7 +2655,10 @@ async function saveEditedMessage(msg) {
       }));
     });
     put(items);
-    toast('تم التحليل. يمكنك اعتمادها الآن.');
+    // نص عدّلناه وطلّع أكتر من سجل: الأول بياخد مكان الكارت والباقي كروت جديدة بعده
+    toast(list.length > 1
+      ? 'النص طلّع ' + list.length + ' سجلات: الكارت ده بقى أولهم والباقي كروت جديدة.'
+      : 'تم التحليل. يمكنك اعتمادها الآن.');
   } else {
     put([Object.assign({}, base, {
       msgId: key || newMsgKey(msg.id), part: 0, parts: 1, failed: true, reasons: reasons,
@@ -2819,7 +2667,6 @@ async function saveEditedMessage(msg) {
   }
   renderApprove();
 }
-
 const WEEKDAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 // اسم اليوم + التاريخ الرقمي d/m/yyyy
@@ -3835,6 +3682,62 @@ function listenStatusText(st) {
   return 'غير متصل';
 }
 
+// ---------- وكيل الباتش (تبويب الاستماع) ----------
+// الاختيار بيتحفظ في نفس ملف الخيارات (batch_agent / batch_coop) وبيوصل للكور
+// مع التحليل، فالسجل اللي مالهوش ترويسة بياخدها كأنها مكتوبة في الرسالة.
+function agentDefaultCoop(name) {
+  const st = agentSettingsAll()[name] || {};
+  return String(st.default_coop || '').trim();
+}
+
+// اختيار «بالتعاون مع» اليدوي: null = مفيش اختيار (افتراضي الوكيل)،
+// "" = المستخدم اختار «— من غير —» بنفسه، وأي نص = اختياره.
+let batchCoopOverride = null;
+
+function batchAgentName() {
+  return String((state.options || {}).batch_agent || '');
+}
+
+function batchCoopValue() {
+  if (batchCoopOverride !== null) return batchCoopOverride;
+  const agent = batchAgentName();
+  return agent ? agentDefaultCoop(agent) : '';
+}
+
+function renderBatchAgentSelect() {
+  const sel = el('listen-batch-agent');
+  if (!sel) return;
+  const opts = state.options || {};
+  const opt = (n) => '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>';
+  const dhabaih = optionList(KEY_DHABAIH);
+  const adahi = optionList(KEY_ADAHI);
+  let html = '<option value="">— من غير وكيل —</option>';
+  if (dhabaih.length) html += '<optgroup label="وكلاء الذبائح">' + dhabaih.map(opt).join('') + '</optgroup>';
+  if (adahi.length) html += '<optgroup label="وكلاء الأضاحي">' + adahi.map(opt).join('') + '</optgroup>';
+  sel.innerHTML = html;
+  const agent = String(opts.batch_agent || '');
+  sel.value = agent;
+  if (sel.value !== agent) sel.value = '';
+  const coopSel = el('listen-batch-coop');
+  if (!coopSel) return;
+  coopSel.innerHTML = '<option value="">— من غير —</option>' + optionList(KEY_COOPS).map(opt).join('');
+  const coop = batchCoopValue();
+  coopSel.value = coop;
+  if (coopSel.value !== coop) coopSel.value = '';
+}
+
+async function saveBatchChoice(agent, coop) {
+  state.options = state.options || {};
+  state.options.batch_agent = agent;
+  // موجود في الخيارات = اختيار المستخدم بنفسه (حتى لو فاضي = بدون تعاون).
+  // مش موجود = الكور ياخد افتراضي الوكيل.
+  if (coop === null) delete state.options.batch_coop;
+  else state.options.batch_coop = coop;
+  batchCoopOverride = coop;
+  renderBatchAgentSelect();
+  if (!demo) await tauri.invoke('save_options', { options: state.options });
+}
+
 function renderListenGroups() {
   const sel = el('listen-group-select');
   const current = sel.value;
@@ -4083,6 +3986,7 @@ async function listenStartNow(group) {
 }
 
 function renderListen() {
+  renderBatchAgentSelect();
   const st = state.listen;
   const online = st.status === 'connected' || st.status === 'listening';
   const listening = st.status === 'listening';
@@ -4541,6 +4445,14 @@ function wireEvents() {
       state.listen.mode = b.dataset.mode;
       renderListen();
     });
+  });
+  // وكيل الباتش: «بالتعاون مع» ياخد الافتراضي بتاع الوكيل المختار
+  el('listen-batch-agent').addEventListener('change', (e) => {
+    // وكيل جديد = «بالتعاون مع» يرجع لافتراضي الوكيل
+    saveBatchChoice(e.target.value, null);
+  });
+  el('listen-batch-coop').addEventListener('change', (e) => {
+    saveBatchChoice(el('listen-batch-agent').value, e.target.value);
   });
   el('listen-group-select').addEventListener('change', async () => {
     const sel = el('listen-group-select');

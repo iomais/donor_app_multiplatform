@@ -144,6 +144,8 @@ class _MainScreenState extends State<MainScreen> {
     loadRules();
     loadMemory();
     ensureOptionsFile();
+    // «بالتعاون مع» اللي المستخدم غيّره بنفسه بيفضل للجلسة بس
+    clearBatchCoopOnStart();
     final creds = await CredsStore.load();
     setState(() {
       _hasCreds = creds != null;
@@ -220,6 +222,116 @@ class _HomeTabState extends State<HomeTab> {
   bool _analyzed = false;
   bool _busy = false;
   final Set<int> _approved = {};
+  // وكيل الباتش: بيتحط ترويسة للسجلات اللي مالهاش ترويسة، وبيتفضل محفوظ.
+  String _batchAgent = "";
+  String _batchCoop = "";
+  // المستخدم حدّد «بالتعاون مع» بنفسه؟ (حتى لو اختار «— من غير —»)
+  bool _batchCoopSet = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _batchAgent = readBatchAgent();
+    _batchCoopSet = readBatchCoopSet();
+    _batchCoop = _batchCoopSet
+        ? readBatchCoop()
+        : (_batchAgent.isEmpty
+            ? ""
+            : str_(readAgentSettings(_batchAgent)["default_coop"]).trim());
+  }
+
+  // كل الوكلاء: وكلاء الذبائح + وكلاء الأضاحي (زي تاب قوائم)
+  List<String> _agentNames() {
+    final out = <String>[];
+    for (final key in ["categories", "adahi_categories"]) {
+      for (final n in readOptions(key)) {
+        final v = n.trim();
+        if (v.isNotEmpty && !out.contains(v)) out.add(v);
+      }
+    }
+    return out;
+  }
+
+  void _setBatchAgent(String agent) {
+    final a = agent.trim();
+    // وكيل جديد = «بالتعاون مع» يرجع لافتراضي الوكيل (زي تاب الإضافة)
+    final coop =
+        a.isEmpty ? "" : str_(readAgentSettings(a)["default_coop"]).trim();
+    writeBatchAgent(a);
+    writeBatchCoop(null);
+    setState(() {
+      _batchAgent = a;
+      _batchCoop = coop;
+      _batchCoopSet = false;
+    });
+  }
+
+  void _setBatchCoop(String coop) {
+    final c = coop.trim();
+    // اختيار يدوي — حتى الفاضي («بدون تعاون») — بيتحفظ للجلسة بس
+    writeBatchCoop(c);
+    setState(() {
+      _batchCoop = c;
+      _batchCoopSet = true;
+    });
+  }
+
+  Widget _batchDropdown({
+    required String label,
+    required String value,
+    required String emptyLabel,
+    required List<String> options,
+    required ValueChanged<String> onChanged,
+  }) {
+    final items = options.toSet().toList();
+    return DropdownButtonFormField<String>(
+      initialValue: items.contains(value) ? value : "",
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        border: const OutlineInputBorder(),
+        filled: true,
+        fillColor: Colors.white,
+      ),
+      items: [
+        DropdownMenuItem(value: "", child: Text(emptyLabel)),
+        ...items.map((o) => DropdownMenuItem(
+              value: o,
+              child: Text(o, overflow: TextOverflow.ellipsis),
+            )),
+      ],
+      onChanged: (v) => onChanged(v ?? ""),
+    );
+  }
+
+  Widget _batchRow() {
+    final coops =
+        readOptions("coop_options").where((x) => x.trim().isNotEmpty).toList();
+    return Row(
+      children: [
+        Expanded(
+          child: _batchDropdown(
+            label: "اختر وكيل",
+            value: _batchAgent,
+            emptyLabel: "— من غير وكيل —",
+            options: _agentNames(),
+            onChanged: _setBatchAgent,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _batchDropdown(
+            label: "بالتعاون مع",
+            value: _batchCoop,
+            emptyLabel: "— من غير —",
+            options: coops,
+            onChanged: _setBatchCoop,
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   void dispose() {
@@ -311,6 +423,10 @@ class _HomeTabState extends State<HomeTab> {
     return SafeArea(
       child: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: _batchRow(),
+          ),
           Padding(
             padding: const EdgeInsets.all(8),
             child: Row(
@@ -465,6 +581,10 @@ Widget _vBar() {
           fontSize: 16));
 }
 
+/// رقم بالخط العربي الهندي (٢ بدل 2) لعرض الصك على الكارت
+String arabicNumeral(int n) => "$n".replaceAllMapped(
+    RegExp(r"[0-9]"), (m) => "٠١٢٣٤٥٦٧٨٩"[int.parse(m.group(0)!)]);
+
 List<Widget> approvalCardLines(Map<String, dynamic> rec) {
   final widgets = <Widget>[];
   final donors = (rec['donors'] as List?) ?? [];
@@ -472,14 +592,40 @@ List<Widget> approvalCardLines(Map<String, dynamic> rec) {
   // السطر الأول: الوكيل، فاصل، المتعاون — بمسافات 10 بكسل
   final category = str_(rec['category']).trim();
   final coop = str_(rec['coop']).trim();
-  if (category.isNotEmpty || coop.isNotEmpty) {
+  // شيب «ترويسة يدوية»: جنب اسم الوكيل في نفس السطر، على شماله بـ15 بكسل
+  Widget? chip;
+  if (rec["agent_from_batch"] == true) {
+    chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 1),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4D6),
+        border: Border.all(color: const Color(0xFFF0DCAE)),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: const Text(
+        "ترويسة يدوية",
+        style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF6B4F00)),
+      ),
+    );
+  }
+  if (category.isNotEmpty || coop.isNotEmpty || chip != null) {
     widgets.add(Wrap(
       spacing: 10,
       runSpacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (category.isNotEmpty)
-          Text(category, style: const TextStyle(fontWeight: FontWeight.bold)),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (category.isNotEmpty)
+              Text(category,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (chip != null) ...[const SizedBox(width: 15), chip],
+          ],
+        ),
         if (category.isNotEmpty && coop.isNotEmpty) _vBar(),
         if (coop.isNotEmpty) Text(coop),
       ],
@@ -541,7 +687,21 @@ List<Widget> approvalCardLines(Map<String, dynamic> rec) {
     final name = str_(donor['name']).trim();
     final t2 = str_(donor['title2']).trim();
     final line = ((t2.isNotEmpty ? '$t2$TITLE2_SEPARATOR' : '') + name).trim();
-    if (line.isNotEmpty) widgets.add(Text(line));
+    if (line.isEmpty) continue;
+    // الصك: «٢ صك» رمادي صغير قبل الاسم في نفس السطر، ومن غير صك مفيش أي إضافة
+    final sook = str_(donor['sook']).trim();
+    final n = int.tryParse(sook);
+    if (n != null && n > 0) {
+      widgets.add(Text.rich(TextSpan(children: [
+        TextSpan(
+          text: "${arabicNumeral(n)} صك  ",
+          style: const TextStyle(fontSize: 11.5, color: Color(0xFF8A9490)),
+        ),
+        TextSpan(text: line),
+      ])));
+    } else {
+      widgets.add(Text(line));
+    }
   }
 
   return widgets;
@@ -1288,12 +1448,10 @@ class _ListsTabState extends State<ListsTab> {
     'agents': 'الوكيل',
     'coop_options': 'جهات التعاون',
     'intentions': 'النوايا',
-    'api': 'خصائص API',
   };
   String _key = 'agents';
   Set<String> _adahiOnly = {};
   List<String> _items = [];
-  bool _matching = false;
 
   String? _readSnapshot() {
     try {
@@ -1317,10 +1475,6 @@ class _ListsTabState extends State<ListsTab> {
 
   void _loadItems() {
     setState(() {
-      if (_key == 'api') {
-        _items = [];
-        return;
-      }
       if (_key == 'agents') {
         final dh = readOptions('categories').where((e) => e.isNotEmpty).toList();
         final ad = readOptions('adahi_categories')
@@ -1335,42 +1489,6 @@ class _ListsTabState extends State<ListsTab> {
   }
 
   /// مطابقة مع الموقع: قراءة أسماء الأنواع والأغراض وأرقامها (قراءة بس).
-  Future<void> _matchSite() async {
-    setState(() => _matching = true);
-    try {
-      final creds = await CredsStore.load();
-      if (creds == null) {
-        _snackMsg('سجّل الدخول للموقع من تبويب «رفع» الأول.');
-        return;
-      }
-      final client =
-          OmmahApiClient(username: creds.$1, password: creds.$2);
-      final res = await client.fetchSiteOptions();
-      if (res['ok'] != true) {
-        _snackMsg('${res['error'] ?? 'تعذرت القراءة من الموقع.'}');
-        return;
-      }
-      final types = res['types'];
-      final purposes = res['purposes'];
-      if (types is! Map || types.isEmpty) {
-        _snackMsg('مفيش أرقام أنواع رجعت من الموقع.');
-        return;
-      }
-      _snap();
-      mergeSiteMap('site_types',
-          {for (final e in types.entries) "${e.key}": "${e.value}"});
-      if (purposes is Map && purposes.isNotEmpty) {
-        mergeSiteMap('site_purposes',
-            {for (final e in purposes.entries) "${e.key}": "${e.value}"});
-      }
-      _loadItems();
-      _snackMsg(
-          'اتظبطت من الموقع: ${types.length} أنواع و${purposes is Map ? purposes.length : 0} أغراض.');
-    } finally {
-      if (mounted) setState(() => _matching = false);
-    }
-  }
-
   void _snackMsg(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -1378,29 +1496,6 @@ class _ListsTabState extends State<ListsTab> {
   }
 
   Future<void> _add() async {
-    if (_key == 'api') {
-      final ctrl = TextEditingController();
-      final v = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('إضافة اسم جديد (نوع أو غرض)'),
-          content: TextField(controller: ctrl, autofocus: true),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('إلغاء')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-                child: const Text('إضافة')),
-          ],
-        ),
-      );
-      if (v == null || v.isEmpty) return;
-      _snap();
-      setSiteMapValue('site_types', v, '');
-      _loadItems();
-      return;
-    }
     final ctrl = TextEditingController();
     var kind = 'dhabaih';
     final v = await showDialog<String>(
@@ -1632,52 +1727,11 @@ class _ListsTabState extends State<ListsTab> {
                     ],
                   ),
                 ),
-                if (_key == 'api')
-                  IconButton(
-                    tooltip: 'مطابقة مع الموقع',
-                    icon: _matching
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.sync),
-                    onPressed: _matching ? null : _matchSite,
-                  ),
               ],
             ),
           ),
           Expanded(
             child: Builder(builder: (context) {
-              if (_key == 'api') {
-                return ListView(
-                  children: [
-                    for (final sec in const [
-                      ('site_types', 'الأنواع'),
-                      ('site_purposes', 'الأغراض')
-                    ]) ...[
-                      Container(
-                        width: double.infinity,
-                        color: const Color(0xFFE8EFEA),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: Text(sec.$2,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 15)),
-                      ),
-                      for (final row in readSiteMap(sec.$1).entries)
-                        // «أخرى» = الخيار الفاضي على الموقع، مش محتاجة صف في الشاشة
-                        if (row.key != 'أخرى')
-                          ApiNumberTile(
-                            keyName: sec.$1,
-                            name: row.key,
-                            value: row.value,
-                            onChanged: () => _loadItems(),
-                            onSnap: _snap,
-                          ),
-                    ],
-                  ],
-                );
-              }
               // الوكلاء: عنوان مجموعة واحد لكل نوع بدل تسمية جنب كل وكيل
               final rows = <(bool, String)>[];
               if (_key == 'agents') {
@@ -1753,94 +1807,7 @@ class _ListsTabState extends State<ListsTab> {
   }
 }
 
-/// صف في «خصائص API»: الاسم + سطر صغير + خانة الرقم + حذف (نفس ستايل صف الوكيل).
-class ApiNumberTile extends StatefulWidget {
-  const ApiNumberTile({
-    super.key,
-    required this.keyName,
-    required this.name,
-    required this.value,
-    required this.onChanged,
-    required this.onSnap,
-  });
 
-  final String keyName;
-  final String name;
-  final String? value;
-  final VoidCallback onChanged;
-  final VoidCallback onSnap;
-
-  @override
-  State<ApiNumberTile> createState() => _ApiNumberTileState();
-}
-
-class _ApiNumberTileState extends State<ApiNumberTile> {
-  late final TextEditingController _ctrl =
-      TextEditingController(text: widget.value ?? '');
-  final FocusNode _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final v = _ctrl.text.trim();
-    if (v == (widget.value ?? '')) return;
-    widget.onSnap();
-    setSiteMapValue(widget.keyName, widget.name, v);
-    widget.onChanged();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      title: Text(widget.name),
-      subtitle: Text(widget.keyName == 'site_types'
-          ? 'رقم النوع على الموقع'
-          : 'رقم الغرض على الموقع'),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 66,
-            child: TextField(
-              controller: _ctrl,
-              focusNode: _focus,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              textAlign: TextAlign.center,
-              decoration: const InputDecoration(
-                isDense: true,
-                border: OutlineInputBorder(),
-                hintText: '—',
-              ),
-              onSubmitted: (_) => _save(),
-              onTapOutside: (_) {
-                _focus.unfocus();
-                _save();
-              },
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.remove_circle_outline),
-            tooltip: 'حذف',
-            onPressed: () {
-              widget.onSnap();
-              setSiteMapValue(widget.keyName, widget.name, null);
-              _ctrl.text = '';
-              widget.onChanged();
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// اختيار نوع الوكيل: "ذبائح" / "أضاحي" جنب بعض في صف واحد وبحجم يتظبط على عرض الحوار.
 class RadioGroupRow extends StatelessWidget {
   const RadioGroupRow({super.key, required this.value, required this.onChanged});
   final String value;

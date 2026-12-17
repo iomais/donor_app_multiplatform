@@ -19,6 +19,8 @@ pub struct DonorText {
     pub rt: String,
     pub dropped: Vec<String>,
     pub orig_line: String,
+    /// عدد الصكوك المكتوب في سطر المتبرع (فاضي = مفيش ذكر).
+    pub sook: String,
 }
 
 fn sub(rx: &Regex, s: &str, rep: &str) -> String {
@@ -266,6 +268,9 @@ fn fix_broken_titles(text: &str) -> String {
 
 /// محلّل سطر متبرع واحد (نفس ترتيب خطوات البرنامج الأصلي).
 pub fn parse_donor_text(text: &str, mem: &Memory) -> DonorText {
+    // 0) الصك: العدد بيتقرأ، والكلمة والرقم بيتشالوا من الاسم
+    let (text, sook) = super::sok::extract_sok(text);
+    let text = text.as_str();
     // 1) "بدن" وأشباهها
     let (text, _) = remove_norm(text, regexes::bidn_re());
     let orig_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -446,6 +451,7 @@ pub fn parse_donor_text(text: &str, mem: &Memory) -> DonorText {
         rt: String::new(),
         dropped: gone.clone(),
         orig_line,
+        sook,
         t1: canon_t1(t1.join(" ").trim()),
         t2: t2.join(" ").trim().to_string(),
         name,

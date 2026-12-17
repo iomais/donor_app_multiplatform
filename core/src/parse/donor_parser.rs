@@ -814,6 +814,7 @@ impl RecordCtx {
             let nm = join_ws(&format!("{} {}", d.t1, d.name));
             self.donors.push(Donor {
                 name: nm.clone(),
+                sook: d.sook.clone(),
                 ..Default::default()
             });
             self.flags.push(format!(
@@ -902,6 +903,7 @@ impl RecordCtx {
             title2: d.t2.clone(),
             name: format!("{}{}{}", d.name, rel_sfx, sfx),
             hint,
+            sook: d.sook.clone(),
             ..Default::default()
         };
         if from_sticky {

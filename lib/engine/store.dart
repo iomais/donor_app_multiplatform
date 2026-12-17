@@ -118,6 +118,37 @@ void _migrateAgentsV20(Map<String, dynamic> data) {
   data["agents_v20"] = true;
 }
 
+/// دمج جهات التعاون الافتراضية الجديدة: الناقص بس بيتضاف آخر القايمة، من غير
+/// ما يمسح أو يعيد ترتيب اللي المستخدم ضافه. واللي هو شاله بنفسه (مسجّل في
+/// removed_defaults["coop_options"]) ما بيرجعش تاني.
+bool _mergeCoopDefaults(Map<String, dynamic> data) {
+  final want = DEFAULTS["coop_options"] ?? const <String>[];
+  if (want.isEmpty) return false;
+  final removed = <String>{};
+  final rd = data["removed_defaults"];
+  if (rd is Map && rd["coop_options"] is List) {
+    for (final v in rd["coop_options"] as List) {
+      final s = v.toString().trim();
+      if (s.isNotEmpty) removed.add(s);
+    }
+  }
+  final cur = data["coop_options"];
+  final have = <String>[
+    if (cur is List)
+      for (final v in cur) v.toString(),
+  ];
+  var changed = cur is! List;
+  for (final w in want) {
+    final v = w.trim();
+    if (v.isEmpty || removed.contains(v) || have.contains(v)) continue;
+    have.add(v);
+    changed = true;
+  }
+  if (!changed) return false;
+  data["coop_options"] = have;
+  return true;
+}
+
 void ensureOptionsFile() {
   final paths = getPaths();
   final path = paths["options_json"]!;
@@ -178,6 +209,7 @@ void ensureOptionsFile() {
         changed = true;
       }
     });
+    if (_mergeCoopDefaults(data)) changed = true;
     if (changed) _atomicWriteJson(path, data);
   } catch (_) {}
 }
@@ -278,116 +310,46 @@ void writeAgentSettings(String category, Map<String, dynamic> settings) {
   _atomicWriteJson(path, data);
 }
 
-/// أرقام الأنواع والأغراض على الموقع (خصائص API) — نفس مفاتيح lists.json.
-/// الافتراضي هنا بس عشان أي ملف قديم من غير المفاتيح يفضل شغال.
-/// أسماء اتشالت من القايمة (مالهاش خيار على الموقع) — بتتشال من أي ملف قديم.
-const List<String> kSiteMapRetired = ['جدي', 'جمل'];
+/// وكيل الباتش المختار في تبويب «لصق»: بيتحط ترويسة (الوكيل + «بالتعاون مع»
+/// الافتراضي بتاعه) على كل سجل جاي من غير ترويسة. محفوظ في lists.json.
+String readBatchAgent() => str_(_readOptionsData()["batch_agent"]).trim();
 
-const Map<String, List<(String, String?)>> kSiteMapDefaults = {
-  'site_types': [
-    ('خروف', '1'),
-    ('بقرة', '2'),
-    ('ماعز', '3'),
-  ],
-  'site_purposes': [
-    ('أضحية', '1'),
-    ('صدقة', '2'),
-    ('عقيقة', '3'),
-    ('نذر', '4'),
-    ('أخرى', ''),
-  ],
-};
+String readBatchCoop() => str_(_readOptionsData()["batch_coop"]).trim();
 
-/// خريطة أرقام الموقع (اسم -> رقم أو null لو مش متسجل).
-Map<String, String?> readSiteMap(String key) {
-  _pruneRetiredSiteNames(key);
-  final out = <String, String?>{
-    for (final e in kSiteMapDefaults[key] ?? const <(String, String?)>[]) e.$1: e.$2
-  };
-  try {
-    ensureOptionsFile();
-    final data = jsonDecode(File(getPaths()["options_json"]!).readAsStringSync());
-    if (data is Map<String, dynamic>) {
-      final saved = data[key];
-      if (saved is Map) {
-        saved.forEach((k, v) {
-          final name = "$k".trim();
-          if (name.isEmpty || kSiteMapRetired.contains(name)) return;
-          final raw = v == null ? "" : "$v".trim();
-          out[name] = raw.isEmpty ? null : raw;
-        });
-      }
-    }
-  } catch (_) {}
-  return out;
-}
+bool readBatchCoopSet() => _readOptionsData().containsKey("batch_coop");
 
-/// بيشيل الأسماء القديمة من الملف المخزن (من نسخة قديمة).
-void _pruneRetiredSiteNames(String key) {
-  try {
-    final path = getPaths()["options_json"]!;
-    if (!File(path).existsSync()) return;
-    final raw = jsonDecode(File(path).readAsStringSync());
-    if (raw is! Map<String, dynamic>) return;
-    final saved = raw[key];
-    if (saved is! Map) return;
-    var changed = false;
-    for (final name in kSiteMapRetired) {
-      if (saved.containsKey(name)) {
-        saved.remove(name);
-        changed = true;
-      }
-    }
-    if (changed) {
-      raw[key] = saved;
-      _atomicWriteJson(path, raw);
-    }
-  } catch (_) {}
-}
-
-/// تعديل رقم واحد. القيمة الفاضية = النوع مش متسجل على الموقع.
-void setSiteMapValue(String key, String name, String? value) {
+/// بيتحفظ الوكيل بس. «بالتعاون مع» اليدوي بيتحفظ في `batch_coop` للجلسة،
+/// وبيتشال أول تشغيل جديد عشان يرجع افتراضي الوكيل.
+void writeBatchAgent(String agent) {
   final path = getPaths()["options_json"]!;
   ensureOptionsFile();
-  Map<String, dynamic> data;
-  try {
-    final raw = jsonDecode(File(path).readAsStringSync());
-    data = raw is Map<String, dynamic>
-        ? Map<String, dynamic>.from(raw)
-        : Map<String, dynamic>.from(DEFAULTS);
-  } catch (_) {
-    data = Map<String, dynamic>.from(DEFAULTS);
-  }
-  final current = data[key];
-  final map = current is Map ? Map<String, dynamic>.from(current) : <String, dynamic>{};
-  final v = (value ?? "").trim();
-  map[name.trim()] = v.isEmpty ? null : v;
-  data[key] = map;
+  final data = _readOptionsData();
+  data["batch_agent"] = agent;
   _atomicWriteJson(path, data);
 }
 
-/// كل الأرقام اللي رجعت من الموقع تتكتب مرة واحدة.
-void mergeSiteMap(String key, Map<String, dynamic> site) {
+/// null = مفيش اختيار يدوي (الكور ياخد افتراضي الوكيل)، "" = «بدون تعاون».
+void writeBatchCoop(String? coop) {
   final path = getPaths()["options_json"]!;
   ensureOptionsFile();
-  Map<String, dynamic> data;
-  try {
-    final raw = jsonDecode(File(path).readAsStringSync());
-    data = raw is Map<String, dynamic>
-        ? Map<String, dynamic>.from(raw)
-        : Map<String, dynamic>.from(DEFAULTS);
-  } catch (_) {
-    data = Map<String, dynamic>.from(DEFAULTS);
+  final data = _readOptionsData();
+  if (coop == null) {
+    data.remove("batch_coop");
+  } else {
+    data["batch_coop"] = coop;
   }
-  final map = <String, dynamic>{};
-  for (final name in readSiteMap(key).keys) {
-    map[name] = site.containsKey(name) ? "${site[name]}".trim() : null;
-  }
-  site.forEach((name, v) {
-    if (!map.containsKey(name)) map[name] = "$v".trim();
-  });
-  data[key] = map;
   _atomicWriteJson(path, data);
+}
+
+/// أول تشغيل جديد: اختيار «بالتعاون مع» اليدوي بيتشال، فيرجع افتراضي الوكيل.
+void clearBatchCoopOnStart() {
+  final path = getPaths()["options_json"]!;
+  ensureOptionsFile();
+  final data = _readOptionsData();
+  if (data.containsKey("batch_coop")) {
+    data.remove("batch_coop");
+    _atomicWriteJson(path, data);
+  }
 }
 
 List<String> readOptions(String key) {
@@ -409,6 +371,34 @@ List<String> readOptions(String key) {
   return result;
 }
 
+/// تسجيل اسم المستخدم شاله بنفسه، عشان الدمج ما يرجّعهوش.
+void _markRemoved(Map<String, dynamic> data, String key, String value) {
+  final all = data["removed_defaults"];
+  final map =
+      all is Map ? Map<String, dynamic>.from(all) : <String, dynamic>{};
+  final list = map[key] is List
+      ? List<String>.from((map[key] as List).map((v) => v.toString()))
+      : <String>[];
+  if (!list.contains(value)) list.add(value);
+  map[key] = list;
+  data["removed_defaults"] = map;
+}
+
+void _unmarkRemoved(Map<String, dynamic> data, String key, String value) {
+  final all = data["removed_defaults"];
+  if (all is! Map) return;
+  final map = Map<String, dynamic>.from(all);
+  if (map[key] is! List) return;
+  final list = List<String>.from((map[key] as List).map((v) => v.toString()));
+  list.removeWhere((v) => v == value);
+  if (list.isEmpty) {
+    map.remove(key);
+  } else {
+    map[key] = list;
+  }
+  data["removed_defaults"] = map;
+}
+
 bool addOption(String key, String value) {
   value = value.trim();
   if (value.isEmpty) return false;
@@ -421,6 +411,7 @@ bool addOption(String key, String value) {
   if (current.contains(value)) return false;
   current.add(value);
   data[key] = current;
+  _unmarkRemoved(data, key, value);
   _atomicWriteJson(path, data);
   return true;
 }
@@ -437,6 +428,7 @@ bool removeOption(String key, String value) {
     if (!current.contains(value)) return false;
     current.remove(value);
     data[key] = current;
+    _markRemoved(data, key, value);
     _atomicWriteJson(path, data);
     return true;
   } catch (_) {

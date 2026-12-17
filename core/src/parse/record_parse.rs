@@ -126,6 +126,8 @@ pub struct ParsedRecord {
     pub notes: Vec<String>,
     pub flags: Vec<String>,
     pub slaughter: Vec<String>,
+    /// الترويسة (الوكيل/التعاون) جت من وكيل الباتش المختار، مش من نص الرسالة.
+    pub agent_from_batch: bool,
 }
 
 /// يحلل سجل واحد: سطور قبل سطر البداية، سطر البداية، والسطور اللي بعده.
@@ -155,7 +157,8 @@ pub fn parse_record(
         }
     }
 
-    let (category, coop) = parse_record_header(&pre_lines, settings, &mut ctx.notes);
+    let (category, coop, agent_from_batch) =
+        parse_record_header(&pre_lines, settings, &mut ctx.notes);
 
     // ---------- سطر البداية ----------
     let st = parse_start(start_line);
@@ -316,6 +319,7 @@ pub fn parse_record(
     ParsedRecord {
         category,
         coop,
+        agent_from_batch,
         quantity: st.count.to_string(),
         animal: st.animal.clone(),
         purpose,

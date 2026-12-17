@@ -37,6 +37,13 @@ pub struct ParseSettings {
     pub agents: Vec<Agent>,
     pub default_category: String,
     pub phone_rules: Vec<PhoneRule>,
+    /// وكيل الباتش المختار من الواجهة: بيتحط ترويسة لكل سجل مالهوش ترويسة.
+    pub batch_agent: String,
+    /// «بالتعاون مع» بتاع الباتش.
+    pub batch_coop: String,
+    /// المستخدم حدّد «بالتعاون مع» بنفسه؟ (حتى لو فاضي = بدون تعاون).
+    /// مش محدد = افتراضي الوكيل من القوائم.
+    pub batch_coop_set: bool,
 }
 
 impl Default for ParseSettings {
@@ -49,6 +56,9 @@ impl Default for ParseSettings {
                 category: "ذبائح ش/ايهاب".to_string(),
                 coop: "جروب \"قوافل الخير\"".to_string(),
             }],
+            batch_agent: String::new(),
+            batch_coop: String::new(),
+            batch_coop_set: false,
         }
     }
 }
@@ -58,6 +68,23 @@ impl ParseSettings {
     /// مفيش إعدادات = الافتراضي (نفس سلوك الكور قبل كده).
     pub fn from_options(options: &Value) -> ParseSettings {
         let mut settings = ParseSettings::default();
+        settings.batch_agent = options
+            .get("batch_agent")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        // موجود في الخيارات = المستخدم اختاره بنفسه (حتى لو سلسلة فاضية).
+        settings.batch_coop_set = options
+            .get("batch_coop")
+            .map(|v| !v.is_null())
+            .unwrap_or(false);
+        settings.batch_coop = options
+            .get("batch_coop")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
         let Some(map) = options.get("agent_settings").and_then(|v| v.as_object()) else {
             return settings;
         };
@@ -141,6 +168,17 @@ pub fn preamble_phone_keys(lines: &[String]) -> Vec<String> {
 }
 
 impl ParseSettings {
+    /// التعاون الافتراضي لوكيل من القوائم (فاضي لو مالوش).
+    pub fn agent_coop(&self, name: &str) -> String {
+        let n = norm_ar(name);
+        for a in &self.agents {
+            if norm_ar(&a.name) == n {
+                return a.coop.clone();
+            }
+        }
+        String::new()
+    }
+
     /// {توحيد الرقم: (اسم الوكيل، التعاون الافتراضي)}
     pub fn agent_phone_index(&self) -> HashMap<String, (String, String)> {
         let mut index: HashMap<String, (String, String)> = HashMap::new();
@@ -156,20 +194,41 @@ impl ParseSettings {
     }
 }
 
+/// توحيد نص التعاون: أسماء الخيارات المعروفة، والباقي مسافات نضيفة.
+fn tidy_coop(coop: &str) -> String {
+    if coop.trim().is_empty() {
+        return String::new();
+    }
+    let nc = norm(coop);
+    for pair in regexes::COOP_OPTIONS {
+        if nc.contains(&norm(pair[0])) {
+            return pair[1].to_string();
+        }
+    }
+    coop.replace('_', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// استخراج الفئة والتعاون من مقدمة السجل، مع ملاحظات المكان.
+/// القيمة التالتة = الترويسة اتضافت من وكيل الباتش المختار (مش من نص الرسالة).
 pub fn parse_record_header(
     pre_lines: &[String],
     settings: &ParseSettings,
     notes: &mut Vec<String>,
-) -> (String, String) {
+) -> (String, String, bool) {
     let mut category = settings.default_category.clone();
     let (cat_text, mut coop, coop_used) = resolve_pre(pre_lines);
+    // ترويسة من نص الرسالة نفسها؟ (تعاون / وكيل معروف / رقم وكيل / مؤسسة)
+    let mut from_text = !coop.trim().is_empty();
     let pre_joined = cmp_text(&cat_text);
     let mut cats: Vec<&str> = regexes::CATEGORIES.to_vec();
     cats.sort_by_key(|c| std::cmp::Reverse(c.chars().count()));
     for cat in cats {
         if pre_joined.contains(&cmp_text(cat)) {
             category = cat.to_string();
+            from_text = true;
             break;
         }
     }
@@ -186,6 +245,7 @@ pub fn parse_record_header(
                 if !agent_coop.is_empty() {
                     coop = agent_coop.clone();
                 }
+                from_text = true;
                 break;
             }
         }
@@ -201,23 +261,24 @@ pub fn parse_record_header(
         if digits.contains(&tail) {
             category = rule.category.clone();
             coop = rule.coop.clone();
+            from_text = true;
         }
     }
 
-    if !coop.is_empty() {
-        let nc = norm(&coop);
-        let mut done = false;
-        for pair in regexes::COOP_OPTIONS {
-            if nc.contains(&norm(pair[0])) {
-                coop = pair[1].to_string();
-                done = true;
+    // مؤسسة أو «بالتعاون مع» مكتوبة في المقدمة = ترويسة، حتى لو الاسم مش في القوايم
+    if !from_text {
+        for l in pre_lines.iter() {
+            let nl = norm(l);
+            if regexes::org_re().is_match(&nl).unwrap_or(false)
+                || regexes::coop_re().is_match(&nl).unwrap_or(false)
+            {
+                from_text = true;
                 break;
             }
         }
-        if !done {
-            coop = coop.replace('_', " ").split_whitespace().collect::<Vec<_>>().join(" ");
-        }
     }
+
+    coop = tidy_coop(&coop);
 
     for (li, l) in pre_lines.iter().enumerate() {
         if coop_used.contains(&li) {
@@ -234,10 +295,26 @@ pub fn parse_record_header(
         }
     }
 
+    // السجل اللي مالهوش ترويسة: وكيل الباتش المختار بيتحط ترويسة كأنها مكتوبة
+    // في الرسالة (الوكيل + «بالتعاون مع» الافتراضي بتاعه).
+    let mut from_batch = false;
+    if !from_text && !settings.batch_agent.trim().is_empty() {
+        let agent = settings.batch_agent.trim().to_string();
+        // اختيار يدوي (حتى الفاضي) بيغلب افتراضي الوكيل.
+        let c = if settings.batch_coop_set {
+            settings.batch_coop.trim().to_string()
+        } else {
+            settings.agent_coop(&agent)
+        };
+        category = agent;
+        coop = tidy_coop(&c);
+        from_batch = true;
+    }
+
     // "ذبائح نور البخاري" و"مؤسسة نور البخاري" = وكيل واحد
     if norm_ar(&category).contains(&norm_ar("نور البخاري")) {
         category = "ذبائح نور البخاري".to_string();
     }
     let _ = (&is_coop_text, &tidy_side);
-    (category, coop)
+    (category, coop, from_batch)
 }

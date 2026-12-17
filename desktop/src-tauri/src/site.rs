@@ -114,7 +114,7 @@ impl SiteState {
             let mut guard = session.lock().map_err(|e| e.to_string())?;
             if guard.client.is_none() || guard.user != user || guard.pass != pass {
                 let mut client = SiteClient::new(&user, &pass);
-                // أرقام الأنواع والأغراض من lists.json (خصائص API) — المصدر الواحد
+                // أرقام الأنواع والأغراض من lists.json — المصدر الواحد
                 let opts = donor_core::Store::new(&dir)
                     .load_options()
                     .unwrap_or_else(|_| serde_json::json!({}));
@@ -140,13 +140,6 @@ impl SiteState {
         })
         .await
         .map_err(|e| e.to_string())?
-    }
-
-    /// قراءة أرقام الأنواع والأغراض من فورم الموقع (قراءة بس — مفيش أي كتابة).
-    pub async fn match_options(&self) -> Result<Value, String> {
-        let (user, pass) = self.creds()?;
-        self.run(&user, &pass, |client| client.fetch_site_options())
-            .await
     }
 
     /// دخول الموقع بحساب المستخدم.

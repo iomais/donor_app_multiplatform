@@ -378,7 +378,7 @@ pub extern "C" fn donor_site_open(
     let mut client = SiteClient::new(&user, &pass);
     let cancel = Arc::new(AtomicBool::new(false));
     client.set_cancel_flag(cancel.clone());
-    // أرقام الأنواع والأغراض من lists.json (خصائص API) — المصدر الواحد
+    // أرقام الأنواع والأغراض من lists.json — المصدر الواحد
     let site_options: serde_json::Value =
         serde_json::from_str(&options_raw).unwrap_or_else(|_| serde_json::json!({}));
     client.set_site_maps_from_options(&site_options);

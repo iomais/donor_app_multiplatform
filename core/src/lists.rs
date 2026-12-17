@@ -135,6 +135,7 @@ pub const COOP_OPTIONS: &[&str] = &[
     "مؤسسة \"طيب الاثر\"",
     "\"مجمع الصحابة\" بشها",
     "فريق \"قطار الخير\"",
+    "مدرسة البيان",
 ];
 /// كلمة التعاون المفتاحية → الصيغة الكاملة (COOP_OPTIONS).
 pub const COOP_RULES: &[(&str, &str)] = &[
@@ -473,7 +474,8 @@ mod tests {
         assert_eq!(CATEGORIES.len(), 34);
         assert_eq!(ADAHI_CATEGORIES.len(), 30);
         assert_eq!(CATEGORY_OPTIONS.len(), 4);
-        assert_eq!(COOP_OPTIONS.len(), 10);
+        // + «مدرسة البيان» اللي اتضافت بقرار من المستخدم (مش من ملف البايثون)
+        assert_eq!(COOP_OPTIONS.len(), 11);
         assert_eq!(COOP_RULES.len(), 4);
         assert_eq!(INTENTIONS.len(), 13);
         assert_eq!(TITLES.len(), 18);

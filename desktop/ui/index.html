@@ -149,6 +149,18 @@
             <span>المجموعة التي يتم الاستماع إليها</span>
             <select id="listen-group-select"><option value="">— اختر مجموعة —</option></select>
           </label>
+          <!-- وكيل الباتش (اختياري): بيتحط ترويسة — الوكيل + «بالتعاون مع»
+               الافتراضي بتاعه — على كل سجل جاي من غير ترويسة. بيتحفظ لآخر مرة. -->
+          <div class="listen-batch-row" id="listen-batch-row">
+            <label class="field listen-batch-field">
+              <span>اختر وكيل</span>
+              <select id="listen-batch-agent"><option value="">— من غير وكيل —</option></select>
+            </label>
+            <label class="field listen-batch-field">
+              <span>بالتعاون مع</span>
+              <select id="listen-batch-coop"><option value="">— من غير —</option></select>
+            </label>
+          </div>
           <div class="listen-mode-row">
             <span class="listen-mode-label" id="listen-mode-label">وضع التحليل:</span>
             <div class="mode-pills" id="listen-modes" role="group" aria-labelledby="listen-mode-label">
@@ -406,10 +418,8 @@
                 <button class="pill active" data-list-kind="agents">الوكيل</button>
                 <button class="pill" data-list-kind="coops">جهات التعاون</button>
                 <button class="pill" data-list-kind="intentions">النوايا</button>
-                <button class="pill" data-list-kind="api">خصائص API</button>
               </div>
               <span class="spacer"></span>
-              <button class="secondary small" id="btn-lists-match" hidden title="قراءة أرقام الأنواع والأغراض من الموقع">↻ مطابقة مع الموقع</button>
               <button class="primary" id="btn-lists-add">＋ إضافة وكيل</button>
             </div>
             <div class="list-scroll" id="lists-body"></div>

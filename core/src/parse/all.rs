@@ -41,6 +41,11 @@ pub struct Record {
     pub notes: Vec<String>,
     pub flags: Vec<String>,
     pub slaughter: Vec<String>,
+    /// نص الجزء اللي طلّع السجل ده من الرسالة (سطر البداية وسطوره لحد بداية السجل
+    /// اللي بعده) — الواجهة بتفتحه في «تعديل» عشان تعدّل سجل واحد بس.
+    pub source: String,
+    /// الوكيل/التعاون جايين من وكيل الباتش المختار (مش من ترويسة الرسالة).
+    pub agent_from_batch: bool,
 }
 
 impl Record {
@@ -57,6 +62,8 @@ impl Record {
             notes: p.notes,
             flags: p.flags,
             slaughter: p.slaughter,
+            source: String::new(),
+            agent_from_batch: p.agent_from_batch,
         }
     }
 }
@@ -93,7 +100,14 @@ pub fn parse_block_records(
             seg = seg[..cut.min(seg.len())].to_vec();
         }
         let parsed = parse_record(&pre, &lines[*si], &seg, settings, mem);
-        records.push(Record::from_parsed(parsed));
+        let mut rec = Record::from_parsed(parsed);
+        // نص السجل: سطر البداية + سطوره لحد ما يبدأ سطر السجل اللي بعده (من غير
+        // هيدرات السجل الجاي اللي بتتحسب في pre بتاعه).
+        let mut own: Vec<String> = Vec::with_capacity(seg.len() + 1);
+        own.push(lines[*si].clone());
+        own.extend(seg.iter().cloned());
+        rec.source = own.join("\n");
+        records.push(rec);
         pre = next_pre;
     }
     records

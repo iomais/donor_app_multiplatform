@@ -1,6 +1,7 @@
 //! قلب التطبيق: السجلات والتخزين والتصدير/الاستيراد والأرشفة.
 //! مستقل تمامًا عن الواجهة، عشان يفضل قابل للاختبار وللتوسعة.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -293,7 +294,7 @@ pub fn default_options() -> Value {
     json!({
         "animals": lists::ANIMAL_TYPES,
         "purposes": lists::PURPOSE_TYPES,
-        // أرقام الأنواع والأغراض على الموقع (خصائص API) — المصدر الواحد
+        // أرقام الأنواع والأغراض على الموقع — المصدر الواحد
         "site_types": lists::site_map_json(lists::SITE_TYPES),
         "site_purposes": lists::site_map_json(lists::SITE_PURPOSES),
         "categories": lists::CATEGORIES,
@@ -345,6 +346,24 @@ fn merge_defaults(mut value: Value) -> Value {
         return value;
     }
     let def = defaults.as_object().cloned().unwrap_or_default();
+    // الأسماء اللي المستخدم شالها بنفسه من القوايم: ما ترجعش تاني مع الدمج.
+    let removed: HashMap<String, Vec<String>> = value
+        .get("removed_defaults")
+        .and_then(|v| v.as_object())
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, v)| {
+                    let list: Vec<String> = v
+                        .as_array()?
+                        .iter()
+                        .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    Some((k.clone(), list))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if let Some(obj) = value.as_object_mut() {
         // نشيل القيم المؤقتة القديمة الأول (بالقيمة بالظبط)، وبعدها نكمّل الناقص
         for (key, stale) in STALE_PLACEHOLDERS {
@@ -367,8 +386,14 @@ fn merge_defaults(mut value: Value) -> Value {
                 continue;
             }
             if LIST_KEYS.contains(&key.as_str()) {
+                let skip = removed.get(key.as_str()).cloned().unwrap_or_default();
                 if let (Some(Value::Array(have)), Value::Array(want)) = (obj.get_mut(key), def_val) {
                     for item in want {
+                        if let Some(s) = item.as_str() {
+                            if skip.iter().any(|x| x == s) {
+                                continue;
+                            }
+                        }
                         if !have.iter().any(|x| x == item) {
                             have.push(item.clone());
                         }
@@ -1015,6 +1040,10 @@ fn record_value(r: &parse::all::Record) -> Value {
         "body_text": r.notes.join("\n"),
         "flags": r.flags,
         "slaughter": r.slaughter,
+        // نص السجل من الرسالة — بيتفتح في «تعديل» وبسجل واحد بس.
+        "source": r.source,
+        // الترويسة اتضافت من وكيل الباتش المختار (الواجهة بتطلع عليها شيب).
+        "agent_from_batch": r.agent_from_batch,
         "donors": r.donors.iter().map(|d| json!({
             "title1": d.title1, "title2": d.title2, "name": d.name,
             "gender": d.gender, "hint": d.hint, "sook": d.sook,
@@ -1076,5 +1105,41 @@ mod count_text_tests {
         assert_eq!(count_text(Some(&json!("١٢"))), "12");
         assert_eq!(count_text(Some(&json!("3"))), "3");
         assert_eq!(count_text(Some(&json!(7))), "7");
+    }
+}
+
+#[cfg(test)]
+mod merge_defaults_tests {
+    use super::merge_defaults;
+    use serde_json::json;
+
+    fn coops_of(v: &serde_json::Value) -> Vec<String> {
+        v["coops"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn adds_new_default_coop_without_touching_order() {
+        let out = merge_defaults(json!({ "coops": ["مؤسسة النبيلة", "جمعية كذا"] }));
+        let coops = coops_of(&out);
+        assert_eq!(coops[0], "مؤسسة النبيلة");
+        assert_eq!(coops[1], "جمعية كذا");
+        assert!(coops.iter().any(|c| c == "مدرسة البيان"), "{coops:?}");
+    }
+
+    #[test]
+    fn removed_default_does_not_come_back() {
+        let out = merge_defaults(json!({
+            "coops": ["مؤسسة النبيلة"],
+            "removed_defaults": { "coops": ["فريق \"قطار الخير\"", "مدرسة البيان"] }
+        }));
+        let coops = coops_of(&out);
+        assert!(!coops.iter().any(|c| c == "فريق \"قطار الخير\""), "{coops:?}");
+        assert!(!coops.iter().any(|c| c == "مدرسة البيان"), "{coops:?}");
+        assert!(coops.iter().any(|c| c == "جروب \"قوافل الخير\""), "{coops:?}");
     }
 }

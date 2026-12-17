@@ -119,7 +119,7 @@ impl SiteClient {
     }
 
     // ------------------------------------------------ إيقاف
-    /// ضبط أرقام الأنواع والأغراض من محتوى lists.json (خصائص API).
+    /// ضبط أرقام الأنواع والأغراض من محتوى lists.json.
     pub fn set_site_maps(
         &mut self,
         types: BTreeMap<String, Option<String>>,
@@ -1340,14 +1340,14 @@ pub fn build_payload(
     let animal = animal.trim();
     let type_id = client.resolve_type_id(animal).ok_or_else(|| {
         format!(
-            "النوع «{animal}» مش متسجل على الموقع — ظبط أرقام الأنواع من الإعدادات ← القوائم ← خصائص API."
+            "النوع «{animal}» مش متسجل على الموقع — راجع أرقام الأنواع."
         )
     })?;
     let purpose = raw_str(record, "purpose");
     let purpose = purpose.trim();
     let purpose_id = client.resolve_purpose_id(purpose).ok_or_else(|| {
         format!(
-            "الغرض «{purpose}» مش متسجل على الموقع — ظبط أرقام الأغراض من خصائص API."
+            "الغرض «{purpose}» مش متسجل على الموقع — راجع أرقام الأغراض."
         )
     })?;
     // مفيش صفر ومفيش None: العدد أقله 1 (نفس قاعدة الشاشتين).
@@ -1544,7 +1544,7 @@ mod tests {
         });
         let err = build_payload(&rec, "TOK", &c).expect_err("جمل مش متسجل");
         assert!(err.contains("جمل"), "{err}");
-        assert!(err.contains("خصائص API"), "{err}");
+        assert!(err.contains("مش متسجل على الموقع"), "{err}");
     }
 
     #[test]
