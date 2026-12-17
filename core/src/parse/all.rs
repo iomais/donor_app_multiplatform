@@ -117,8 +117,16 @@ pub fn parse_block_records(
 pub fn rescue_donors(r: &mut Record, mem: &Memory) -> bool {
     let mut taken: Vec<(String, Donor)> = Vec::new();
     let mut rest: Vec<String> = Vec::new();
+    // سطور «أهل بيت …» / «ال بيت …»: في الأصل ملاحظة، وممكن تبقى المتبرع في الحالة
+    // الضيقة اللي تحت (سطر واحد بس ومفيش أي اسم متبرع تاني في السجل).
+    let mut ahl_bayt: Vec<String> = Vec::new();
     for n in r.notes.clone() {
         let nn = norm(&n).trim().to_string();
+        if is_match(regexes::ahl_bayt_re(), &nn) {
+            ahl_bayt.push(n.clone());
+            rest.push(n);
+            continue;
+        }
         let long_sentence = nn.split_whitespace().count() >= 8
             && nn
                 .split_whitespace()
@@ -150,6 +158,22 @@ pub fn rescue_donors(r: &mut Record, mem: &Memory) -> bool {
                 ..Default::default()
             },
         ));
+    }
+    // الاستثناء الضيق: لو مفيش أي اسم متبرع تاني، وسطر «أهل بيت …» هو الوحيد،
+    // يبقى هو المتبرع باسمه زي ما اتكتب. لو فيه اسم تاني، بيفضل ملاحظة.
+    if taken.is_empty() && ahl_bayt.len() == 1 {
+        let raw = ahl_bayt[0].trim().to_string();
+        let name = raw.trim_start_matches('و').trim().to_string();
+        if !name.is_empty() {
+            taken.push((
+                raw.clone(),
+                Donor {
+                    name,
+                    ..Default::default()
+                },
+            ));
+            rest.retain(|x| x.trim() != raw);
+        }
     }
     if taken.is_empty() {
         return false;

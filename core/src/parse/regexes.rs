@@ -37,6 +37,8 @@ pub fn cached(pat: &str) -> Option<&'static Regex> {
 
 pyre!(abbr_title_re, "^\\s*(?:([دأإا])(?:\\s*[./]\\s*|\\.\\s*|\\s+)|(م)\\s*[./]\\s*)(?=\\S)");
 pyre!(abdullah_typo_re, "^عبدلل[هة]$");
+// «أهل بيت …» / «ال بيت …»: سطر بيت مش اسم فرد (بيتعامل ملاحظة إلا في حالة واحدة).
+pyre!(ahl_bayt_re, "^\\s*و?(?:ال|اهل)\\s+بيت");
 pyre!(alayha_before_rahma_re, "\\(?\\s*علي(?:ه|ها|هم|هما)\\s+(?=(?:رحمه|رحمها|رحمهم|رحمهما)\\s+الله)");
 pyre!(alayha_re, "(?<![ء-ي])علي(?:هما|هم|ها|ه)(?![ء-ي])");
 pyre!(animal_dual_re, "(?<![ء-ي])(?:(?:خروف|خاروف|ماعز|بقر)(?:ين|ان)|بقرتين|بقرتان)(?![ء-ي])");
@@ -177,6 +179,7 @@ mod compile_tests {
     fn all_patterns_compile() {
         abbr_title_re();
         abdullah_typo_re();
+        ahl_bayt_re();
         alayha_before_rahma_re();
         alayha_re();
         animal_dual_re();

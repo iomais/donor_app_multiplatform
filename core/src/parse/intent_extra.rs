@@ -73,6 +73,13 @@ const NOTE_INTENT_FILLER: &[&str] = &[
 /// نية مستخرجة من ملاحظة دعاء: بيرجّع (النية، هل الملاحظة نية وبس فتشال؟)
 fn note_intention(note: &str) -> Option<(String, bool)> {
     let nn = norm(note);
+    // «فك الكرب» / «تفريج الكرب» في سطر الدعاء = النية في العنوان «تفريج الكرب»
+    // (حتى لو الدعاء لأهل البيت/الأسرة)، والملاحظة بتفضل زي ما هي بالكلام الأصلي.
+    if let Some(rx) = regexes::cached(r"(?:تفريج|فك)\s+(?:ال)?كرب") {
+        if is_match(rx, &nn) {
+            return Some(("تفريج الكرب".to_string(), false));
+        }
+    }
     let rx = regexes::cached(r"(?<![ء-ي])(?:بال)?(شفاء|شفا|فداء|فدو|فديه|بركه|ستر|حفظ)(?![ء-ي])")?;
     let caps = rx.captures(&nn).ok()??;
     let word = caps.get(1)?.as_str().to_string();
