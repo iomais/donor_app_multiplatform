@@ -222,139 +222,9 @@ class _HomeTabState extends State<HomeTab> {
   bool _analyzed = false;
   bool _busy = false;
   final Set<int> _approved = {};
-  // وكيل الباتش: بيتحط ترويسة للسجلات اللي مالهاش ترويسة، وبيتفضل محفوظ.
-  String _batchAgent = "";
-  String _batchCoop = "";
-  // المستخدم حدّد «بالتعاون مع» بنفسه؟ (حتى لو اختار «— من غير —»)
-  bool _batchCoopSet = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _batchAgent = readBatchAgent();
-    _batchCoopSet = readBatchCoopSet();
-    _batchCoop = _batchCoopSet
-        ? readBatchCoop()
-        : (_batchAgent.isEmpty
-            ? ""
-            : str_(readAgentSettings(_batchAgent)["default_coop"]).trim());
-  }
-
-  // كل الوكلاء: وكلاء الذبائح + وكلاء الأضاحي (زي تاب قوائم)
-  List<String> _agentNames() {
-    final out = <String>[];
-    for (final key in ["categories", "adahi_categories"]) {
-      for (final n in readOptions(key)) {
-        final v = n.trim();
-        if (v.isNotEmpty && !out.contains(v)) out.add(v);
-      }
-    }
-    return out;
-  }
-
-  void _setBatchAgent(String agent) {
-    final a = agent.trim();
-    // وكيل جديد = «بالتعاون مع» يرجع لافتراضي الوكيل (زي تاب الإضافة)
-    final coop =
-        a.isEmpty ? "" : str_(readAgentSettings(a)["default_coop"]).trim();
-    writeBatchAgent(a);
-    writeBatchCoop(null);
-    setState(() {
-      _batchAgent = a;
-      _batchCoop = coop;
-      _batchCoopSet = false;
-    });
-  }
-
-  void _setBatchCoop(String coop) {
-    final c = coop.trim();
-    // اختيار يدوي — حتى الفاضي («بدون تعاون») — بيتحفظ للجلسة بس
-    writeBatchCoop(c);
-    setState(() {
-      _batchCoop = c;
-      _batchCoopSet = true;
-    });
-  }
-
-  Widget _batchDropdown({
-    required String label,
-    required String value,
-    required String emptyLabel,
-    required List<String> options,
-    required ValueChanged<String> onChanged,
-  }) {
-    final items = options.toSet().toList();
-    return DropdownButtonFormField<String>(
-      initialValue: items.contains(value) ? value : "",
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        border: const OutlineInputBorder(),
-        filled: true,
-        fillColor: Colors.white,
-      ),
-      items: [
-        DropdownMenuItem(value: "", child: Text(emptyLabel)),
-        ...items.map((o) => DropdownMenuItem(
-              value: o,
-              child: Text(o, overflow: TextOverflow.ellipsis),
-            )),
-      ],
-      onChanged: (v) => onChanged(v ?? ""),
-    );
-  }
-
-  Widget _batchRow() {
-    final coops =
-        readOptions("coop_options").where((x) => x.trim().isNotEmpty).toList();
-    // بلوك «تحديد ترويسة»: كارت بحدود مستديرة والعنوان في النص،
-    // وجواه كومبو الوكيل و«بالتعاون مع» بمسافة مريحة.
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFDFE6E1)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      padding: const EdgeInsets.fromLTRB(10, 12, 10, 14),
-      child: Column(
-        children: [
-          const Text(
-            "تحديد ترويسة",
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF173B59),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _batchDropdown(
-                  label: "اختر وكيل",
-                  value: _batchAgent,
-                  emptyLabel: "— من غير وكيل —",
-                  options: _agentNames(),
-                  onChanged: _setBatchAgent,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _batchDropdown(
-                  label: "بالتعاون مع",
-                  value: _batchCoop,
-                  emptyLabel: "— من غير —",
-                  options: coops,
-                  onChanged: _setBatchCoop,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  // الموبايل مالوش وكيل/متعاون للباتش: الحقول اتشالت من الشاشة.
+  // لو فيه قيمة متخزنة قديمة في options.batch_agent، الكور لسه بيستخدمها
+  // زي ما هي (مفيش أي كسر للتحليل أو الطباعة أو الرفع).
 
   @override
   void dispose() {
@@ -446,10 +316,6 @@ class _HomeTabState extends State<HomeTab> {
     return SafeArea(
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-            child: _batchRow(),
-          ),
           Padding(
             padding: const EdgeInsets.all(8),
             child: Row(
