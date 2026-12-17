@@ -1422,29 +1422,33 @@ function isMultiType() {
   return addRowsList().length > 0;
 }
 
-// سجل لكل نوع بنفس المتبرعين — الـPDF بيطبع كارت لكل نوع بعدده
-function addTypeRecords() {
+// سجل واحد فيه كل الأنواع — الكارت بيطلع ورقة واحدة بعنوان سطرين
+// (الأعداد والأنواع / الغرض والنية) والمحرك هو اللي بيبني العنوان.
+function addTypeRecord() {
   const base = formRecord();
-  const recs = [base];
-  addRowsList().forEach((row) => {
-    const copy = JSON.parse(JSON.stringify(base));
-    copy.animal = row.animal;
-    copy.quantity = row.quantity || '1';
-    copy.purpose = row.purpose;
-    recs.push(copy);
-  });
-  return recs;
+  const types = [{
+    quantity: base.quantity || '1',
+    animal: base.animal,
+    purpose: base.purpose,
+  }].concat(addRowsList().map((row) => ({
+    quantity: row.quantity || '1',
+    animal: row.animal,
+    purpose: row.purpose,
+  })));
+  const rec = JSON.parse(JSON.stringify(base));
+  rec.types = types;
+  return rec;
 }
 
 async function printAddTypes() {
-  const recs = addTypeRecords();
-  if (!recs.length) return;
+  const rec = addTypeRecord();
+  if (!rec) return;
   if (demo) {
-    recs.forEach((rec) => printCardBrowser(rec));
+    printCardBrowser(rec);
     return;
   }
   try {
-    const path = await tauri.invoke('print_pdf', { records: recs });
+    const path = await tauri.invoke('print_pdf', { records: [rec] });
     toast('تم تجهيز ملف الطباعة: ' + path);
   } catch (err) {
     toast('تعذر تجهيز ملف الطباعة: ' + err, true);

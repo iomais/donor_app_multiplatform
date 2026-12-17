@@ -165,24 +165,28 @@ impl FontSet {
 // ------------------------------------------------------------------ أدوات
 
 fn wrap(font: &FontFace, text: &str, size_pt: f64, max_w: f64) -> Vec<String> {
-    let words: Vec<&str> = text.split_whitespace().collect();
+    // «\n» بيعمل قطع سطر إجباري (بيستخدمه عنوان «تعدد الأنواع»)، وبعد كده
+    // كل جزء بيلف عادي لو أطول من العرض.
     let mut lines: Vec<String> = Vec::new();
-    let mut cur = String::new();
-    for w in words {
-        let trial = if cur.is_empty() {
-            w.to_string()
-        } else {
-            format!("{cur} {w}")
-        };
-        if !cur.is_empty() && font.width_mm(&trial, size_pt) > max_w {
-            lines.push(cur.clone());
-            cur = w.to_string();
-        } else {
-            cur = trial;
+    for seg in text.split('\n') {
+        let words: Vec<&str> = seg.split_whitespace().collect();
+        let mut cur = String::new();
+        for w in words {
+            let trial = if cur.is_empty() {
+                w.to_string()
+            } else {
+                format!("{cur} {w}")
+            };
+            if !cur.is_empty() && font.width_mm(&trial, size_pt) > max_w {
+                lines.push(cur.clone());
+                cur = w.to_string();
+            } else {
+                cur = trial;
+            }
         }
-    }
-    if !cur.is_empty() {
-        lines.push(cur);
+        if !cur.is_empty() {
+            lines.push(cur);
+        }
     }
     lines
 }

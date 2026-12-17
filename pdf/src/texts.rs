@@ -103,10 +103,82 @@ pub fn purpose_text(purpose: &str) -> String {
     p.to_string()
 }
 
+/// أرقام عربية-هندية للعنوان (٣ مش 3)
+fn ar_digits(n: i64) -> String {
+    n.to_string()
+        .chars()
+        .map(|c| match c {
+            '0'..='9' => char::from_u32(0x0660 + (c as u32 - '0' as u32)).unwrap_or(c),
+            other => other,
+        })
+        .collect()
+}
+
+/// عنوان «تعدد الأنواع»: سطر أول بالأعداد والأنواع مربوطة بـ«و»،
+/// وسطر تاني بالغرض (أو الأغراض لو مختلفة) + النية + «عن:».
+fn types_title(record: &Value, types: &[Value]) -> String {
+    let mut line1: Vec<String> = Vec::new();
+    let mut purposes: Vec<String> = Vec::new();
+    for t in types {
+        let animal = text_of(t.get("animal"));
+        if animal.is_empty() {
+            continue;
+        }
+        let q = int_of(t.get("quantity"), 1);
+        let q = if q <= 0 { 1 } else { q };
+        line1.push(format!("{} {}", ar_digits(q), animal));
+        let p = purpose_text(&text_of(t.get("purpose")));
+        if !p.is_empty() && !purposes.contains(&p) {
+            purposes.push(p);
+        }
+    }
+    if line1.is_empty() {
+        return String::new();
+    }
+    let donors = record
+        .get("donors")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut parts: Vec<String> = Vec::new();
+    if !purposes.is_empty() {
+        parts.push(purposes.join(" و "));
+    }
+    let intention = text_of(record.get("intention"));
+    if !intention.is_empty() {
+        parts.push(format!("بنية {intention}"));
+    }
+    parts.push(if donors.len() > 1 { "عن كلا من".into() } else { "عن".into() });
+    let mut t1 = text_of(record.get("title1"));
+    if t1.is_empty() {
+        if let Some(d) = donors.first() {
+            t1 = text_of(d.get("title1"));
+        }
+    }
+    if !t1.is_empty() {
+        t1 = donor_core::titles::with_bidn(&t1);
+        parts.push(t1);
+    }
+    let mut line2 = parts.join(" ");
+    if !line2.ends_with(':') {
+        line2.push(':');
+    }
+    format!("{}\n{line2}", line1.join(" و "))
+}
+
 pub fn title_sentence(record: &Value) -> String {
     let override_title = text_of(record.get("override_title"));
     if !override_title.is_empty() {
         return override_title;
+    }
+    // تعدد الأنواع: عنوان من سطرين — الأعداد والأنواع، وبعدها الغرض والنية
+    if let Some(types) = record.get("types").and_then(|v| v.as_array()) {
+        if types.len() > 1 {
+            let t = types_title(record, types);
+            if !t.is_empty() {
+                return t;
+            }
+        }
     }
     let donors = record
         .get("donors")
@@ -212,4 +284,61 @@ pub fn notes_lines(record: &Value) -> Vec<String> {
         .map(|l| l.trim().to_string())
         .filter(|l| !l.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn multi(types: Vec<(&str, &str, &str)>) -> Value {
+        let arr: Vec<Value> = types
+            .into_iter()
+            .map(|(q, a, p)| json!({ "quantity": q, "animal": a, "purpose": p }))
+            .collect();
+        json!({
+            "types": arr,
+            "intention": "تفريج الكرب",
+            "donors": [{ "name": "أحمد محمد" }],
+        })
+    }
+
+    #[test]
+    fn types_title_two_lines() {
+        let t = title_sentence(&multi(vec![
+            ("3", "خروف", "عقيقة"),
+            ("1", "بقرة", "عقيقة"),
+            ("2", "ماعز", "عقيقة"),
+        ]));
+        assert_eq!(
+            t,
+            "٣ خروف و ١ بقرة و ٢ ماعز\nعقيقة بالإطعام بنية تفريج الكرب عن:"
+        );
+    }
+
+    #[test]
+    fn types_title_joins_different_purposes() {
+        let t = title_sentence(&multi(vec![
+            ("2", "خروف", "صدقة"),
+            ("1", "ماعز", "عقيقة"),
+        ]));
+        assert_eq!(
+            t,
+            "٢ خروف و ١ ماعز\nصدقة بالإطعام و عقيقة بالإطعام بنية تفريج الكرب عن:"
+        );
+    }
+
+    #[test]
+    fn types_title_needs_two_types() {
+        // نوع واحد بيرجع للعنوان العادي (مش سطرين)
+        let t = title_sentence(&json!({
+            "types": [{ "quantity": "2", "animal": "خروف", "purpose": "صدقة" }],
+            "intention": "تفريج الكرب",
+            "animal": "خروف",
+            "quantity": "2",
+            "purpose": "صدقة",
+            "donors": [{ "name": "أحمد محمد" }],
+        }));
+        assert!(!t.contains('\n'), "{t}");
+    }
 }

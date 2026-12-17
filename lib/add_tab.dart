@@ -246,35 +246,37 @@ class AddTabState extends State<AddTab> {
     setState(() => _typeRows.removeAt(i));
   }
 
-  /// سجلات الطباعة: السجل الأساسي + نسخة لكل صف نوع بعدده ونوعه وغرضه.
-  List<Map<String, dynamic>> _typeRecords() {
+  /// سجل واحد فيه كل الأنواع — الكارت بيطلع ورقة واحدة بعنوان سطرين
+  /// (الأعداد والأنواع / الغرض والنية) والمحرك هو اللي بيبني العنوان.
+  Map<String, dynamic>? _typeRecord() {
     final base = _collectRecord();
-    if (base == null) return const [];
-    final out = <Map<String, dynamic>>[base];
-    final stamp = DateTime.now().toIso8601String().split(".").first;
-    for (final row in _typeRows) {
-      final rec = Map<String, dynamic>.from(base);
-      rec["quantity"] = row["quantity"] ?? base["quantity"];
-      rec["animal"] = row["animal"] ?? base["animal"];
-      rec["purpose"] = row["purpose"] ?? base["purpose"];
-      rec["code"] = "";
-      rec["timestamp"] = stamp;
-      out.add(rec);
-    }
-    return out;
+    if (base == null) return null;
+    final types = <Map<String, String>>[
+      {
+        "quantity": str_(base["quantity"]).isEmpty ? "1" : str_(base["quantity"]),
+        "animal": str_(base["animal"]),
+        "purpose": str_(base["purpose"]),
+      },
+      ..._typeRows.map((row) => <String, String>{
+            "quantity": (row["quantity"] ?? "1"),
+            "animal": row["animal"] ?? kDhabaihDefaultAnimal,
+            "purpose": row["purpose"] ?? kDhabaihDefaultPurpose,
+          }),
+    ];
+    final rec = Map<String, dynamic>.from(base);
+    rec["types"] = types;
+    return rec;
   }
 
   /// طباعة كل الأنواع في ملف PDF واحد — من غير ما يتسجل أي سجل في «السجل».
   Future<void> _printTypes() async {
-    final recs = _typeRecords();
-    if (recs.isEmpty) return;
+    final rec = _typeRecord();
+    if (rec == null) return;
     try {
-      Uint8List? bytes = await renderWithRust(recs);
+      Uint8List? bytes = await renderWithRust([rec]);
       if (bytes == null) {
         final builder = await loadPdfBuilder();
-        for (final rec in recs) {
-          builder.addRecord(rec);
-        }
+        builder.addRecord(rec);
         bytes = await builder.save();
       }
       final dir = await getApplicationDocumentsDirectory();
@@ -285,7 +287,7 @@ class AddTabState extends State<AddTab> {
       final path = "${dir.path}/$name";
       await File(path).writeAsBytes(bytes, flush: true);
       await Share.shareXFiles(
-          [XFile(path)], text: "ملف طباعة ${recs.length} أنواع من الذبائح");
+          [XFile(path)], text: "ملف طباعة الذبائح");
     } catch (e) {
       _snack("تعذر تجهيز ملف الطباعة: $e", error: true);
     }
