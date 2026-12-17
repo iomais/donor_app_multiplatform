@@ -34,7 +34,7 @@ fn header_matches_python() {
     let mut bad = 0;
     for c in &f.header {
         let mut notes: Vec<String> = Vec::new();
-        let (cat, coop, _from_batch) = parse_record_header(&c.lines, &s, &mut notes);
+        let (cat, coop, _from_batch, _from_text) = parse_record_header(&c.lines, &s, &mut notes);
         if cat != c.cat || coop != c.coop || notes != c.notes {
             bad += 1;
             eprintln!(
@@ -80,7 +80,7 @@ fn batch_settings(agent: &str, coop: Option<&str>) -> ParseSettings {
 fn batch_agent_fills_headerless_record() {
     let s = batch_settings("أضاحي النبيلة", None);
     let mut notes: Vec<String> = Vec::new();
-    let (cat, coop, from_batch) = parse_record_header(&[], &s, &mut notes);
+    let (cat, coop, from_batch, _from_text) = parse_record_header(&[], &s, &mut notes);
     assert_eq!(cat, "أضاحي النبيلة");
     // التعاون الافتراضي بتاع الوكيل من القوايم
     assert_eq!(coop, "مؤسسة النبيلة");
@@ -92,7 +92,7 @@ fn batch_agent_keeps_message_header() {
     let s = batch_settings("أضاحي النبيلة", None);
     let mut notes: Vec<String> = Vec::new();
     let lines = vec!["بالتعاون مع مؤسسة الخير".to_string()];
-    let (cat, coop, from_batch) = parse_record_header(&lines, &s, &mut notes);
+    let (cat, coop, from_batch, _from_text) = parse_record_header(&lines, &s, &mut notes);
     assert_eq!(coop, "مؤسسة الخير");
     assert_eq!(cat, ParseSettings::default().default_category);
     assert!(!from_batch);
@@ -102,7 +102,7 @@ fn batch_agent_keeps_message_header() {
 fn no_batch_agent_keeps_old_behaviour() {
     let s = ParseSettings::default();
     let mut notes: Vec<String> = Vec::new();
-    let (cat, coop, from_batch) = parse_record_header(&[], &s, &mut notes);
+    let (cat, coop, from_batch, _from_text) = parse_record_header(&[], &s, &mut notes);
     assert_eq!(cat, ParseSettings::default().default_category);
     assert_eq!(coop, "");
     assert!(!from_batch);
@@ -132,7 +132,7 @@ fn explicit_empty_coop_beats_agent_default() {
     // المستخدم اختار «— من غير —» بنفسه: السطر بيتشال حتى لو الوكيل ليه افتراضي
     let s = batch_settings("أضاحي النبيلة", Some(""));
     let mut notes: Vec<String> = Vec::new();
-    let (cat, coop, from_batch) = parse_record_header(&[], &s, &mut notes);
+    let (cat, coop, from_batch, _from_text) = parse_record_header(&[], &s, &mut notes);
     assert_eq!(cat, "أضاحي النبيلة");
     assert_eq!(coop, "");
     assert!(from_batch);
@@ -142,7 +142,7 @@ fn explicit_empty_coop_beats_agent_default() {
 fn explicit_coop_is_used_as_is() {
     let s = batch_settings("أضاحي النبيلة", Some("مدرسة البيان"));
     let mut notes: Vec<String> = Vec::new();
-    let (_, coop, _) = parse_record_header(&[], &s, &mut notes);
+    let (_, coop, _, _) = parse_record_header(&[], &s, &mut notes);
     assert_eq!(coop, "مدرسة البيان");
 }
 

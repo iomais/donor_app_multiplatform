@@ -505,10 +505,36 @@ class _HomeTabState extends State<HomeTab> {
                           ...() {
                             final lines = approvalCardLines(rec);
                             final tail = <Widget>[
+                              // أسباب المراجعة: علامة «راجع» + سطر صغير لكل سبب
+                              // (مش بتمنع الاعتماد)
                               if (flags.isNotEmpty) ...[
                                 const Divider(),
-                                ...flags.map((f) => Text('⚠ $f',
-                                    style: const TextStyle(color: Colors.orange))),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 9, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFF4D6),
+                                    border:
+                                        Border.all(color: const Color(0xFFF0DCAE)),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: const Text(
+                                    "راجع",
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF8A5A00)),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                ...flags.map((f) => Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text(f,
+                                          style: const TextStyle(
+                                              fontSize: 11.5,
+                                              height: 1.7,
+                                              color: Color(0xFF8A6A2F))),
+                                    )),
                               ],
                             ];
                             final all = [...lines, ...tail];

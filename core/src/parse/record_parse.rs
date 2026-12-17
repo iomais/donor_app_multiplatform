@@ -157,8 +157,20 @@ pub fn parse_record(
         }
     }
 
-    let (category, coop, agent_from_batch) =
+    let (category, coop, agent_from_batch, agent_from_text) =
         parse_record_header(&pre_lines, settings, &mut ctx.notes);
+    // الوكيل اللي مش متقرأ من ترويسة الرسالة = تخمين، لازم سبب مراجعة
+    if agent_from_batch {
+        ctx.flags.push(format!(
+            "الوكيل «{}» اتحط من اختيار الباتش، مش مكتوب في ترويسة الرسالة - راجعه",
+            category
+        ));
+    } else if !agent_from_text {
+        ctx.flags.push(format!(
+            "مفيش ترويسة وكيل في الرسالة — الوكيل اتحط «{}» افتراضيًا - راجعه",
+            category
+        ));
+    }
 
     // ---------- سطر البداية ----------
     let st = parse_start(start_line);

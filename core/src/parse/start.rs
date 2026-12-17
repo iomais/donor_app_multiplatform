@@ -17,6 +17,8 @@ pub struct StartLine {
     pub fida: bool,
     pub eat_default: bool,
     pub animal_defaulted: bool,
+    /// العدد مش مكتوب في الرسالة (اتحط 1 افتراضيًا).
+    pub count_defaulted: bool,
 }
 
 fn is_match(rx: &Regex, s: &str) -> bool {
@@ -82,7 +84,12 @@ fn arabic_digit(ch: char) -> Option<i64> {
 }
 
 pub fn parse_start(line: &str) -> StartLine {
-    let mut out = StartLine { count: 1, animal_defaulted: true, ..Default::default() };
+    let mut out = StartLine {
+        count: 1,
+        animal_defaulted: true,
+        count_defaulted: true,
+        ..Default::default()
+    };
     let mut raw = line.to_string();
     let keycap = find(regexes::keycap_re(), line);
     let mut had_keycap = false;
@@ -90,6 +97,7 @@ pub fn parse_start(line: &str) -> StartLine {
         had_keycap = true;
         let digit: String = line[ks..ke].chars().filter(|c| arabic_digit(*c).is_some()).collect();
         out.count = digit.chars().next().and_then(arabic_digit).unwrap_or(1);
+        out.count_defaulted = false;
         raw = regexes::keycap_re().replace_all(line, " ").into_owned();
         if let Some(rx) = regexes::cached(r"^\s*((?:[0-9\u{0660}-\u{0669}]\u{fe0f}?\u{20e3}\s*)+)") {
             if let Ok(Some(c)) = rx.captures(line) {
@@ -106,6 +114,7 @@ pub fn parse_start(line: &str) -> StartLine {
                             digits
                         };
                         out.count = ordered.parse::<i64>().unwrap_or(out.count);
+        out.count_defaulted = false;
                     }
                 }
             }
@@ -114,6 +123,7 @@ pub fn parse_start(line: &str) -> StartLine {
         if let Ok(Some(c)) = rx.captures(line) {
             if let Some(m) = c.get(1) {
                 out.count = m.as_str().parse::<i64>().unwrap_or(1);
+        out.count_defaulted = false;
             }
             if let Some(m) = c.get(0) {
                 raw = line[m.end()..].to_string();
@@ -136,11 +146,13 @@ pub fn parse_start(line: &str) -> StartLine {
         if let Some(g) = c.get(0) {
             if full(regexes::animal_dual_re(), g.as_str()) && out.count == 1 && !had_keycap {
                 out.count = 2;
+        out.count_defaulted = false;
             }
             if let Some(rx) = regexes::cached(r"^\s+([0-9\u{0660}-\u{0669}]{1,3})(?![0-9\u{0660}-\u{0669}])") {
                 if let Ok(Some(mc)) = rx.captures(&nl[g.end()..]) {
                     if let Some(num) = mc.get(1) {
                         out.count = num.as_str().parse::<i64>().unwrap_or(out.count);
+        out.count_defaulted = false;
                         typo_spans.push((g.end() + num.start(), g.end() + num.end()));
                     }
                 }

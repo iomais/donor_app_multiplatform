@@ -43,7 +43,13 @@ fn lkull_man_closes_the_intention_and_keeps_donors() {
         vec!["شفاء لا يغادر سقما والحفظ من كل سوء، والدعاء لهما كثيرا"],
         "الملاحظات مش زي المتوقع"
     );
-    assert!(r.flags.is_empty(), "مفيش داعي لتنبيه مراجعة: {:?}", r.flags);
+    // تنبيه النوع من قايمة الأسماء مقصود (مش موجود في الرسالة)، والباقي مفيش
+    let other: Vec<&String> = r
+        .flags
+        .iter()
+        .filter(|f| !(f.starts_with("النوع «") && f.contains("قايمة الأسماء")))
+        .collect();
+    assert!(other.is_empty(), "مفيش داعي لتنبيه مراجعة: {:?}", other);
 }
 
 #[test]

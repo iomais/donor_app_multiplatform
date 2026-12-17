@@ -400,6 +400,15 @@ pub fn apply_title_agreement(donors: &mut Vec<Donor>, flags: &mut Vec<String>, m
             }
         }
         if !g.is_empty() {
+            // النوع من قايمة الأسماء (مش مكتوب في الرسالة ولا في اللقب) = تخمين
+            let title_hint = super::donor_extra::gender_hint(&d.title1, &d.title2);
+            if title_hint.is_empty() {
+                let n = d.name.clone();
+                flags.push(format!(
+                    "النوع «{}» اتحدد من قايمة الأسماء للاسم «{}» (مش مكتوب في الرسالة) - راجعه",
+                    g, n
+                ));
+            }
             d.hint = g.clone();
         }
         let t1n = norm(&d.title1).trim().to_string();
@@ -679,6 +688,9 @@ pub fn finalize_record_donors(
             "فيه أكتر من غرض ({}) - اتاخد الأول",
             st.purposes.join(" / ")
         ));
+    }
+    if st.count_defaulted {
+        flags.push("العدد مش متقرأ من الرسالة — اتحط 1 افتراضيًا - راجعه".to_string());
     }
     if st.animal.is_empty() {
         flags.push("النوع مش واضح".to_string());

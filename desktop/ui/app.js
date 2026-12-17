@@ -582,6 +582,26 @@ function toggleSelectAll() {
   renderRecords();
 }
 
+// أسباب المراجعة في جدول السجل: الحالة نفسها «مراجعة» (وكل الأسباب في title
+// بتاعها)، وأول سبب في سطر صغير تحت اسم المتبرع — من غير أي اسم تاني.
+function recordReviewFlags(rec) {
+  return (Array.isArray(rec && rec.flags) ? rec.flags : [])
+    .map((x) => String(x || '').trim())
+    .filter(Boolean);
+}
+
+function reviewRowTitle(rec) {
+  const flags = recordReviewFlags(rec);
+  if (!flags.length) return '';
+  return ' title="' + escapeHtml(flags.join('\n')) + '"';
+}
+
+function reviewRowLine(rec) {
+  const flags = recordReviewFlags(rec);
+  if (!flags.length) return '';
+  return '<div class="row-review-line">' + escapeHtml(flags[0]) + '</div>';
+}
+
 function renderRecords() {
   pruneSelection();
   const rows = filteredRecords();
@@ -624,8 +644,8 @@ function renderRecords() {
       <td class="code">${escapeHtml(rec.code || '—')}</td>
       <td>${escapeHtml(animalType(rec))}</td>
       <td class="num">${quantityOf(rec)}</td>
-      <td class="people">${escapeHtml(peopleOf(rec))}</td>
-      <td><span class="status ${statusClass(status)}">${status}</span></td>
+      <td class="people">${escapeHtml(peopleOf(rec))}${reviewRowLine(rec)}</td>
+      <td><span class="status ${statusClass(status)}"${reviewRowTitle(rec)}>${status}</span></td>
       <td>
         <div class="row-actions">
           <button class="icon-btn" data-act="edit" title="تعديل">✎</button>
@@ -2137,6 +2157,9 @@ function approveDonorCopy(rec) {
   const copy = Object.assign({}, rec);
   delete copy.code;
   delete copy.hint;
+  // أي سجل عليه سبب مراجعة بيتحفظ بحالة «مراجعة» (نفس قاعدة الأندرويد)،
+  // والباقي «معتمد» — وفلتر «مراجعة» في تبويب السجل بيلقطه على طول.
+  copy.status = (Array.isArray(copy.flags) ? copy.flags : []).length ? 'مراجعة' : 'معتمد';
   const learned = [];
   copy.donors = (Array.isArray(copy.donors) ? copy.donors : []).map((d) => {
     const g = genderOf(d) || String((d && d.gender) || '').trim();
@@ -2255,6 +2278,18 @@ function donorsBlock(rec) {
 function notesLines(rec) {
   const body = rec && rec.body_text ? String(rec.body_text) : '';
   return body.split('\n').map((x) => x.trim()).filter(Boolean);
+}
+
+// أسباب المراجعة: كل قيمة المحلل خمّنها بدل ما يقراها من الرسالة بتطلع هنا —
+// علامة «راجع» + سطر صغير لكل سبب. مش بتمنع الاعتماد.
+function reviewBlock(rec) {
+  const flags = (Array.isArray(rec.flags) ? rec.flags : [])
+    .map((x) => String(x || '').trim())
+    .filter(Boolean);
+  if (!flags.length) return '';
+  return '<div class="msg-review"><span class="review-badge">راجع</span>' +
+    flags.map((f) => '<p class="review-line">' + escapeHtml(f) + '</p>').join('') +
+    '</div>';
 }
 
 function notesBlock(rec) {
@@ -2421,6 +2456,7 @@ function renderApproveMessages() {
       <p class="msg-title-line">${escapeHtml(recordTitleSentence(m.rec || {}))}</p>
       ${donorsBlock(m.rec || {})}
       ${notesBlock(m.rec || {})}
+      ${reviewBlock(m.rec || {})}
       <div class="msg-actions">
         <span class="msg-slaughter">${escapeHtml(slaughterText(m.rec || {}))}</span>
         <span class="msg-actions-btns">

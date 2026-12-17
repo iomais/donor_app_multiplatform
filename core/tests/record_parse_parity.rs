@@ -86,7 +86,7 @@ fn record_parse_matches_python() {
         let got_j = serde_json::json!({
             "category": got.category, "coop": got.coop, "quantity": got.quantity,
             "animal": got.animal, "purpose": got.purpose, "intention": got.intention,
-            "donors": gd, "notes": got.notes, "flags": got.flags,
+            "donors": gd, "notes": got.notes, "flags": strip_new_flags(&got.flags),
         });
         let want_j = serde_json::json!({
             "category": c.expect.category, "coop": c.expect.coop, "quantity": c.expect.quantity,
@@ -101,4 +101,17 @@ fn record_parse_matches_python() {
         }
     }
     assert!(fails.is_empty(), "{} mismatches:\n{}", fails.len(), fails.join("\n\n"));
+}
+
+/// تنبيهات المراجعة اللي اتضافت بعد النسخة الأصلية (مش في فيكستشر البايثون):
+/// الوكيل من الباتش/الافتراضي، النوع من قايمة الأسماء، والعدد الافتراضي.
+fn is_new_review_flag(f: &str) -> bool {
+    (f.starts_with("النوع «") && f.contains("قايمة الأسماء"))
+        || f.starts_with("مفيش ترويسة وكيل")
+        || (f.starts_with("الوكيل «") && f.contains("اختيار الباتش"))
+        || f.starts_with("العدد مش متقرأ")
+}
+
+fn strip_new_flags(flags: &[String]) -> Vec<String> {
+    flags.iter().filter(|f| !is_new_review_flag(f)).cloned().collect()
 }

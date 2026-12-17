@@ -63,7 +63,7 @@ fn jrec(r: &donor_core::parse::all::Record) -> serde_json::Value {
     serde_json::json!({
         "no": r.no, "animal": r.animal, "purpose": r.purpose, "quantity": r.quantity,
         "category": r.category, "coop": r.coop, "intention": r.intention,
-        "notes": r.notes, "flags": r.flags,
+        "notes": r.notes, "flags": strip_new_flags(&r.flags),
         "donors": r.donors.iter().map(|d| serde_json::json!({
             "title1": d.title1, "title2": d.title2, "name": d.name,
             "gender": d.gender, "hint": d.hint,
@@ -96,7 +96,7 @@ fn parse_all_matches_python() {
         let gx: Vec<serde_json::Value> = got
             .excluded
             .iter()
-            .map(|r| serde_json::json!({"animal": r.animal, "purpose": r.purpose, "flags": r.flags}))
+            .map(|r| serde_json::json!({"animal": r.animal, "purpose": r.purpose, "flags": strip_new_flags(&r.flags)}))
             .collect();
         let wx: Vec<serde_json::Value> = c
             .excluded
@@ -113,4 +113,17 @@ fn parse_all_matches_python() {
         }
     }
     assert!(fails.is_empty(), "{} mismatches:\n{}", fails.len(), fails.join("\n"));
+}
+
+/// تنبيهات المراجعة اللي اتضافت بعد النسخة الأصلية (مش في فيكستشر البايثون):
+/// الوكيل من الباتش/الافتراضي، النوع من قايمة الأسماء، والعدد الافتراضي.
+fn is_new_review_flag(f: &str) -> bool {
+    (f.starts_with("النوع «") && f.contains("قايمة الأسماء"))
+        || f.starts_with("مفيش ترويسة وكيل")
+        || (f.starts_with("الوكيل «") && f.contains("اختيار الباتش"))
+        || f.starts_with("العدد مش متقرأ")
+}
+
+fn strip_new_flags(flags: &[String]) -> Vec<String> {
+    flags.iter().filter(|f| !is_new_review_flag(f)).cloned().collect()
 }

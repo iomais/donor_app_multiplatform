@@ -42,9 +42,23 @@ fn gender_matches_python() {
         }).collect();
         let mut flags: Vec<String> = Vec::new();
         apply_title_agreement(&mut ds, &mut flags, &m);
+        let flags = strip_new_flags(&flags);
         let got: Vec<(String, String, String)> = ds.iter().map(|d| (d.name.clone(), d.title1.clone(), d.title2.clone())).collect();
         let want: Vec<(String, String, String)> = c.out.iter().map(|d| (d.name.clone(), d.title1.clone(), d.title2.clone())).collect();
         if got != want || flags != c.flags { bad += 1; eprintln!("agree want ({:?},{:?}) got ({:?},{:?})", want, c.flags, got, flags); }
     }
     assert_eq!(bad, 0, "{} حالات مختلفة", bad);
+}
+
+/// تنبيهات المراجعة اللي اتضافت بعد النسخة الأصلية (مش في فيكستشر البايثون):
+/// الوكيل من الباتش/الافتراضي، النوع من قايمة الأسماء، والعدد الافتراضي.
+fn is_new_review_flag(f: &str) -> bool {
+    (f.starts_with("النوع «") && f.contains("قايمة الأسماء"))
+        || f.starts_with("مفيش ترويسة وكيل")
+        || (f.starts_with("الوكيل «") && f.contains("اختيار الباتش"))
+        || f.starts_with("العدد مش متقرأ")
+}
+
+fn strip_new_flags(flags: &[String]) -> Vec<String> {
+    flags.iter().filter(|f| !is_new_review_flag(f)).cloned().collect()
 }

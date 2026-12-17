@@ -92,6 +92,7 @@ fn finalize_matches_python() {
             .iter()
             .map(|d| (d.name.clone(), d.title1.clone(), d.title2.clone(), d.intention.clone(), d.rahma.clone()))
             .collect();
+        let flags = strip_new_flags(&flags);
         if snap(&donors) != want || notes != c.out_notes || flags != c.flags {
             bad += 1;
             eprintln!(
@@ -101,4 +102,17 @@ fn finalize_matches_python() {
         }
     }
     assert_eq!(bad, 0, "{} حالات مختلفة", bad);
+}
+
+/// تنبيهات المراجعة اللي اتضافت بعد النسخة الأصلية (مش في فيكستشر البايثون):
+/// الوكيل من الباتش/الافتراضي، النوع من قايمة الأسماء، والعدد الافتراضي.
+fn is_new_review_flag(f: &str) -> bool {
+    (f.starts_with("النوع «") && f.contains("قايمة الأسماء"))
+        || f.starts_with("مفيش ترويسة وكيل")
+        || (f.starts_with("الوكيل «") && f.contains("اختيار الباتش"))
+        || f.starts_with("العدد مش متقرأ")
+}
+
+fn strip_new_flags(flags: &[String]) -> Vec<String> {
+    flags.iter().filter(|f| !is_new_review_flag(f)).cloned().collect()
 }

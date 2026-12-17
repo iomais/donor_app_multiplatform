@@ -213,11 +213,12 @@ fn tidy_coop(coop: &str) -> String {
 
 /// استخراج الفئة والتعاون من مقدمة السجل، مع ملاحظات المكان.
 /// القيمة التالتة = الترويسة اتضافت من وكيل الباتش المختار (مش من نص الرسالة).
+/// الرابعة = فيه ترويسة (وكيل/تعاون/مؤسسة) مكتوبة في الرسالة نفسها.
 pub fn parse_record_header(
     pre_lines: &[String],
     settings: &ParseSettings,
     notes: &mut Vec<String>,
-) -> (String, String, bool) {
+) -> (String, String, bool, bool) {
     let mut category = settings.default_category.clone();
     let (cat_text, mut coop, coop_used) = resolve_pre(pre_lines);
     // ترويسة من نص الرسالة نفسها؟ (تعاون / وكيل معروف / رقم وكيل / مؤسسة)
@@ -316,5 +317,5 @@ pub fn parse_record_header(
         category = "ذبائح نور البخاري".to_string();
     }
     let _ = (&is_coop_text, &tidy_side);
-    (category, coop, from_batch)
+    (category, coop, from_batch, from_text)
 }
