@@ -1500,11 +1500,12 @@ async function printAddTypes() {
 // شيب الحالة + تحويل زر الحفظ لطباعة لما يبقى فيه أكتر من نوع
 function syncAddTypeUi() {
   const multi = isMultiType();
-  // تعدد الأنواع متاح في وضع «ذبائح» بس — في «أضاحي» الزرار مقفول والشيب بيختفي
+  // تعدد الأنواع متاح في وضع «ذبائح» بس — في «أضاحي» زر الإضافة مقفول والشيب بيفضل ظاهر
   const adahi = state.mode === MODE_ADAHI;
   const badge = el('count-badge');
   if (badge) {
-    badge.style.display = adahi ? 'none' : '';
+    // الشيب ظاهر دايماً في الوضعين — في الأضاحي بيبقى حالة واحدة
+    badge.style.display = '';
     badge.classList.toggle('multi', multi);
     badge.classList.toggle('single', !multi);
     const txt = el('count-text');

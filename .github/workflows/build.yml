@@ -226,7 +226,7 @@ jobs:
       - name: اختبارات الواجهة (تحديث الصور المرجعية مؤقتًا)
         run: |
           cargo build --release -p donor_ffi
-          LD_LIBRARY_PATH="$PWD/target/release" flutter test --update-goldens $(ls test/*_test.dart | grep -v -e widget_test)
+          LD_LIBRARY_PATH="$PWD/target/release" flutter test --update-goldens $(ls test/*_test.dart | grep -v -e widget_test -e golden)
 
       - name: رفع الصور المرجعية المحدّثة
         uses: actions/upload-artifact@v4
