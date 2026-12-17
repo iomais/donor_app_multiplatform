@@ -1,8 +1,14 @@
 // تبويب "إضافة": إدخال/تعديل سجل يدويًا — منقول من نموذج الإدخال في donor_patched8.
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'engine/engine.dart';
+import 'pdf_font_assets.dart';
 import 'undo.dart';
 
 const String kModeDhabaih = "dhabaih";
@@ -42,6 +48,13 @@ class AddTabState extends State<AddTab> {
   final List<DonorRow> _donors = [DonorRow()];
   int? _editIndex;
   int _formVersion = 0;
+  // الحقول الناقصة من آخر محاولة حفظ — بتظهر في سطر فوق زر الحفظ
+  List<String> _missing = const [];
+
+  // تعدد الأنواع: صفوف إضافية للعدد/النوع/الغرض. لو فيه صف إضافي واحد على الأقل
+  // الحفظ بيتقفل والزرار بيتحول لـ«طباعة» — والسجل ما بيتسجلش في «السجل».
+  final List<Map<String, String>> _typeRows = [];
+  bool get _isMultiType => _typeRows.isNotEmpty;
 
   // اختيارات وضع الأضاحي بتفضل طوال الجلسة
   String _adahiSessionCategory = "";
@@ -181,6 +194,7 @@ class AddTabState extends State<AddTab> {
           return row;
         }));
       if (_donors.isEmpty) _donors.add(DonorRow());
+      _typeRows.clear();
       _formVersion++;
     });
   }
@@ -192,6 +206,8 @@ class AddTabState extends State<AddTab> {
       _intention = "";
       _title1 = "";
       _bodyText = "";
+      _missing = const [];
+      _typeRows.clear();
       _donors
         ..clear()
         ..add(DonorRow());
@@ -205,6 +221,170 @@ class AddTabState extends State<AddTab> {
       content: Text(msg),
       backgroundColor: error ? Colors.red.shade700 : null,
     ));
+  }
+
+  // ===== تعدد الأنواع =====
+  void _addTypeRow() {
+    final last = _typeRows.isEmpty
+        ? <String, String>{
+            "quantity": _quantity,
+            "animal": _animal,
+            "purpose": _purpose,
+          }
+        : _typeRows.last;
+    setState(() {
+      _typeRows.add(<String, String>{
+        "quantity": last["quantity"] ?? "1",
+        "animal": last["animal"] ?? kDhabaihDefaultAnimal,
+        "purpose": last["purpose"] ?? kDhabaihDefaultPurpose,
+      });
+    });
+  }
+
+  void _removeTypeRow(int i) {
+    if (i < 0 || i >= _typeRows.length) return;
+    setState(() => _typeRows.removeAt(i));
+  }
+
+  /// سجلات الطباعة: السجل الأساسي + نسخة لكل صف نوع بعدده ونوعه وغرضه.
+  List<Map<String, dynamic>> _typeRecords() {
+    final base = _collectRecord();
+    if (base == null) return const [];
+    final out = <Map<String, dynamic>>[base];
+    final stamp = DateTime.now().toIso8601String().split(".").first;
+    for (final row in _typeRows) {
+      final rec = Map<String, dynamic>.from(base);
+      rec["quantity"] = row["quantity"] ?? base["quantity"];
+      rec["animal"] = row["animal"] ?? base["animal"];
+      rec["purpose"] = row["purpose"] ?? base["purpose"];
+      rec["code"] = "";
+      rec["timestamp"] = stamp;
+      out.add(rec);
+    }
+    return out;
+  }
+
+  /// طباعة كل الأنواع في ملف PDF واحد — من غير ما يتسجل أي سجل في «السجل».
+  Future<void> _printTypes() async {
+    final recs = _typeRecords();
+    if (recs.isEmpty) return;
+    try {
+      Uint8List? bytes = await renderWithRust(recs);
+      if (bytes == null) {
+        final builder = await loadPdfBuilder();
+        for (final rec in recs) {
+          builder.addRecord(rec);
+        }
+        bytes = await builder.save();
+      }
+      final dir = await getApplicationDocumentsDirectory();
+      final now = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, "0");
+      final name =
+          "طباعة_ذبائح_${now.year}-${two(now.month)}-${two(now.day)}_${two(now.hour)}-${two(now.minute)}-${two(now.second)}.pdf";
+      final path = "${dir.path}/$name";
+      await File(path).writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles(
+          [XFile(path)], text: "ملف طباعة ${recs.length} أنواع من الذبائح");
+    } catch (e) {
+      _snack("تعذر تجهيز ملف الطباعة: $e", error: true);
+    }
+  }
+
+  /// شيب الحالة: «ذبيحة موحدة» أخضر لصف واحد، «متعدد الذبائح» كهرماني لأكتر.
+  Widget _countBadge() {
+    final multi = _isMultiType;
+    final color = multi ? const Color(0xFFE0A32E) : const Color(0xFF176B43);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: multi ? const Color(0xFFFDF0D5) : const Color(0xFFE3F3E9),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            multi ? "متعدد الذبائح" : "ذبيحة موحدة",
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: multi ? const Color(0xFF8A5A00) : const Color(0xFF125633),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// خط منقط خفيف (نفس اللي قبل «بيانات المتبرعين» على سطح المكتب).
+  Widget _dashedLine() {
+    return LayoutBuilder(builder: (context, box) {
+      final n = (box.maxWidth / 9).floor().clamp(1, 400);
+      return Row(
+        children: List.generate(
+          n,
+          (_) => Container(
+            width: 5,
+            height: 1,
+            color: const Color(0xFFD9E1EA),
+            margin: const EdgeInsets.only(left: 4),
+          ),
+        ),
+      );
+    });
+  }
+
+  /// صف العدد + النوع + الغرض — مستخدم للصف الأساسي وللصفوف الإضافية.
+  Widget _typeRowFields({
+    required String quantity,
+    required String animal,
+    required String purpose,
+    required ValueChanged<String> onAnimal,
+    required ValueChanged<String> onPurpose,
+    required ValueChanged<String> onQuantity,
+    VoidCallback? onZero,
+    Widget? trailing,
+  }) {
+    return Row(
+      children: [
+        Expanded(child: _combo("النوع", animal, _animals, onAnimal)),
+        const SizedBox(width: 8),
+        Expanded(child: _combo("الغرض", purpose, _purposes, onPurpose)),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 90,
+          // عداد باللمس: لمسة = +1، لمسة مطولة = يرجع لـ 1 (العدد مينفعش يكون صفر)
+          child: GestureDetector(
+            onTap: () {
+              final q = (_parseIntAr(quantity) ?? 0) + 1;
+              onQuantity((q > 999 ? 999 : q).toString());
+            },
+            onLongPress: onZero,
+            child: InputDecorator(
+              decoration: _dec("العدد"),
+              child: Text(
+                quantity,
+                textAlign: TextAlign.center,
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 4),
+          trailing,
+        ],
+      ],
+    );
   }
 
   /// يقبل الأرقام العربية (٢ = 2) زي int() في بايثون.
@@ -231,6 +411,27 @@ class AddTabState extends State<AddTab> {
       total += _parseIntAr(_donors[i].sook) ?? 0;
     }
     return total;
+  }
+
+  // الحقول الإلزامية عند الحفظ — نفس قايمة شرط الاعتماد: الوكيل، العدد، النوع،
+  // الغرض، اسم المتبرع، ونوعه. بترجع أسماء اللي ناقص بس.
+  List<String> _missingFields() {
+    final out = <String>[];
+    if (_category.trim().isEmpty) out.add("الوكيل");
+    final qty = _parseIntAr(_quantity) ?? -1;
+    if (qty < 1 || qty > 999) out.add("العدد");
+    if (_animal.trim().isEmpty) out.add("نوع الذبيحة");
+    if (_purpose.trim().isEmpty) out.add("الغرض");
+    if (_donors.isEmpty) {
+      out.add("المتبرعين");
+    } else {
+      for (var i = 0; i < _donors.length; i++) {
+        final who = _donors.length > 1 ? "المتبرع ${i + 1}" : "المتبرع";
+        if (_donors[i].name.trim().isEmpty) out.add("اسم $who");
+        if (_donors[i].gender.trim().isEmpty) out.add("نوع $who");
+      }
+    }
+    return out;
   }
 
   Map<String, dynamic>? _collectRecord() {
@@ -298,6 +499,12 @@ class AddTabState extends State<AddTab> {
   }
 
   Future<void> _save() async {
+    final missing = _missingFields();
+    if (missing.isNotEmpty) {
+      setState(() => _missing = missing);
+      return;
+    }
+    setState(() => _missing = const []);
     final record = _collectRecord();
     if (record == null) return;
 
@@ -435,6 +642,8 @@ class AddTabState extends State<AddTab> {
                       ],
                     ),
                   ),
+                  _countBadge(),
+                  const SizedBox(width: 8),
                   _ModeToggle(
                     mode: _mode,
                     onChanged: _setMode,
@@ -454,10 +663,28 @@ class AddTabState extends State<AddTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text("بيانات الذبيحة الأساسية",
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF173B59))),
+                          Row(
+                            children: [
+                              const Text("بيانات الذبيحة",
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF173B59))),
+                              const Spacer(),
+                              TextButton.icon(
+                                onPressed: _addTypeRow,
+                                icon: const Icon(Icons.add, size: 16),
+                                label: const Text("إضافة ذبيحة"),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: const Color(0xFF173B59),
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 8),
+                                  minimumSize: const Size(0, 34),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          _dashedLine(),
                           const SizedBox(height: 8),
                           _combo("الوكيل", _category, _categories, (v) {
                             setState(() {
@@ -475,48 +702,48 @@ class AddTabState extends State<AddTab> {
                             _trackAdahiSession();
                           }, editable: true),
                           const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _combo("النوع", _animal, _animals, (v) {
-                                  setState(() => _animal = v);
-                                  _trackAdahiSession();
-                                }),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child:
-                                    _combo("الغرض", _purpose, _purposes, (v) {
-                                  setState(() => _purpose = v);
-                                }),
-                              ),
-                              const SizedBox(width: 8),
-                              SizedBox(
-                                width: 90,
-                                // عداد باللمس: لمسة = +1، لمسة مطولة = يرجع لـ 1 (العدد مينفعش يكون صفر)
-                                child: GestureDetector(
-                                  onTap: () => setState(() {
-                                    final q = (_parseIntAr(_quantity) ?? 0) + 1;
-                                    _quantity = (q > 999 ? 999 : q).toString();
-                                  }),
-                                  onLongPress: () {
-                                    setState(() => _quantity = "1");
-                                    _buzzZero();
-                                  },
-                                  child: InputDecorator(
-                                    decoration: _dec("العدد"),
-                                    child: Text(
-                                      _quantity,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
+                          _typeRowFields(
+                            quantity: _quantity,
+                            animal: _animal,
+                            purpose: _purpose,
+                            onAnimal: (v) {
+                              setState(() => _animal = v);
+                              _trackAdahiSession();
+                            },
+                            onPurpose: (v) => setState(() => _purpose = v),
+                            onQuantity: (v) => setState(() => _quantity = v),
+                            onZero: () {
+                              setState(() => _quantity = "1");
+                              _buzzZero();
+                            },
                           ),
+                          for (var i = 0; i < _typeRows.length; i++) ...[
+                            const SizedBox(height: 8),
+                            _typeRowFields(
+                              quantity: _typeRows[i]["quantity"] ?? "1",
+                              animal: _typeRows[i]["animal"] ??
+                                  kDhabaihDefaultAnimal,
+                              purpose: _typeRows[i]["purpose"] ??
+                                  kDhabaihDefaultPurpose,
+                              onAnimal: (v) =>
+                                  setState(() => _typeRows[i]["animal"] = v),
+                              onPurpose: (v) =>
+                                  setState(() => _typeRows[i]["purpose"] = v),
+                              onQuantity: (v) =>
+                                  setState(() => _typeRows[i]["quantity"] = v),
+                              onZero: () {
+                                setState(() => _typeRows[i]["quantity"] = "1");
+                                _buzzZero();
+                              },
+                              trailing: IconButton(
+                                tooltip: "حذف الصف",
+                                onPressed: () => _removeTypeRow(i),
+                                icon: const Icon(Icons.close, size: 18),
+                                color: const Color(0xFFA02A12),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           // النية واللقب في صف واحد بنفس العرض (زي الديسكتوب).
                           // النية بتختفي في وضع الأضاحي بنفس حركة خانة الصك:
@@ -649,6 +876,22 @@ class AddTabState extends State<AddTab> {
                 ],
               ),
             ),
+            if (_missing.isNotEmpty)
+              Container(
+                width: double.infinity,
+                color: const Color(0xFFFDF1EE),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                child: Text(
+                  "ينقص للحفظ: ${_missing.join("، ")}",
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: Color(0xFFA02A12),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
             Container(
               color: const Color(0xFFF2F4F7),
               padding: const EdgeInsets.all(10),
@@ -666,17 +909,23 @@ class AddTabState extends State<AddTab> {
                   const Spacer(),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: _editIndex == null
-                          ? const Color(0xFF176B43)
-                          : const Color(0xFF1565C0),
+                      backgroundColor: _isMultiType
+                          ? const Color(0xFF1565C0)
+                          : (_editIndex == null
+                              ? const Color(0xFF176B43)
+                              : const Color(0xFF1565C0)),
                       fixedSize: const Size(96, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
-                    onPressed: _save,
+                    onPressed: _isMultiType ? _printTypes : _save,
                     icon: Icon(
-                        _editIndex == null ? Icons.save : Icons.update,
+                        _isMultiType
+                            ? Icons.print
+                            : (_editIndex == null ? Icons.save : Icons.update),
                         size: 18),
-                    label: Text(_editIndex == null ? "حفظ" : "تحديث"),
+                    label: Text(_isMultiType
+                        ? "طباعة"
+                        : (_editIndex == null ? "حفظ" : "تحديث")),
                   ),
                 ],
               ),

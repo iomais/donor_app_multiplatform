@@ -337,6 +337,8 @@ function setView(view) {
   if (view === 'records') renderRecords();
   if (view === 'add') {
     if (!el('donors-list').children.length) renderDonors();
+    renderAddRows();
+    syncAddTypeUi();
     renderNav();
     renderPreview();
   }
@@ -1120,6 +1122,10 @@ function setMode(mode) {
   if (mode === MODE_ADAHI) el('record-form').intention.value = '';
   if (state.editing) applyModeUi(el('record-form').purpose.value);
   else applyModeDefaults();
+  // تغيير الوضع بيغيّر قوائم النوع/الغرض، فصفوف الأنواع الزيادة بتبدأ من جديد
+  state.addRows = [];
+  renderAddRows();
+  syncAddTypeUi();
   renderPreview();
 }
 
@@ -1275,7 +1281,11 @@ function setSaveButton(label, isUpdate) {
 
 function startEdit(rec) {
   state.editing = rec;
+  // سجل محفوظ = نوع واحد دايمًا؛ صفوف الأنواع الزيادة بتتفضّى عند فتحه للتعديل
+  state.addRows = [];
+  renderAddRows();
   setSaveButton('تحديث', true);
+  syncAddTypeUi();
   state.navSerial = serialOf(rec);
   renderNav();
   state.mode = String(rec.purpose || '').trim() === 'أضحية' ? MODE_ADAHI : MODE_DHABAIH;
@@ -1317,6 +1327,10 @@ function clearForm() {
   state.navSerial = null;
   renderNav();
   el('record-form').reset();
+  showAddMissing([]);
+  state.addRows = [];
+  renderAddRows();
+  syncAddTypeUi();
   const addTitle = el('add-title');
   if (addTitle) addTitle.textContent = 'إضافة ذبيحة';
   renderDonors([]);
@@ -1324,12 +1338,154 @@ function clearForm() {
   renderPreview();
 }
 
+// تبويب «إضافة»: نفس قايمة الاعتماد بالظبط (recordMissingFields)، بس بأسماء حقول الفورم
+const ADD_FIELD_LABELS = { 'التصنيف': 'الوكيل' };
+function addMissingFields(rec) {
+  return recordMissingFields(rec).map((f) => ADD_FIELD_LABELS[f] || f);
+}
+
+// سطر واحد واضح بكل الناقص — مش زرار مقفول ومش رسالة بتطير
+function showAddMissing(list) {
+  const box = el('add-missing');
+  if (!box) return;
+  const items = (list || []).filter(Boolean);
+  box.textContent = items.length ? 'ينقص للحفظ: ' + items.join('، ') : '';
+  box.hidden = items.length === 0;
+}
+
+// ---------- تعدد الأنواع في تبويب «إضافة» ----------
+// كل صف زيادة = نوع تاني بنفس المتبرعين والنية والملاحظات. السجل متعدد الأنواع
+// بيتطبع من الشاشة دي وخلاص: مابيتحفظش، فمابيوصلش تبويب «السجل» ولا مسار الرفع.
+function addRowsList() {
+  if (!Array.isArray(state.addRows)) state.addRows = [];
+  return state.addRows;
+}
+
+function animalOptionsHtml(selected) {
+  const animals = (state.options && state.options.animals) || (DEMO_OPTIONS && DEMO_OPTIONS.animals) || [];
+  return animals.map((a) => '<option' + (a === selected ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('');
+}
+
+function purposeOptionsHtml(selected) {
+  const list = modePurposes(el('purpose-select').value || selected);
+  return list.map((p) => '<option' + (p === selected ? ' selected' : '') + '>' + escapeHtml(p) + '</option>').join('');
+}
+
+function renderAddRows() {
+  const box = el('animal-rows');
+  if (!box) return;
+  box.innerHTML = '';
+  addRowsList().forEach((row, i) => {
+    const div = document.createElement('div');
+    div.className = 'field-row type-row';
+    div.dataset.row = String(i);
+    div.innerHTML =
+      '<label class="field small"><span>العدد</span><input type="number" min="1" max="999" step="1" inputmode="numeric" data-f="quantity" value="' + escapeHtml(row.quantity || '1') + '" /></label>' +
+      '<label class="field"><span>النوع</span><select data-f="animal">' + animalOptionsHtml(row.animal) + '</select></label>' +
+      '<label class="field"><span>الغرض</span><select data-f="purpose">' + purposeOptionsHtml(row.purpose) + '</select></label>' +
+      '<button type="button" class="icon-btn danger type-del" data-del="' + i + '" title="حذف النوع">✕</button>';
+    box.appendChild(div);
+    const read = () => {
+      row.animal = div.querySelector('[data-f="animal"]').value;
+      row.quantity = div.querySelector('[data-f="quantity"]').value.trim() || '1';
+      row.purpose = div.querySelector('[data-f="purpose"]').value;
+    };
+    div.querySelectorAll('[data-f]').forEach((inp) => {
+      inp.addEventListener('input', () => { read(); renderPreview(); });
+      inp.addEventListener('change', () => { read(); renderPreview(); });
+    });
+  });
+}
+
+function addAnimalType() {
+  const f = el('record-form');
+  const list = addRowsList();
+  const last = list.length ? list[list.length - 1] : null;
+  list.push({
+    animal: last ? last.animal : f.animal.value,
+    quantity: last ? (last.quantity || '1') : (f.quantity.value.trim() || '1'),
+    purpose: last ? last.purpose : f.purpose.value,
+  });
+  renderAddRows();
+  syncAddTypeUi();
+  renderPreview();
+}
+
+function removeAnimalType(i) {
+  addRowsList().splice(i, 1);
+  renderAddRows();
+  syncAddTypeUi();
+  renderPreview();
+}
+
+function isMultiType() {
+  return addRowsList().length > 0;
+}
+
+// سجل لكل نوع بنفس المتبرعين — الـPDF بيطبع كارت لكل نوع بعدده
+function addTypeRecords() {
+  const base = formRecord();
+  const recs = [base];
+  addRowsList().forEach((row) => {
+    const copy = JSON.parse(JSON.stringify(base));
+    copy.animal = row.animal;
+    copy.quantity = row.quantity || '1';
+    copy.purpose = row.purpose;
+    recs.push(copy);
+  });
+  return recs;
+}
+
+async function printAddTypes() {
+  const recs = addTypeRecords();
+  if (!recs.length) return;
+  if (demo) {
+    recs.forEach((rec) => printCardBrowser(rec));
+    return;
+  }
+  try {
+    const path = await tauri.invoke('print_pdf', { records: recs });
+    toast('تم تجهيز ملف الطباعة: ' + path);
+  } catch (err) {
+    toast('تعذر تجهيز ملف الطباعة: ' + err, true);
+  }
+}
+
+// شيب الحالة + تحويل زر الحفظ لطباعة لما يبقى فيه أكتر من نوع
+function syncAddTypeUi() {
+  const multi = isMultiType();
+  const badge = el('count-badge');
+  if (badge) {
+    badge.classList.toggle('multi', multi);
+    badge.classList.toggle('single', !multi);
+    const txt = el('count-text');
+    if (txt) txt.textContent = multi ? 'متعدد الذبائح' : 'ذبيحة موحدة';
+  }
+  const del0 = el('type-del-0');
+  if (del0) del0.hidden = !multi;
+  const btn = el('btn-save');
+  if (btn) {
+    btn.classList.toggle('is-print', multi);
+    const lbl = btn.querySelector('.lbl');
+    if (lbl) lbl.textContent = multi ? 'طباعة' : (state.editing ? 'تحديث' : 'حفظ');
+  }
+}
+
+function saveOrPrintAdd() {
+  if (isMultiType()) return printAddTypes();
+  return saveRecord();
+}
+
 async function saveRecord() {
   const rec = formRecord();
-  if (!rec.category) return toast('يرجى اختيار أو كتابة الوكيل.', true);
+  const miss = addMissingFields(rec);
+  if (miss.length) {
+    showAddMissing(miss);
+    return;
+  }
+  showAddMissing([]);
   const qty = quantityOf(rec);
   if (!(qty >= 1 && qty <= 999)) return toast('يجب أن يكون العدد رقمًا صحيحًا من 1 إلى 999.', true);
-  if (!rec.donors.some((d) => d.name || d.title2)) return toast('يرجى إدخال اسم أو لقب لمتبرع واحد على الأقل.', true);
   const sookSum = rec.donors.reduce((a, d) => a + (/^[0-9]+$/.test(d.sook) ? parseInt(d.sook, 10) : 0), 0);
   if (sookSum > MAX_SOOK) return toast('مجموع أرقام الصكوك للمتبرعين يتجاوز الحد الأقصى (' + MAX_SOOK + ' صكوك). راجع وعدّل أرقام الصكوك.', true);
 
@@ -4793,7 +4949,16 @@ function wireEvents() {
     el('record-form').addEventListener('submit', settle);
   }
   el('record-form').addEventListener('submit', (e) => e.preventDefault());
-  el('btn-save').addEventListener('click', saveRecord);
+  el('btn-save').addEventListener('click', saveOrPrintAdd);
+  const addAnimal = el('btn-add-animal');
+  if (addAnimal) addAnimal.addEventListener('click', addAnimalType);
+  const del0 = el('type-del-0');
+  if (del0) del0.addEventListener('click', () => removeAnimalType(0));
+  const rowsBox = el('animal-rows');
+  if (rowsBox) rowsBox.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-del]');
+    if (btn) removeAnimalType(parseInt(btn.dataset.del, 10));
+  });
   el('btn-clear').addEventListener('click', clearForm);
   el('btn-prev').addEventListener('click', () => navStep(-1));
   el('btn-next').addEventListener('click', () => navStep(1));
@@ -4807,7 +4972,7 @@ function wireEvents() {
   document.addEventListener('keydown', (e) => {
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); clearForm(); setView('add'); }
-    else if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); if (state.view === 'add') saveRecord(); }
+    else if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); if (state.view === 'add') saveOrPrintAdd(); }
     else if (e.key === 'Escape') {
       if (!el('agent-dlg').hidden) { closeAgentDialog(); return; }
       if (!el('add-dlg').hidden) return;
