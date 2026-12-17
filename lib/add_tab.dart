@@ -48,8 +48,9 @@ class AddTabState extends State<AddTab> {
   final List<DonorRow> _donors = [DonorRow()];
   int? _editIndex;
   int _formVersion = 0;
-  // الحقول الناقصة من آخر محاولة حفظ — بتظهر في سطر فوق زر الحفظ
+  // الحقول الناقصة من آخر محاولة حفظ/طباعة — بتظهر في سطر فوق الزرار
   List<String> _missing = const [];
+  String _missingLabel = "للحفظ";
 
   // تعدد الأنواع: صفوف إضافية للعدد/النوع/الغرض. لو فيه صف إضافي واحد على الأقل
   // الحفظ بيتقفل والزرار بيتحول لـ«طباعة» — والسجل ما بيتسجلش في «السجل».
@@ -236,7 +237,8 @@ class AddTabState extends State<AddTab> {
       _typeRows.add(<String, String>{
         "quantity": last["quantity"] ?? "1",
         "animal": last["animal"] ?? kDhabaihDefaultAnimal,
-        "purpose": last["purpose"] ?? kDhabaihDefaultPurpose,
+        // الغرض تابع للسطر الأول
+        "purpose": _purpose,
       });
     });
   }
@@ -244,6 +246,16 @@ class AddTabState extends State<AddTab> {
   void _removeTypeRow(int i) {
     if (i < 0 || i >= _typeRows.length) return;
     setState(() => _typeRows.removeAt(i));
+  }
+
+  /// حذف السطر الأول: اللي بعده يبقى هو الأول (بعدده ونوعه) والغرض يفضل مفتوح
+  void _removeFirstType() {
+    if (_typeRows.isEmpty) return;
+    setState(() {
+      final next = _typeRows.removeAt(0);
+      _quantity = next["quantity"] ?? "1";
+      _animal = next["animal"] ?? kDhabaihDefaultAnimal;
+    });
   }
 
   /// سجل واحد فيه كل الأنواع — الكارت بيطلع ورقة واحدة بعنوان سطرين
@@ -270,6 +282,16 @@ class AddTabState extends State<AddTab> {
 
   /// طباعة كل الأنواع في ملف PDF واحد — من غير ما يتسجل أي سجل في «السجل».
   Future<void> _printTypes() async {
+    // الطباعة مقفولة لحد ما الحقول الأساسية تكتمل — نفس قائمة الحفظ
+    final missing = _missingFields();
+    if (missing.isNotEmpty) {
+      setState(() {
+        _missingLabel = "للطباعة";
+        _missing = missing;
+      });
+      return;
+    }
+    setState(() => _missing = const []);
     final rec = _typeRecord();
     if (rec == null) return;
     try {
@@ -354,12 +376,15 @@ class AddTabState extends State<AddTab> {
     required ValueChanged<String> onQuantity,
     VoidCallback? onZero,
     Widget? trailing,
+    bool purposeEnabled = true,
   }) {
     return Row(
       children: [
         Expanded(child: _combo("النوع", animal, _animals, onAnimal)),
         const SizedBox(width: 8),
-        Expanded(child: _combo("الغرض", purpose, _purposes, onPurpose)),
+        Expanded(
+            child: _combo("الغرض", purpose, _purposes, onPurpose,
+                enabled: purposeEnabled)),
         const SizedBox(width: 8),
         SizedBox(
           width: 90,
@@ -503,7 +528,10 @@ class AddTabState extends State<AddTab> {
   Future<void> _save() async {
     final missing = _missingFields();
     if (missing.isNotEmpty) {
-      setState(() => _missing = missing);
+      setState(() {
+        _missingLabel = "للحفظ";
+        _missing = missing;
+      });
       return;
     }
     setState(() => _missing = const []);
@@ -589,17 +617,18 @@ class AddTabState extends State<AddTab> {
     widget.onSaved();
   }
 
-  InputDecoration _dec(String label) => InputDecoration(
+  InputDecoration _dec(String label, {bool enabled = true}) => InputDecoration(
         labelText: label,
         isDense: true,
         border: const OutlineInputBorder(),
         filled: true,
-        fillColor: Colors.white,
+        // الحقل المقفول بيمشي باهت زي أي حقل معطّل في التطبيق
+        fillColor: enabled ? Colors.white : const Color(0xFFF1F3F5),
       );
 
   Widget _combo(String label, String value, List<String> options,
       ValueChanged<String> onChanged,
-      {bool editable = false}) {
+      {bool editable = false, bool enabled = true}) {
     if (editable) {
       return _EditableCombo(
           label: label, value: value, options: options, onChanged: onChanged);
@@ -608,9 +637,9 @@ class AddTabState extends State<AddTab> {
     return DropdownButtonFormField<String>(
       initialValue: items.contains(value) ? value : null,
       isExpanded: true,
-      decoration: _dec(label),
+      decoration: _dec(label, enabled: enabled),
       items: items.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
-      onChanged: (v) => onChanged(v ?? ""),
+      onChanged: enabled ? (v) => onChanged(v ?? "") : null,
     );
   }
 
@@ -712,12 +741,26 @@ class AddTabState extends State<AddTab> {
                               setState(() => _animal = v);
                               _trackAdahiSession();
                             },
-                            onPurpose: (v) => setState(() => _purpose = v),
+                            onPurpose: (v) => setState(() {
+                              _purpose = v;
+                              // الغرض في السطور الإضافية تابع لغرض السطر الأول
+                              for (final r in _typeRows) {
+                                r["purpose"] = v;
+                              }
+                            }),
                             onQuantity: (v) => setState(() => _quantity = v),
                             onZero: () {
                               setState(() => _quantity = "1");
                               _buzzZero();
                             },
+                            // السطر الأول بيتحذف لما يبقى فيه سطور تانية
+                            trailing: _typeRows.isEmpty
+                                ? null
+                                : IconButton(
+                                    icon: const Icon(Icons.close,
+                                        color: Color(0xFFB42318)),
+                                    onPressed: _removeFirstType,
+                                  ),
                           ),
                           for (var i = 0; i < _typeRows.length; i++) ...[
                             const SizedBox(height: 8),
@@ -725,12 +768,11 @@ class AddTabState extends State<AddTab> {
                               quantity: _typeRows[i]["quantity"] ?? "1",
                               animal: _typeRows[i]["animal"] ??
                                   kDhabaihDefaultAnimal,
-                              purpose: _typeRows[i]["purpose"] ??
-                                  kDhabaihDefaultPurpose,
+                              purpose: _purpose,
+                              purposeEnabled: false,
                               onAnimal: (v) =>
                                   setState(() => _typeRows[i]["animal"] = v),
-                              onPurpose: (v) =>
-                                  setState(() => _typeRows[i]["purpose"] = v),
+                              onPurpose: (v) {},
                               onQuantity: (v) =>
                                   setState(() => _typeRows[i]["quantity"] = v),
                               onZero: () {
@@ -738,11 +780,9 @@ class AddTabState extends State<AddTab> {
                                 _buzzZero();
                               },
                               trailing: IconButton(
-                                tooltip: "حذف الصف",
+                                icon: const Icon(Icons.close,
+                                    color: Color(0xFFB42318)),
                                 onPressed: () => _removeTypeRow(i),
-                                icon: const Icon(Icons.close, size: 18),
-                                color: const Color(0xFFA02A12),
-                                visualDensity: VisualDensity.compact,
                               ),
                             ),
                           ],
@@ -885,7 +925,7 @@ class AddTabState extends State<AddTab> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 child: Text(
-                  "ينقص للحفظ: ${_missing.join("، ")}",
+                  "ينقص $_missingLabel: ${_missing.join("، ")}",
                   textAlign: TextAlign.right,
                   style: const TextStyle(
                     color: Color(0xFFA02A12),

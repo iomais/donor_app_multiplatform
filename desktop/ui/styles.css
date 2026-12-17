@@ -309,6 +309,9 @@ td.people { color: #33473c; }
 .animals-head strong { font-size: 14px; }
 .type-row { align-items: flex-end; }
 .type-del { flex: 0 0 auto; align-self: flex-end; }
+/* زر حذف النوع بنفس حجم وشكل زر حذف المتبرع بالظبط */
+.type-row { --donor-ctl-h: 36px; }
+.type-row .icon-btn { width: 34px; height: var(--donor-ctl-h); padding: 0; }
 /* شيب الحالة في السطر العلوي: عرض ثابت في الحالتين عشان السطر ما يتزحزحش */
 .count-badge {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;

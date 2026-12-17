@@ -1345,11 +1345,11 @@ function addMissingFields(rec) {
 }
 
 // سطر واحد واضح بكل الناقص — مش زرار مقفول ومش رسالة بتطير
-function showAddMissing(list) {
+function showAddMissing(list, label) {
   const box = el('add-missing');
   if (!box) return;
   const items = (list || []).filter(Boolean);
-  box.textContent = items.length ? 'ينقص للحفظ: ' + items.join('، ') : '';
+  box.textContent = items.length ? 'ينقص ' + (label || 'للحفظ') + ': ' + items.join('، ') : '';
   box.hidden = items.length === 0;
 }
 
@@ -1382,18 +1382,32 @@ function renderAddRows() {
     div.innerHTML =
       '<label class="field small"><span>العدد</span><input type="number" min="1" max="999" step="1" inputmode="numeric" data-f="quantity" value="' + escapeHtml(row.quantity || '1') + '" /></label>' +
       '<label class="field"><span>النوع</span><select data-f="animal">' + animalOptionsHtml(row.animal) + '</select></label>' +
-      '<label class="field"><span>الغرض</span><select data-f="purpose">' + purposeOptionsHtml(row.purpose) + '</select></label>' +
+      // الغرض في السطور الإضافية ظاهر ومقفول، وبياخد غرض السطر الأول
+      '<label class="field"><span>الغرض</span><select data-f="purpose" disabled>' + purposeOptionsHtml(el('purpose-select').value) + '</select></label>' +
       '<button type="button" class="icon-btn danger type-del" data-del="' + i + '" title="حذف النوع">✕</button>';
     box.appendChild(div);
     const read = () => {
       row.animal = div.querySelector('[data-f="animal"]').value;
       row.quantity = div.querySelector('[data-f="quantity"]').value.trim() || '1';
-      row.purpose = div.querySelector('[data-f="purpose"]').value;
+      row.purpose = el('purpose-select').value || div.querySelector('[data-f="purpose"]').value;
     };
     div.querySelectorAll('[data-f]').forEach((inp) => {
       inp.addEventListener('input', () => { read(); renderPreview(); });
       inp.addEventListener('change', () => { read(); renderPreview(); });
     });
+  });
+}
+
+// الغرض في السطور الإضافية تابع لغرض السطر الأول (مقفول ومش بيتكتب فيه)
+function syncExtraPurposes() {
+  const base = el('purpose-select') ? el('purpose-select').value : '';
+  if (!base) return;
+  const list = addRowsList();
+  document.querySelectorAll('#animal-rows .type-row').forEach((div) => {
+    const sel = div.querySelector('[data-f="purpose"]');
+    if (sel && sel.value !== base) sel.value = base;
+    const i = parseInt(div.dataset.row, 10);
+    if (list[i]) list[i].purpose = base;
   });
 }
 
@@ -1404,7 +1418,8 @@ function addAnimalType() {
   list.push({
     animal: last ? last.animal : f.animal.value,
     quantity: last ? (last.quantity || '1') : (f.quantity.value.trim() || '1'),
-    purpose: last ? last.purpose : f.purpose.value,
+    // الغرض دايماً غرض السطر الأول
+    purpose: f.purpose.value,
   });
   renderAddRows();
   syncAddTypeUi();
@@ -1413,6 +1428,25 @@ function addAnimalType() {
 
 function removeAnimalType(i) {
   addRowsList().splice(i, 1);
+  renderAddRows();
+  syncAddTypeUi();
+  renderPreview();
+}
+
+// حذف السطر الأول: اللي بعده يبقى هو الأول (بعدده ونوعه) والغرض يفضل مفتوح فيه
+function removeFirstType() {
+  const list = addRowsList();
+  if (!list.length) return;
+  // القيم بتتقرا من الصف نفسه في الشاشة (مش من المخزّن) عشان مفيش قيمة قديمة
+  const firstDiv = document.querySelector('#animal-rows .type-row');
+  const f = el('record-form');
+  if (firstDiv) {
+    const q = firstDiv.querySelector('[data-f="quantity"]');
+    const a = firstDiv.querySelector('[data-f="animal"]');
+    if (q && q.value.trim()) f.quantity.value = q.value.trim();
+    if (a && a.value) f.animal.value = a.value;
+  }
+  list.shift();
   renderAddRows();
   syncAddTypeUi();
   renderPreview();
@@ -1443,6 +1477,13 @@ function addTypeRecord() {
 async function printAddTypes() {
   const rec = addTypeRecord();
   if (!rec) return;
+  // الطباعة مقفولة لحد ما الحقول الأساسية تكتمل — نفس قائمة الحفظ بالظبط
+  const miss = addMissingFields(rec);
+  if (miss.length) {
+    showAddMissing(miss, 'للطباعة');
+    return;
+  }
+  showAddMissing([]);
   if (demo) {
     printCardBrowser(rec);
     return;
@@ -4957,7 +4998,9 @@ function wireEvents() {
   const addAnimal = el('btn-add-animal');
   if (addAnimal) addAnimal.addEventListener('click', addAnimalType);
   const del0 = el('type-del-0');
-  if (del0) del0.addEventListener('click', () => removeAnimalType(0));
+  if (del0) del0.addEventListener('click', removeFirstType);
+  const purposeSel = el('purpose-select');
+  if (purposeSel) purposeSel.addEventListener('change', () => { syncExtraPurposes(); renderPreview(); });
   const rowsBox = el('animal-rows');
   if (rowsBox) rowsBox.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-del]');
