@@ -826,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "donors-desktop"
-version = "0.1.36"
+version = "0.1.37"
 dependencies = [
  "donor_core",
  "donor_pdf",
