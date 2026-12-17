@@ -1412,6 +1412,7 @@ function syncExtraPurposes() {
 }
 
 function addAnimalType() {
+  if (state.mode === MODE_ADAHI) return;
   const f = el('record-form');
   const list = addRowsList();
   const last = list.length ? list[list.length - 1] : null;
@@ -1499,12 +1500,20 @@ async function printAddTypes() {
 // شيب الحالة + تحويل زر الحفظ لطباعة لما يبقى فيه أكتر من نوع
 function syncAddTypeUi() {
   const multi = isMultiType();
+  // تعدد الأنواع متاح في وضع «ذبائح» بس — في «أضاحي» الزرار مقفول والشيب بيختفي
+  const adahi = state.mode === MODE_ADAHI;
   const badge = el('count-badge');
   if (badge) {
+    badge.style.display = adahi ? 'none' : '';
     badge.classList.toggle('multi', multi);
     badge.classList.toggle('single', !multi);
     const txt = el('count-text');
-    if (txt) txt.textContent = multi ? 'متعدد الذبائح' : 'ذبيحة موحدة';
+    if (txt) txt.textContent = multi ? 'ذبائح متعددة' : 'ذبيحة موحدة';
+  }
+  const addBtn = el('btn-add-animal');
+  if (addBtn) {
+    addBtn.disabled = adahi;
+    addBtn.title = adahi ? 'غير متاح في وضع الأضاحي' : '';
   }
   const del0 = el('type-del-0');
   if (del0) del0.hidden = !multi;
