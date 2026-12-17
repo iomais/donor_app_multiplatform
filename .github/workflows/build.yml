@@ -223,10 +223,17 @@ jobs:
           flutter pub get
           flutter build apk --release --target-platform android-arm64 --no-pub
 
-      - name: اختبارات الواجهة
+      - name: اختبارات الواجهة (تحديث الصور المرجعية مؤقتًا)
         run: |
           cargo build --release -p donor_ffi
-          LD_LIBRARY_PATH="$PWD/target/release" flutter test $(ls test/*_test.dart | grep -v -e widget_test -e golden)
+          LD_LIBRARY_PATH="$PWD/target/release" flutter test --update-goldens $(ls test/*_test.dart | grep -v -e widget_test)
+
+      - name: رفع الصور المرجعية المحدّثة
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-updated
+          path: test/*.png
+          if-no-files-found: error
 
       # حارس: لو مفتاح الإصدار موجود والتوقيع طلع ديبج، البيلد يفشل بدل ما ينشر
       # APK مش هيتثبّت فوق القديم.
