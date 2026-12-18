@@ -2492,13 +2492,13 @@ function notesLines(rec) {
 }
 
 // أسباب المراجعة: كل قيمة المحلل خمّنها بدل ما يقراها من الرسالة بتطلع هنا —
-// علامة «راجع» + سطر صغير لكل سبب. مش بتمنع الاعتماد.
+// علامة «مراجعة» + سطر صغير لكل سبب. مش بتمنع الاعتماد.
 function reviewBlock(rec) {
   const flags = (Array.isArray(rec.flags) ? rec.flags : [])
     .map((x) => String(x || '').trim())
     .filter(Boolean);
   if (!flags.length) return '';
-  return '<div class="msg-review"><span class="review-badge">راجع</span>' +
+  return '<div class="msg-review"><span class="review-badge">مراجعة</span>' +
     flags.map((f) => '<p class="review-line">' + escapeHtml(f) + '</p>').join('') +
     '</div>';
 }

@@ -400,15 +400,7 @@ pub fn apply_title_agreement(donors: &mut Vec<Donor>, flags: &mut Vec<String>, m
             }
         }
         if !g.is_empty() {
-            // النوع من قايمة الأسماء (مش مكتوب في الرسالة ولا في اللقب) = تخمين
-            let title_hint = super::donor_extra::gender_hint(&d.title1, &d.title2);
-            if title_hint.is_empty() {
-                let n = d.name.clone();
-                flags.push(format!(
-                    "النوع «{}» اتحدد من قايمة الأسماء للاسم «{}» (مش مكتوب في الرسالة) - راجعه",
-                    g, n
-                ));
-            }
+            // النوع اللي بيتحدد من قايمة الأسماء مش سبب مراجعة — بيكفي إنه اتحدد
             d.hint = g.clone();
         }
         let t1n = norm(&d.title1).trim().to_string();

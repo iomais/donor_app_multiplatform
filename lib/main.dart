@@ -394,7 +394,7 @@ class _HomeTabState extends State<HomeTab> {
                           ...() {
                             final lines = approvalCardLines(rec);
                             final tail = <Widget>[
-                              // أسباب المراجعة: علامة «راجع» + سطر صغير لكل سبب
+                              // أسباب المراجعة: علامة «مراجعة» + سطر صغير لكل سبب
                               // (مش بتمنع الاعتماد)
                               if (flags.isNotEmpty) ...[
                                 const Divider(),
@@ -408,7 +408,7 @@ class _HomeTabState extends State<HomeTab> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: const Text(
-                                    "راجع",
+                                    "مراجعة",
                                     style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w800,
