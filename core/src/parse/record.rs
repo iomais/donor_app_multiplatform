@@ -30,6 +30,10 @@ pub struct Donor {
     /// عنوان مشترك (المغفور له بإذن الله) اتقرأ فوق المتبرع.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub st: String,
+    /// نية مكتوبة بين قوسين بعد الاسم («( بنية الشفاء)») — بتتحول لسطر صاحبها
+    /// في السجل المختلط، أو لخانة النية فوق في السجل العادي. مش بتتحفظ.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub paren_int: String,
     /// مرافق المتبرع («و عائلته» / «وأسرته» / «وأهله» / «وال بيته») زي ما اتكتب،
     /// بيتعرض في سطر لوحده تحت الاسم.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -147,6 +151,35 @@ pub fn apply_deceased_policy(donors: &mut Vec<Donor>, flags: &mut Vec<String>) {
         return;
     }
     if donors.iter().any(|d| deceased_kind(&d.title1) == "pl") {
+        // لقب جماعي «المغفور لهم/لهما»: بيتشال من سطر كل متبرع ويتحول ترحم باسمه.
+        // استثناء: لو كل المتبرعين متوفيين -> القاعدة القديمة زي ما هي (اللقب يفضل).
+        if decs.len() == donors.len() {
+            return;
+        }
+        let fem = norm("أنثى").trim().to_string();
+        let male = norm("ذكر").trim().to_string();
+        for d in donors.iter_mut() {
+            if deceased_kind(&d.title1) != "pl" {
+                continue;
+            }
+            let raw_g = if !d.hint.is_empty() { d.hint.clone() } else { d.gender.clone() };
+            let g = norm(&raw_g).trim().to_string();
+            let sfx = if g == fem { "رحمها الله" } else { "رحمه الله" };
+            d.title1 = String::new();
+            d.name = format!("{} - {}", d.name.trim(), sfx);
+            let shown = d.name.clone();
+            if g == fem || g == male {
+                flags.push(format!(
+                    "المتبرع \"{}\": اللقب الجماعي اتشال واتحط ترحم بعد الاسم حسب نوعه - راجعه",
+                    shown
+                ));
+            } else {
+                flags.push(format!(
+                    "المتبرع \"{}\": اللقب الجماعي اتشال واتحط \"رحمه الله\" لأن نوعه مش معروف - حدد النوع قبل الاعتماد",
+                    shown
+                ));
+            }
+        }
         return;
     }
     if decs.len() == donors.len() {
@@ -190,6 +223,45 @@ pub fn apply_deceased_policy(donors: &mut Vec<Donor>, flags: &mut Vec<String>) {
             "المتبرع \"{}\": اتحط الترحم بعد الاسم بدل اللقب الأول لأن السجل فيه أكتر من متبرع ومش كلهم متوفيين - راجعه",
             shown
         ));
+    }
+}
+
+/// «اسم ( بنية الشفاء)»: النية دي بتاعة المتبرع ده لوحده.
+/// - سجل مختلط (أكتر من متبرع والنوايا أو حالة الوفاة مختلفة): بتتحط في آخر سطر صاحبها.
+/// - غير كده (متبرع واحد أو نية واحدة للكل): بترجع خانة النية فوق زي الأول.
+pub fn apply_paren_intentions(donors: &mut Vec<Donor>, intention: &mut String) {
+    let mut pn: Vec<(usize, String)> = Vec::new();
+    for (i, d) in donors.iter_mut().enumerate() {
+        let t = std::mem::take(&mut d.paren_int).trim().to_string();
+        if !t.is_empty() {
+            pn.push((i, t));
+        }
+    }
+    if pn.is_empty() {
+        return;
+    }
+    let uniq: std::collections::BTreeSet<String> = pn.iter().map(|(_, t)| norm(t)).collect();
+    let dec_flags: std::collections::BTreeSet<bool> = donors
+        .iter()
+        .map(|d| !deceased_kind(&d.title1).is_empty() || is_match(rahma_sfx_re(), &norm(&d.name)))
+        .collect();
+    let mixed = donors.len() > 1 && (pn.len() < donors.len() || uniq.len() > 1 || dec_flags.len() > 1);
+    if mixed {
+        for (i, t) in pn {
+            donors[i].name = format!("{} - {}", donors[i].name.trim_end(), t);
+        }
+        return;
+    }
+    if intention.trim().is_empty() && uniq.len() == 1 {
+        // «بنية الشفاء» -> «الشفاء» زي ما خانة النية بتتكتب
+        let t = pn[0].1.trim().to_string();
+        let words: Vec<&str> = t.split_whitespace().collect();
+        let stripped = if words.len() > 1 && norm(words[0]) == norm("بنية") {
+            words[1..].join(" ")
+        } else {
+            t.clone()
+        };
+        *intention = if stripped.is_empty() { t } else { stripped };
     }
 }
 

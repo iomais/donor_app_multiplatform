@@ -389,6 +389,29 @@ pub fn parse_record_post_lines(
                 }
             }
             if name_before {
+                // «اسم ( بنية الشفاء)»: النية بتاعة المتبرع ده بس، بتتحط في آخر سطره.
+                let pbidn = re(r"\(\s*(بني[هتة][^)]*)\)\s*$")
+                    .and_then(|rx| rx.captures(s.trim()).ok().flatten());
+                if let Some(caps) = pbidn {
+                    let nm = re(r"\(\s*$")
+                        .map(|rx| rx.replace(&head_txt, "").trim().to_string())
+                        .unwrap_or_else(|| head_txt.trim().to_string());
+                    if !nm.is_empty() {
+                        add_donor(ctx, &nm);
+                    }
+                    if ctx.donors.len() == n_before + 1 {
+                        let btxt = caps
+                            .get(1)
+                            .map(|m| m.as_str().split_whitespace().collect::<Vec<_>>().join(" "))
+                            .unwrap_or_default();
+                        if let Some(last) = ctx.donors.last_mut() {
+                            last.paren_int = btxt;
+                        }
+                    }
+                    continue;
+                }
+            }
+            if name_before {
                 add_donor(ctx, &head_txt);
             }
             let seg = cut_from(&s, ci(&nl, mi.end())).to_string();

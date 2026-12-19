@@ -311,6 +311,7 @@ pub fn parse_record(
         mem,
         &mut ctx.corrections,
     );
+    super::record::apply_paren_intentions(&mut ctx.donors, &mut intention);
 
     let mut purpose = if !late_purpose.is_empty() {
         late_purpose

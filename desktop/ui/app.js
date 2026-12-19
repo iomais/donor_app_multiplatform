@@ -2362,6 +2362,17 @@ function genderOf(d) {
   return '';
 }
 
+// لاحقة الترحم بعد الاسم بتتبع النوع: « - رحمه الله» / « - رحمها الله».
+// بتتنادى لما النوع يتغيّر من الكارت، فالسطر بيتحدّث من غير إعادة تحليل.
+const RAHMA_SFX_RE = /\s+-\s+(?:رحمه|رحمها|رحمهم|رحمهما)\s+الله\s*$/;
+function refreshRahmaSuffix(d) {
+  const nm = String((d && d.name) || '');
+  if (!RAHMA_SFX_RE.test(nm)) return;
+  const base = nm.replace(RAHMA_SFX_RE, '').trimEnd();
+  const g = String(genderOf(d) || '').trim();
+  d.name = base + (g === 'أنثى' ? ' - رحمها الله' : ' - رحمه الله');
+}
+
 // قبل الاعتماد: النوع اللي جه من ذاكرة الأسماء أو من الألقاب بيتثبت في السجل،
 // والاسم الأول بيتسجل في ذاكرة الأسماء عشان المرة الجاية يتعرف من الاسم لوحده.
 function approveDonorCopy(rec) {
@@ -2724,11 +2735,12 @@ function setDonorGender(msg, idx, value) {
   const key = nameKey(donor.name);
   const snap = [];
   const apply = (d) => {
-    snap.push([d, d.gender, d.hint, d.title1, d.title2]);
+    snap.push([d, d.gender, d.hint, d.title1, d.title2, d.name]);
     d.gender = value;
     d.hint = value;
     d.title1 = genderedTitle1(d.title1, value);
     d.title2 = genderedTitle2(d.title2, value);
+    refreshRahmaSuffix(d);
   };
   [msg.rec].concat(msg.recs || []).forEach((rec) => {
     if (!rec || !Array.isArray(rec.donors) || !rec.donors[idx]) return;
@@ -2745,7 +2757,7 @@ function setDonorGender(msg, idx, value) {
   });
   approveUndoPush({
     kind: 'gender', label: 'تغيير النوع',
-    undo: () => { snap.slice().reverse().forEach(([d, g, h, t1, t2]) => { d.gender = g; d.hint = h; d.title1 = t1; d.title2 = t2; }); },
+    undo: () => { snap.slice().reverse().forEach(([d, g, h, t1, t2, n]) => { d.gender = g; d.hint = h; d.title1 = t1; d.title2 = t2; if (n !== undefined) d.name = n; }); },
   });
   renderApprove();
   if (!demo) {
@@ -2783,16 +2795,17 @@ async function setRecordDonorGender(rec, idx, value) {
   const key = nameKey(donor.name);
   const snap = [];
   const apply = (d) => {
-    snap.push([d, d.gender, d.hint, d.title1, d.title2]);
+    snap.push([d, d.gender, d.hint, d.title1, d.title2, d.name]);
     d.gender = value;
     d.hint = value;
     d.title1 = genderedTitle1(d.title1, value);
     d.title2 = genderedTitle2(d.title2, value);
+    refreshRahmaSuffix(d);
   };
   approveUndoPush({
     kind: 'gender', label: 'تغيير النوع',
     undo: async () => {
-      snap.slice().reverse().forEach(([d, g, h, t1, t2]) => { d.gender = g; d.hint = h; d.title1 = t1; d.title2 = t2; });
+      snap.slice().reverse().forEach(([d, g, h, t1, t2, n]) => { d.gender = g; d.hint = h; d.title1 = t1; d.title2 = t2; if (n !== undefined) d.name = n; });
       if (!demo) state.records = await tauri.invoke('save_record', { record: rec });
     },
   });
