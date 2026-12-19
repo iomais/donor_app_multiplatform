@@ -230,6 +230,39 @@ final Map<String, String> kTitleMaleOf = {
   for (final e in kTitleFemOf.entries) e.value: e.key,
 };
 
+/// لاحقة الترحم بعد الاسم: « - رحمه الله» / « - رحمها الله».
+/// بتتبع النوع الحالي، مش النوع اللي اتخمّن وقت التحليل.
+final RegExp kRahmaSuffixRe =
+    RegExp(r'\s+-\s+(?:رحمه|رحمها)\s+الله\s*$');
+
+/// الاسم بلاحقة الترحم حسب النوع (الاسم اللي ملهوش لاحقة بيرجع زي ما هو).
+String nameWithRahma(String name, String gender) {
+  if (!kRahmaSuffixRe.hasMatch(name)) return name;
+  final base = name.replaceFirst(kRahmaSuffixRe, '').trimRight();
+  return '$base - ${gender == 'أنثى' ? 'رحمها الله' : 'رحمه الله'}';
+}
+
+/// «المغفور له» / «المغفور لها» حسب النوع. المثنى والجمع (لهما/لهم) بيفضلوا زي ما هم.
+String matchDeceasedTitle(String title, String gender) {
+  final m = RegExp(r'^(.*المغفور)\s+(له|لها)(\s+بإذن\s+الله.*)?$')
+      .firstMatch(title.trim());
+  if (m == null) return title;
+  final tail = m.group(3) ?? '';
+  return '${m.group(1)} ${gender == 'أنثى' ? 'لها' : 'له'}$tail';
+}
+
+/// كل كلام المتبرع اللي بيعتمد على النوع بيتظبط مرة واحدة:
+/// الترحم بعد الاسم + اللقب الأول (المغفور له/لها) + التمييز (الحاج/الحاجة).
+void applyDonorGenderTexts(Map<String, dynamic> d, String gender) {
+  d['gender'] = gender;
+  final t1 = str_(d['title1']).trim();
+  if (t1.isNotEmpty) d['title1'] = matchDeceasedTitle(t1, gender);
+  final t2 = str_(d['title2']).trim();
+  if (t2.isNotEmpty) d['title2'] = matchTitleGender(t2, gender);
+  final nm = str_(d['name']);
+  if (nm.isNotEmpty) d['name'] = nameWithRahma(nm, gender);
+}
+
 String matchTitleGender(String title, String gender) {
   final v = title.trim();
   if (v.isEmpty) return title;

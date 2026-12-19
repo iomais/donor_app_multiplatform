@@ -824,6 +824,7 @@ class AddTabState extends State<AddTab> {
                             () => setState(() {
                                   d.gender = "ذكر";
                                   d.title2 = matchTitleGender(d.title2, "ذكر");
+                                  d.name = nameWithRahma(d.name, "ذكر");
                                 })),
                       ),
                       const SizedBox(width: 3),
@@ -832,6 +833,7 @@ class AddTabState extends State<AddTab> {
                             () => setState(() {
                                   d.gender = "أنثى";
                                   d.title2 = matchTitleGender(d.title2, "أنثى");
+                                  d.name = nameWithRahma(d.name, "أنثى");
                                 })),
                       ),
                     ],

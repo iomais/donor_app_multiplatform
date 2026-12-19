@@ -271,9 +271,8 @@ class _HomeTabState extends State<HomeTab> {
     );
     if (genders == null) return;
     for (var i = 0; i < donors.length; i++) {
-      donors[i]['gender'] = genders[i];
-      // التمييز يتبع النوع المختار (الدكتور -> الدكتورة)
-      donors[i]['title2'] = matchTitleGender(str_(donors[i]['title2']), genders[i]);
+      // النوع المختار بيظبط كل كلام المتبرع: الترحم بعد الاسم + اللقب + التمييز
+      applyDonorGenderTexts(donors[i], genders[i]);
       final name = str_(donors[i]['name']);
       if (firstNameRaw(name).isNotEmpty && (genders[i] == 'ذكر' || genders[i] == 'أنثى')) {
         rememberGender(name, genders[i]);

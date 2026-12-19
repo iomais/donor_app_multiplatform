@@ -949,6 +949,13 @@ function donorRow(donor = {}) {
       // اختيار صريح من المستخدم: بيلغي نوع الاسم اللي التحليل استنتجه
       row.dataset.genderTouched = '1';
       titleFollowsGender(row.querySelector('[data-f="title2"]'), b.dataset.g);
+      // لاحقة الترحم بعد الاسم بتتبع النوع المختار هنا كمان
+      const nameEl = row.querySelector('[data-f="name"]');
+      if (nameEl) {
+        const tmp = { name: nameEl.value, gender: b.dataset.g, hint: b.dataset.g };
+        refreshRahmaSuffix(tmp);
+        if (tmp.name !== nameEl.value) nameEl.value = tmp.name;
+      }
       genderBtns.forEach((x) => x.classList.toggle('on', x === b));
       genderSel.dispatchEvent(new Event('change', { bubbles: true }));
     });
@@ -2367,7 +2374,7 @@ function genderOf(d) {
 
 // لاحقة الترحم بعد الاسم بتتبع النوع: « - رحمه الله» / « - رحمها الله».
 // بتتنادى لما النوع يتغيّر من الكارت، فالسطر بيتحدّث من غير إعادة تحليل.
-const RAHMA_SFX_RE = /\s+-\s+(?:رحمه|رحمها|رحمهم|رحمهما)\s+الله\s*$/;
+const RAHMA_SFX_RE = /\s+-\s+(?:رحمه|رحمها)\s+الله\s*$/;
 function refreshRahmaSuffix(d) {
   const nm = String((d && d.name) || '');
   if (!RAHMA_SFX_RE.test(nm)) return;
