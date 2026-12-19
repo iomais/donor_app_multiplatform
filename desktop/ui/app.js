@@ -440,11 +440,19 @@ function renderStatCards() {
   if (!box) return;
   const values = statValues();
   const picked = state.animalFilters || [];
+  // كارت «السجلات» بقى هو زرار «تحديد الكل»: بياخد شكل الكارت المختار لما كل المعروض محدد.
+  const visible = filteredRecords();
+  const allSelected = visible.length > 0 && visible.every((r) => state.selected.has(rowKey(r)));
   box.innerHTML = STAT_CARDS.map((card) => {
+    // كارت «السجلات» وكارت «المتبرعين» مربوطين ببعض: الضغط على أي واحد فيهم
+    // بيحدد كل المعروض، والضغط تاني بيشيل التحديد من الاتنين مع بعض.
+    const selectAll = card.key === 'records' || card.key === 'donors';
     const filterable = FILTER_CARDS.includes(card.key);
-    const sel = filterable && picked.includes(card.key);
-    return '<div class="stat-card' + (filterable ? ' filterable' : '') + (sel ? ' sel' : '') + '"' +
+    const sel = selectAll ? allSelected : (filterable && picked.includes(card.key));
+    const clickable = filterable || selectAll;
+    return '<div class="stat-card' + (clickable ? ' filterable' : '') + (sel ? ' sel' : '') + '"' +
       (filterable ? ' data-animal="' + card.key + '"' : '') +
+      (selectAll ? ' data-select-all="1" title="تحديد كل السجلات الظاهرة"' : '') +
       ' style="--c:' + card.color + '">' +
       '<span class="strip" style="background:' + card.color + '"></span>' +
       '<span class="num" style="color:' + card.color + '">' + values[card.key] + '</span>' +
@@ -493,20 +501,15 @@ function pruneSelection() {
   });
 }
 
-// حالة زرار «تحديد الكل» + عدد المحدد من السجلات المعروضة
+// حالة أزرار الشغل على المحدد (النقل للرفع + عكس التحديد)
 function updateSelectionUI(rows) {
-  const list = rows || filteredRecords();
-  const total = list.length;
-  const picked = list.filter((r) => state.selected.has(rowKey(r))).length;
-  const all = total > 0 && picked === total;
-  const btn = el('btn-select-all');
-  if (btn) {
-    btn.textContent = all ? 'إلغاء التحديد' : 'تحديد الكل';
-    btn.classList.toggle('active', all);
-    btn.disabled = total === 0;
-  }
+  // زرار «تحديد الكل» بقى كارت عدد السجلات نفسه (شوف renderStatCards)
+  const none = state.selected.size === 0;
   const move = el('btn-move-upload');
-  if (move) move.disabled = state.selected.size === 0;
+  if (move) move.disabled = none;
+  // «عكس التحديد» ملهوش معنى ومفيش حاجة محددة، فبيتقفل لحد ما يبقى فيه اختيار
+  const inv = el('btn-invert');
+  if (inv) inv.disabled = none;
 }
 
 // نقل المحدد لتبويب الرفع: بنكتب أرقام السجلات في «متفرقة»
@@ -4609,7 +4612,6 @@ function wireEvents() {
     });
   });
 
-  el('btn-select-all').addEventListener('click', toggleSelectAll);
   el('btn-invert').addEventListener('click', invertSelection);
   el('btn-move-upload').addEventListener('click', moveSelectedToUpload);
   el('chip-status').addEventListener('click', () => {
@@ -4634,6 +4636,8 @@ function wireEvents() {
   el('stat-cards').addEventListener('click', (e) => {
     const card = e.target.closest('.stat-card.filterable');
     if (!card) return;
+    // كارت عدد السجلات: ضغطة تحدد كل المعروض، وضغطة تانية تشيل التحديد
+    if (card.dataset.selectAll) { toggleSelectAll(); return; }
     const key = card.dataset.animal;
     const list = state.animalFilters || [];
     state.animalFilters = list.includes(key) ? list.filter((k) => k !== key) : list.concat([key]);

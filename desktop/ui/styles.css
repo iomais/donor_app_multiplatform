@@ -26,6 +26,10 @@
   --blue: #1565c0;
   --red: #c62828;
   --amber: #b8860b;
+  /* سهم القوائم المنسدلة: V مقاس ٨×٥ بنفس لون النص */
+  --combo-arrow: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M0.6 0.6 L4 4 L7.4 0.6' fill='none' stroke='%2317251d' stroke-width='1.8'/%3E%3C/svg%3E");
+  /* نفس السهم بلون أفتح للخانة المقفولة (نفس لون نصها) */
+  --combo-arrow-muted: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M0.6 0.6 L4 4 L7.4 0.6' fill='none' stroke='%239aa5a1' stroke-width='1.8'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
@@ -217,7 +221,6 @@ td.check-col, th.check-col { width: 38px; text-align: center; padding-right: 8px
 td.check-col input[type="checkbox"] {
   width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; margin: 0;
 }
-#btn-select-all.active { background: var(--green-soft); border-color: var(--green); color: var(--green); font-weight: 700; }
 td.num { text-align: center; }
 td.code { font-weight: 700; }
 td.people { color: #33473c; }
@@ -719,18 +722,31 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .stat-card { flex: 1 1 0; background: #fff; border: 1px solid #d5dbe3; border-radius: 8px;
   display: flex; flex-direction: column; align-items: center; overflow: hidden; }
 .stat-card .strip { display: block; width: 100%; height: 4px; }
-.stat-card .num { font-size: 22px; font-weight: 700; line-height: 1.2; margin-top: 4px; }
-.stat-card .cap { font-size: 12px; color: #55606e; padding: 2px 0 6px; }
+.stat-card .num { font-size: 22px; font-weight: 700; line-height: 1.2; margin-top: 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 17px; }
+/* الكارت محتواه بيحدد طوله، فالتوسيط الرأسي معناه إن الفراغ فوق الرقم يساوي الفراغ
+   تحت الكلمة: الشريط ٤ + ٨ فوق الرقم، والكلمة ٢ تحت. الناتج ٦٥.٤ بكسل زي الأول بالظبط. */
+.stat-card .cap { font-size: 12px; color: #55606e; padding: 2px 0 2px; }
 /* كروت النوع (خروف/ماعز/بقرة) شغالة كفلتر: المختار باين بإطار بلونه وعلامة ✓ */
 .stat-card.filterable { position: relative; cursor: pointer; transition: background .12s ease, box-shadow .12s ease; }
 .stat-card.filterable:hover { background: #f2f7f3; }
-.stat-card.filterable.sel { background: #f4f8f5; background: color-mix(in srgb, var(--c) 9%, #fff);
-  box-shadow: inset 0 0 0 2px var(--c); border-color: var(--c); }
-.stat-card.filterable.sel .strip { height: 6px; }
-.stat-card.filterable.sel .cap { color: var(--c); font-weight: 700; }
-.stat-card.filterable.sel::after { content: '✓'; position: absolute; top: 8px; inset-inline-end: 7px;
-  width: 17px; height: 17px; border-radius: 50%; background: var(--c); color: #fff;
-  font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+/* الكارت المختار: مفيش أي إطار ومفيش أي تلوين — التغيير الوحيد الظاهر هو علامة الصح.
+   عشان كده مفيش أي فرق في المقاس بين الحالتين أصلاً. */
+/* علامة الصح: جنب الرقم على طول، والرقم والعلامة مع بعض في نص الكارت بالعرض.
+   العلامة بتظهر بأنيميشن صغير (تكبير مع رجّة خفيفة)، والكارت نفسه مش بيتحرك لأن
+   ارتفاع سطر الرقم (٢٦.٤) أكبر من العلامة (١٧) فمفيش أي زيادة في الطول. */
+.stat-card.filterable.sel .num::after { content: '✓'; width: 17px; height: 17px; flex: 0 0 17px;
+  border-radius: 50%; background: var(--c); color: #fff;
+  font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  transform-origin: center; animation: chkPop .24s cubic-bezier(.2, .9, .3, 1.25) both; }
+@keyframes chkPop {
+  0% { transform: scale(.2); opacity: 0; }
+  55% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stat-card.filterable.sel .num::after { animation-duration: 1ms; }
+}
 
 /* فلاتر رأس تبويب السجل + سطر البحث فوق الجدول */
 .view-head .head-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-inline: auto; }
@@ -969,6 +985,8 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 /* العمود الجديد بياكل مساحة من الجدول، فبناخدها من حشو الخلايا (14px → 10px)
    بدل ما الكود والاسم يتكسّروا على سطرين في عرض النافذة الافتراضي (760). */
 #records-table thead th, #records-table tbody td { padding-inline: 10px; }
+/* عمود المسلسل: العنوان بقى «م» بس، فبنثبّت عرضه عشان ما يضمرش بعد التغيير. */
+#records-table th[data-col="serial"] { width: 76px; }
 td.serial { color: var(--muted); }
 #records-table td.code { white-space: nowrap; }
 
@@ -983,3 +1001,26 @@ td.serial { color: var(--muted); }
 #add-nav .nav-btn .arw { font-size: 15px; line-height: 1; opacity: .8; }
 #add-nav .nav-btn svg.enter-arw { flex: 0 0 auto; transform: translateY(-1px); }
 #add-nav .nav-btn:disabled { opacity: .45; }
+
+/* ---------- سهم القوائم المنسدلة (كل الكومبو بوكس) ----------
+   سهم V مقاس ٨×٥ بيبدأ عند ٧ بكسل من حرف الخانة الشمال (٦ + ١ بكسل بوردر)،
+   بدل سهم المتصفح اللي كان عند ٤ بكسل. نفس الحجم واللون، المكان بس اتزحزح ٣ بكسل.
+   مفيش أي تغيير في النص أو المسافات: النص في RTL ملزوق ناحية اليمين،
+   والـpadding الشمال بس بيمنع النص الطويل إنه يدخل تحت السهم. */
+.field select,
+.filter-select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: var(--combo-arrow);
+  background-repeat: no-repeat;
+  background-position: left 6px center;
+  background-size: 8px 5px;
+  padding-left: 24px;
+}
+/* الخانة المقفولة: نفس السهم بلون أفتح (الـ:disabled التاني بيصفّر background-image بالـshorthand) */
+.field select:disabled {
+  background-image: var(--combo-arrow-muted);
+  background-repeat: no-repeat;
+  background-position: left 6px center;
+  background-size: 8px 5px;
+}
