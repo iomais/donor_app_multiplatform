@@ -237,9 +237,24 @@ pub fn is_chatter_line(line: &str) -> bool {
         .any(|rx| full_match(&rx, &n))
 }
 
-/// يشيل سطور التعليقات من البلوك، ويرجّع (السطور، عدد المشال).
+/// فلتر التعليقات بقى على مستوى الرسالة الكاملة بس:
+/// لو كل سطور الرسالة اللي فيها حروف تعليق/سؤال، الرسالة كلها تترمي.
+/// أي سطر جوه رسالة سجل ما يتشالش أبدًا (بيتحوّل مراجعة في parse_all).
+/// بيرجّع (السطور، عدد المشال).
 pub fn drop_chatter(lines: &[String]) -> (Vec<String>, usize) {
-    let kept: Vec<String> = lines.iter().filter(|l| !is_chatter_line(l)).cloned().collect();
+    let body: Vec<&String> = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty() && is_match(regexes::has_letter(), l))
+        .collect();
+    if !body.is_empty() && body.iter().all(|l| is_chatter_line(l)) {
+        return (Vec::new(), lines.len());
+    }
+    // سطور النظام (رسالة اتحذفت/عضو دخل) مش تعليق من حد: بتتشال دايمًا
+    let kept: Vec<String> = lines
+        .iter()
+        .filter(|l| !is_match(regexes::system_re(), l.trim()))
+        .cloned()
+        .collect();
     let dropped = lines.len() - kept.len();
     (kept, dropped)
 }

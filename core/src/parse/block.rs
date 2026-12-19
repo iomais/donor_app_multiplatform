@@ -136,12 +136,11 @@ pub fn find_cut(seg: &[String]) -> usize {
             }
         }
     }
+    // بنعدّي السطور الفاضية وأرقام التليفون بس. سطر «ضروري …» آخر الرسالة
+    // بيخص السجل اللي قبله (توصية ذبح)، مش مقدمة السجل اللي بعده.
     while cut >= 1 {
         let prev = &seg[cut - 1];
-        if !prev.trim().is_empty()
-            && !is_match(regexes::urgent_re(), &norm(prev))
-            && !is_phone_line(prev)
-        {
+        if !prev.trim().is_empty() && !is_phone_line(prev) {
             break;
         }
         cut -= 1;

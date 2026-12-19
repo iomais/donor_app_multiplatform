@@ -7,7 +7,7 @@ use super::donor::parse_donor_text;
 use super::donor_extra::gender_hint;
 use super::intent::is_dua_text;
 use super::intent::is_location_line;
-use super::message::{clean_text, drop_chatter, is_start_line, split_messages};
+use super::message::{clean_text, drop_chatter, is_chatter_line, is_start_line, split_messages};
 use super::notes::{remember_original_lines, restore_name_harakat};
 use super::record::{is_anonymous_donor, memory_gender, split_name_gender, Corrections, Donor, Memory};
 use super::record_parse::{parse_record, ParsedRecord};
@@ -217,8 +217,15 @@ pub fn parse_all(
     let mut ignored = 0usize;
     for blk in split_messages(&text) {
         let (lines, _dropped) = drop_chatter(&blk.split('\n').map(|s| s.to_string()).collect::<Vec<_>>());
-        let recs = parse_block_records(&lines, settings, mem);
+        let mut recs = parse_block_records(&lines, settings, mem);
         if !recs.is_empty() {
+            // سطر جوه رسالة سجل شكله تعليق/سؤال: مابيتشالش، بس السجل يروح مراجعة
+            if lines.iter().any(|l| is_chatter_line(l)) {
+                for r in recs.iter_mut() {
+                    r.flags
+                        .push("سطر شكله تعليق/سؤال جوه رسالة سجل - راجعه".to_string());
+                }
+            }
             raw.extend(recs);
         } else if has_letter(&blk) {
             ignored += 1;
