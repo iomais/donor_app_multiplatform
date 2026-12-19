@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:donor_app/engine/engine.dart';
+import 'package:donor_app/main.dart';
+import 'package:flutter/material.dart';
 
 // السجل UW-1912-01: عبدالغنى عشرى - بنية الشفاء / السعيد عشرى - رحمه الله / رسميه ماضى - رحمه الله
 Map<String, dynamic> uwRecord() => <String, dynamic>{
@@ -15,7 +17,33 @@ Map<String, dynamic> uwRecord() => <String, dynamic>{
       ],
     };
 
+
+void _liveCardTests() {
+  testWidgets('كارت الاعتماد بيتعاد رسمه فورًا بعد اختيار النوع', (tester) async {
+    final rec = uwRecord();
+    late StateSetter flip;
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: StatefulBuilder(builder: (ctx, setSt) {
+            flip = setSt;
+            return SingleChildScrollView(child: Column(children: approvalCardLines(rec)));
+          }),
+        ),
+      ),
+    ));
+    expect(find.text('رسميه ماضى - رحمه الله'), findsOneWidget);
+    // زي ما نافذة النوع بتقفل وبترجّع الاختيار
+    flip(() => applyDonorGenderTexts((rec["donors"] as List)[2] as Map<String, dynamic>, 'أنثى'));
+    await tester.pump();
+    expect(find.text('رسميه ماضى - رحمها الله'), findsOneWidget);
+    expect(find.text('رسميه ماضى - رحمه الله'), findsNothing);
+  });
+}
+
 void main() {
+  _liveCardTests();
   test('كارت UW-1912-01: اختيار أنثى لرسميه بيغيّر الترحم في الكارت', () {
     final rec = uwRecord();
     final before = homeCardLines(rec);

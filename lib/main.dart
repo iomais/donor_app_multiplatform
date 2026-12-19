@@ -279,6 +279,9 @@ class _HomeTabState extends State<HomeTab> {
       }
       donors[i].remove('hint');
     }
+    // الكارت يتعاد رسمه فورًا بالنوع الجديد قبل الحفظ، عشان النص يتغيّر
+    // قدام المستخدم لحظة ما نافذة النوع تتقفل (مش مستني الحفظ).
+    if (mounted) setState(() {});
     // الحالة: مفيش تنبيهات = معتمد، غير كده = مراجعة
     final flags = (rec['flags'] as List).cast<String>();
     rec['status'] = flags.isEmpty ? 'معتمد' : 'مراجعة';
