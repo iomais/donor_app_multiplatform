@@ -1781,6 +1781,20 @@ class RadioGroupRow extends StatelessWidget {
   }
 }
 
+const MethodChannel _hapticChannel = MethodChannel('donor_app/haptic');
+
+/// نقرة اهتزاز قصيرة (٢٠ مللي بشدة منخفضة) للتحديد. HapticFeedback.selectionClick
+/// بيروح tick خفيف أجهزة أندرويد كتير بتتجاهله، فبنستخدم الڤايبريتور الحقيقي.
+Future<void> _selectionTick() async {
+  try {
+    await _hapticChannel.invokeMethod('tick', {'ms': 20, 'amplitude': 60});
+  } catch (_) {
+    try {
+      await HapticFeedback.lightImpact();
+    } catch (_) {}
+  }
+}
+
 /// كارت حيوان في شريط الإجماليات: أيقونة صغيرة + الاسم والرقم، وأيقونة باهتة
 /// كبيرة ورا الاتنين بتظهر بأنيميشن عند التحديد وتختفي بأنيميشن عند الإلغاء.
 /// الباهتة ١٤٪ ومقصوصة على حدود الكارت المستديرة (من غير إطار ولا ظل).
@@ -1835,7 +1849,7 @@ class _AnimalTotalCardState extends State<_AnimalTotalCard>
     if (widget.selected == old.selected) return;
     if (widget.selected) {
       // اهتزاز خفيف عند التحديد بس — مفيش أي اهتزاز عند إلغاء التحديد.
-      HapticFeedback.selectionClick().catchError((_) {});
+      _selectionTick();
       _c.forward();
     } else {
       _c.reverse();

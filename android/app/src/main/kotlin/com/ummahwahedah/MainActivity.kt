@@ -10,31 +10,50 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private fun vibrator(): Vibrator = if (Build.VERSION.SDK_INT >= 31) {
+        (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+    }
+
+    // amplitude <= 0 يعني الشدة الافتراضية للجهاز
+    private fun buzz(ms: Long, amplitude: Int) {
+        val v = vibrator()
+        if (Build.VERSION.SDK_INT >= 26) {
+            val amp = if (amplitude > 0 && v.hasAmplitudeControl()) {
+                amplitude
+            } else {
+                VibrationEffect.DEFAULT_AMPLITUDE
+            }
+            v.vibrate(VibrationEffect.createOneShot(ms, amp))
+        } else {
+            @Suppress("DEPRECATION")
+            v.vibrate(ms)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "donor_app/haptic")
             .setMethodCallHandler { call, result ->
-                if (call.method == "vibrate") {
-                    val ms = (call.argument<Int>("ms") ?: 60).toLong()
-                    try {
-                        val v: Vibrator = if (Build.VERSION.SDK_INT >= 31) {
-                            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-                        } else {
-                            @Suppress("DEPRECATION")
-                            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                try {
+                    when (call.method) {
+                        // اهتزاز طويل — التحديد بالضغط المطول
+                        "vibrate" -> buzz((call.argument<Int>("ms") ?: 60).toLong(), -1)
+                        // نقرة قصيرة للتحديد — ٢٠ مللي بشدة منخفضة
+                        "tick" -> buzz(
+                            (call.argument<Int>("ms") ?: 20).toLong(),
+                            call.argument<Int>("amplitude") ?: 60
+                        )
+                        else -> {
+                            result.notImplemented()
+                            return@setMethodCallHandler
                         }
-                        if (Build.VERSION.SDK_INT >= 26) {
-                            v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
-                        } else {
-                            @Suppress("DEPRECATION")
-                            v.vibrate(ms)
-                        }
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("vib", e.message, null)
                     }
-                } else {
-                    result.notImplemented()
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.error("vib", e.message, null)
                 }
             }
     }
