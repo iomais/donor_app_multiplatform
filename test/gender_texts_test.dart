@@ -44,6 +44,7 @@ void _liveCardTests() {
 
 void main() {
   _liveCardTests();
+  _animalFilterTests();
   test('كارت UW-1912-01: اختيار أنثى لرسميه بيغيّر الترحم في الكارت', () {
     final rec = uwRecord();
     final before = homeCardLines(rec);
@@ -93,5 +94,52 @@ void main() {
     final d = <String, dynamic>{"name": "أحمد ومحمود - رحمهم الله", "title1": "", "title2": ""};
     applyDonorGenderTexts(d, "أنثى");
     expect(d["name"], "أحمد ومحمود - رحمهم الله");
+  });
+}
+
+// فلتر كروت الحيوانات في تبويب السجل
+void _animalFilterTests() {
+  Map<String, dynamic> r(String animal, {int qty = 1, String purpose = 'صدقة', String status = 'معتمد'}) =>
+      <String, dynamic>{'animal': animal, 'quantity': '$qty', 'purpose': purpose, 'status': status, 'code': '$animal-$qty-$purpose'};
+
+  final recs = <Map<String, dynamic>>[
+    r('خروف', qty: 2),
+    r('خروف', qty: 1),
+    r('ماعز', qty: 3),
+    r('بقرة', qty: 1),
+    r('خروف', qty: 4, purpose: 'أضحية'),
+  ];
+
+  Map<String, int> totals(List<Map<String, dynamic>> list) {
+    final t = {'خروف': 0, 'ماعز': 0, 'بقرة': 0};
+    for (final x in list) {
+      final a = str_(x['animal']);
+      if (t.containsKey(a)) t[a] = t[a]! + pyInt(x['quantity']);
+    }
+    return t;
+  }
+
+  test('مفيش كارت مختار = كل السجلات', () {
+    final v = filterRecords(recs);
+    expect(v.length, 5);
+    expect(totals(v), {'خروف': 7, 'ماعز': 3, 'بقرة': 1});
+  });
+
+  test('كارت واحد بيعزل نوعه والأرقام بتتبع الفلتر', () {
+    final v = filterRecords(recs, animals: {'ماعز'});
+    expect(v.length, 1);
+    expect(totals(v), {'خروف': 0, 'ماعز': 3, 'بقرة': 0});
+  });
+
+  test('أكتر من كارت = الأنواع دي مع بعض', () {
+    final v = filterRecords(recs, animals: {'خروف', 'بقرة'});
+    expect(v.length, 4);
+    expect(totals(v), {'خروف': 7, 'ماعز': 0, 'بقرة': 1});
+  });
+
+  test('الفلتر بيتجمع مع فلتر الوضع والحالة', () {
+    final v = filterRecords(recs, animals: {'خروف'}, typeFilter: 1); // ذبائح بس
+    expect(v.length, 2);
+    expect(totals(v), {'خروف': 3, 'ماعز': 0, 'بقرة': 0});
   });
 }

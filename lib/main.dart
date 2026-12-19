@@ -819,10 +819,16 @@ class RecordsTabState extends State<RecordsTab> {
     return nums;
   }
 
-  /// الحصر: لما يكون في تحديد يحسب المحدد بس، غير كده يحسب الكل
+  /// السجلات الظاهرة دلوقتي: فلتر الحالة + الوضع + كروت الحيوانات.
+  /// (الكارت المختار بيعزل نوعه، وأكتر من كارت = الأنواع دي مع بعض، ومفيش كارت = الكل)
+  List<Map<String, dynamic>> _visible() => filterRecords(_records,
+      status: _filter, typeFilter: _typeFilter, animals: _animalSel);
+
+  /// الحصر: بيتحسب على الظاهر دلوقتي (فالكروت بتتبع الفلتر)، ولما يكون في
+  /// تحديد بيتحسب المحدد بس.
   Map<String, int> _totals() {
     final totals = {'خروف': 0, 'ماعز': 0, 'بقرة': 0};
-    for (final r in _records) {
+    for (final r in _visible()) {
       if (_selected.isNotEmpty && !_selected.contains(_code(r))) continue;
       final animal = str_(r['animal']);
       if (!totals.containsKey(animal)) continue;
@@ -831,11 +837,7 @@ class RecordsTabState extends State<RecordsTab> {
     return totals;
   }
 
-  String _status(Map<String, dynamic> r) {
-    if (r['deleted'] == true) return 'محذوف';
-    if (r['uploaded'] == true) return 'مرفوع';
-    return str_(r['status']).isNotEmpty ? str_(r['status']) : 'معتمد';
-  }
+  String _status(Map<String, dynamic> r) => recordStatus(r);
 
   static Color statusColor(String st) {
     switch (st) {
@@ -1106,13 +1108,7 @@ class RecordsTabState extends State<RecordsTab> {
   @override
   Widget build(BuildContext context) {
     final totals = _totals();
-    final filtered = _records.where((r) {
-      if (_filter != 'الكل' && _status(r) != _filter) return false;
-      final adahi = str_(r['purpose']).trim() == 'أضحية';
-      if (_typeFilter == 1 && adahi) return false;
-      if (_typeFilter == 2 && !adahi) return false;
-      return true;
-    }).toList();
+    final filtered = _visible();
     return SafeArea(
       child: Column(
         children: [

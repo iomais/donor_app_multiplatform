@@ -42,6 +42,35 @@ List<Map<String, dynamic>> homeRecordFromMessage(
   return records;
 }
 
+/// حالة السجل زي ما بتتعرض: محذوف / مرفوع / مراجعة / معتمد.
+String recordStatus(Map<String, dynamic> r) {
+  if (r['deleted'] == true) return 'محذوف';
+  if (r['uploaded'] == true) return 'مرفوع';
+  return str_(r['status']).isNotEmpty ? str_(r['status']) : 'معتمد';
+}
+
+/// فلتر تبويب السجل: الحالة + الوضع (ذبائح/أضاحي) + كروت الحيوانات.
+/// كارت حيوان مختار بيعزل نوعه، وأكتر من كارت = الأنواع دي مع بعض،
+/// ومفيش كارت مختار = كل الأنواع.
+List<Map<String, dynamic>> filterRecords(
+  List<Map<String, dynamic>> records, {
+  String status = 'الكل',
+  int typeFilter = 0,
+  Set<String> animals = const <String>{},
+}) {
+  return records.where((r) {
+    if (status != 'الكل' && recordStatus(r) != status) return false;
+    final adahi = str_(r['purpose']).trim() == 'أضحية';
+    if (typeFilter == 1 && adahi) return false;
+    if (typeFilter == 2 && !adahi) return false;
+    if (animals.isNotEmpty &&
+        !animals.contains(str_(r['animal']).trim())) {
+      return false;
+    }
+    return true;
+  }).toList();
+}
+
 List<String> homeCardLines(Map<String, dynamic> appRecord) {
   final lines = <String>[orgNameFor(appRecord)];
   final coop = str_(appRecord["coop"]).trim();
