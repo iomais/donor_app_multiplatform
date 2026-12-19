@@ -719,6 +719,14 @@ class RecordsTabState extends State<RecordsTab> {
   String _filter = 'الكل';
   // فلتر النوع: 0 الكل، 1 ذبائح بس، 2 أضاحي بس
   int _typeFilter = 0;
+  // كروت الحيوانات المحددة في شريط الإجماليات (خروف/ماعز/بقرة)
+  final Set<String> _animalSel = {};
+
+  void _toggleAnimal(String key) {
+    setState(() {
+      if (!_animalSel.remove(key)) _animalSel.add(key);
+    });
+  }
   // السجلات المحددة بالكود — الضغط على أي سجل يحدده/يلغي تحديده
   final Set<String> _selected = {};
 
@@ -1093,17 +1101,6 @@ class RecordsTabState extends State<RecordsTab> {
     reload();
   }
 
-  Widget _totalItem(String emoji, String label, int value) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(emoji, style: const TextStyle(fontSize: 20)),
-        Text('$label ${value}',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final totals = _totals();
@@ -1121,15 +1118,38 @@ class RecordsTabState extends State<RecordsTab> {
             padding: const EdgeInsets.all(8),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              // الباهتة الكبيرة بتخرج بره الكارت، والقص هنا على حدوده المستديرة
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: const Color(0xFFE8F0E9),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
-                  Expanded(child: _totalItem('🐑', 'الخراف', totals['خروف']!)),
-                  Expanded(child: _totalItem('🐐', 'الماعز', totals['ماعز']!)),
-                  Expanded(child: _totalItem('🐄', 'البقر', totals['بقرة']!)),
+                  Expanded(
+                      child: _AnimalTotalCard(
+                    emoji: '🐑',
+                    label: 'الخراف',
+                    value: totals['خروف']!,
+                    selected: _animalSel.contains('خروف'),
+                    onTap: () => _toggleAnimal('خروف'),
+                  )),
+                  Expanded(
+                      child: _AnimalTotalCard(
+                    emoji: '🐐',
+                    label: 'الماعز',
+                    value: totals['ماعز']!,
+                    selected: _animalSel.contains('ماعز'),
+                    onTap: () => _toggleAnimal('ماعز'),
+                  )),
+                  Expanded(
+                      child: _AnimalTotalCard(
+                    emoji: '🐄',
+                    label: 'البقر',
+                    value: totals['بقرة']!,
+                    selected: _animalSel.contains('بقرة'),
+                    onTap: () => _toggleAnimal('بقرة'),
+                  )),
                 ],
               ),
             ),
@@ -1755,6 +1775,121 @@ class RadioGroupRow extends StatelessWidget {
           _opt("ذبائح", 'dhabaih'),
           const SizedBox(width: 6),
           _opt("أضاحي", 'adahi'),
+        ],
+      ),
+    );
+  }
+}
+
+/// كارت حيوان في شريط الإجماليات: أيقونة صغيرة + الاسم والرقم، وأيقونة باهتة
+/// كبيرة ورا الاتنين بتظهر بأنيميشن عند التحديد وتختفي بأنيميشن عند الإلغاء.
+/// الباهتة ١٤٪ ومقصوصة على حدود الكارت المستديرة (من غير إطار ولا ظل).
+class _AnimalTotalCard extends StatefulWidget {
+  const _AnimalTotalCard({
+    required this.emoji,
+    required this.label,
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String emoji;
+  final String label;
+  final int value;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_AnimalTotalCard> createState() => _AnimalTotalCardState();
+}
+
+class _AnimalTotalCardState extends State<_AnimalTotalCard>
+    with SingleTickerProviderStateMixin {
+  // المقفول: ظهور ٢٠٠ مللي (ease-out) واختفاء ١٦٠ مللي (ease-in)
+  late final AnimationController _c;
+  late final Animation<double> _t;
+
+  static const double _kGhostOpacity = 0.14; // ١٤٪ زي الموك أب
+  // الباهتة = ١٫٣× صندوق الكارت، فبتخرج بره الكارت وبتتقص على حدوده.
+  // المقفول في الموك أب: الشكل الظاهر ٢٢١ بكسل = ٧٣٫٧ dp على شاشة ٣×.
+  static const double _kGhostFactor = 1.3;
+  // ارتفاع الكارت المقيس على الجهاز: ١٩٢ بكسل ÷ ٣ = ٦٤ dp
+  static const double _kCardHeight = 64;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+      reverseDuration: const Duration(milliseconds: 160),
+      value: widget.selected ? 1 : 0,
+    );
+    _t = CurvedAnimation(
+        parent: _c, curve: Curves.easeOut, reverseCurve: Curves.easeIn);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimalTotalCard old) {
+    super.didUpdateWidget(old);
+    if (widget.selected == old.selected) return;
+    if (widget.selected) {
+      // اهتزاز خفيف عند التحديد بس — مفيش أي اهتزاز عند إلغاء التحديد.
+      HapticFeedback.selectionClick().catchError((_) {});
+      _c.forward();
+    } else {
+      _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // القص على حدود الكارت المستدير بيحصل في الحاوية اللي حوالين الشريط،
+    // وهنا بنسيب الباهتة تخرج بره الخلية (Clip.none) عشان تتقص هناك.
+    final double side = _kCardHeight * _kGhostFactor;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          // الأيقونة الباهتة: ورا الأيقونة الصغيرة والكلام
+          Positioned.fill(
+            child: IgnorePointer(
+              child: OverflowBox(
+                maxWidth: double.infinity,
+                maxHeight: double.infinity,
+                alignment: Alignment.center,
+                child: FadeTransition(
+                  opacity:
+                      _t.drive(Tween<double>(begin: 0, end: _kGhostOpacity)),
+                  child: ScaleTransition(
+                    scale: _t.drive(Tween<double>(begin: 0.9, end: 1)),
+                    child: Text(
+                      widget.emoji,
+                      style: TextStyle(fontSize: side, height: 1),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(widget.emoji, style: const TextStyle(fontSize: 20)),
+              Text('${widget.label} ${widget.value}',
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.bold)),
+            ],
+          ),
         ],
       ),
     );
