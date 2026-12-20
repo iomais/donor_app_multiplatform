@@ -18,6 +18,10 @@ class DonorRow {
   String title2 = "";
   String name = "";
   String gender = "ذكر";
+  // المرافق («وزوجته» / «وبيتهما واولادهما») زي ما جه من التحليل — بيتعرض
+  // تحت الاسم زي الكارت، وبيتحفظ مع المتبرع.
+  String companion = "";
+  bool companionInline = false;
 }
 
 class AddTab extends StatefulWidget {
@@ -180,6 +184,8 @@ class AddTabState extends State<AddTab> {
           final g = str_(d["gender"]).trim();
           row.gender = g.isNotEmpty ? g : str_(d["hint"]).trim();
           row.title2 = matchTitleGender(str_(d["title2"]), row.gender);
+          row.companion = str_(d["companion"]).trim();
+          row.companionInline = d["companion_inline"] == true;
           return row;
         }));
       if (_donors.isEmpty) _donors.add(DonorRow());
@@ -286,6 +292,9 @@ class AddTabState extends State<AddTab> {
         "title2": d.title2.trim(),
         "name": d.name.trim(),
         "gender": d.gender,
+        if (d.companion.trim().isNotEmpty) "companion": d.companion.trim(),
+        if (d.companion.trim().isNotEmpty && d.companionInline)
+          "companion_inline": "1",
       });
     }
     final sookSum = donorsData
@@ -865,6 +874,17 @@ class AddTabState extends State<AddTab> {
                 ),
               ],
             ),
+            if (d.companion.trim().isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 8, right: 8),
+                  child: Text(
+                    d.companion.trim(),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF4A5A50)),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

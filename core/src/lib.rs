@@ -87,6 +87,10 @@ impl Store {
         let tmp = self.dir.join("records.json.tmp");
         let mut synced = records.to_vec();
         codes::sync_record_codes(&self.codes(), &mut synced, &self.code_options());
+        // أي تعديل على سجل بيعيد حساب سطور العرض، عشان ما تفضلش قديمة بعد الحفظ.
+        for rec in synced.iter_mut() {
+            refresh_card_lines(rec);
+        }
         let body = serde_json::to_string_pretty(&Value::Array(synced))
             .map_err(|e| format!("تعذر تحويل السجلات: {e}"))?;
         fs::write(&tmp, body).map_err(|e| format!("تعذر الكتابة على القرص: {e}"))?;
@@ -1040,6 +1044,14 @@ pub fn ensure_card_lines(rec: &mut Value) {
     if has {
         return;
     }
+    let lines = crate::card::card_lines_json(rec);
+    if let Some(obj) = rec.as_object_mut() {
+        obj.insert("card_lines".to_string(), Value::Array(lines));
+    }
+}
+
+/// إعادة حساب سطور العرض بعد أي تعديل على السجل (قبل الحفظ).
+pub fn refresh_card_lines(rec: &mut Value) {
     let lines = crate::card::card_lines_json(rec);
     if let Some(obj) = rec.as_object_mut() {
         obj.insert("card_lines".to_string(), Value::Array(lines));

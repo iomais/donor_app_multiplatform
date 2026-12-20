@@ -130,11 +130,15 @@ pub fn title_sentence(rec: &Value) -> String {
 /// المرافق على نفس سطر صاحبه؟ القرار محسوم وقت التحليل في الكور (companion_inline)
 /// وكل الواجهات بتقراه من هنا: الكارت، الطباعة، وتبويب الإضافة.
 pub fn companion_inline(donor: &Value) -> bool {
-    !text(donor, "companion").is_empty()
-        && donor
-            .get("companion_inline")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
+    if text(donor, "companion").is_empty() {
+        return false;
+    }
+    match donor.get("companion_inline") {
+        Some(Value::Bool(b)) => *b,
+        // الواجهات (أندرويد) بتبعت العلم كنص أحيانًا
+        Some(Value::String(s)) => s == "1" || s.eq_ignore_ascii_case("true"),
+        _ => false,
+    }
 }
 
 /// سطر متبرع: «اللقب الثاني/ الاسم»، واللقب الأول بيظهر من المتبرع التاني.

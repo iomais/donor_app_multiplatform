@@ -958,6 +958,17 @@ function donorRow(donor = {}) {
       <input type="hidden" data-f="gender" value="${escapeHtml(row.dataset.genderRaw)}">
     </div>
     <button type="button" class="icon-btn danger" title="حذف المتبرع">✕</button>`;
+  // المرافق زي ما هو في الكارت بالظبط (نفس قرار الكور companion_inline):
+  // على نفس سطر الاسم لو كان معاه في الرسالة، وفي سطر لوحده تحته لو كان لوحده.
+  const compText = String(donor.companion || '').trim();
+  if (compText) {
+    const line = document.createElement('div');
+    line.className = 'donor-companion-line';
+    // نفس سطر الكارت بالحرف: المرافق اللي مع الاسم في سطر واحد بيتعرض مع الاسم،
+    // واللي في سطر لوحده بيتعرض لوحده.
+    line.textContent = compText;
+    row.appendChild(line);
+  }
   row.querySelector('.icon-btn.danger').addEventListener('click', () => {
     if (el('donors-list').children.length === 1) {
       toast('يلزم متبرع واحد على الأقل.', true);
@@ -1185,6 +1196,11 @@ function formRecord() {
       // التحليل) بيفضل زي ما هو فاضي — مفيش قلب لـ«ذكر» عند الحفظ
       gender: row.dataset.genderTouched === '1' ? picked : (row.dataset.genderRaw || ''),
     });
+    // المرافق بيفضل مع المتبرع بعد التعديل والحفظ (الفورم مالوش خانة ليه)
+    if (row._orig && String(row._orig.companion || '').trim()) {
+      donor.companion = String(row._orig.companion || '').trim();
+      if (row._orig.companion_inline === true) donor.companion_inline = true;
+    }
     // اللقب الأول ونوع الاسم بيفضلوا مع المتبرع بعد التعديل والحفظ
     if (row.dataset.title1) donor.title1 = row.dataset.title1;
     if (row.dataset.hint && row.dataset.genderTouched !== '1') donor.hint = row.dataset.hint;

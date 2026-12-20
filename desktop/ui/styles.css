@@ -1024,3 +1024,21 @@ td.serial { color: var(--muted); }
   background-position: left 6px center;
   background-size: 8px 5px;
 }
+
+
+/* المرافق في تبويب الإضافة: نفس شكل الكارت — على سطر الاسم أو تحته */
+.donor-row .donor-companion-inline {
+  margin-inline-start: 6px;
+  font-size: 12px;
+  color: #4a5a50;
+  align-self: end;
+  padding-bottom: 6px;
+}
+
+.donor-row .donor-companion-line {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: #4a5a50;
+  padding-inline-start: 4px;
+  margin-top: -2px;
+}
