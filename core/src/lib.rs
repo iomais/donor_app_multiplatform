@@ -73,6 +73,11 @@ impl Store {
         if codes::sync_record_codes(&self.codes(), &mut records, &self.code_options()) {
             let _ = self.save(&records);
         }
+        // سطور العرض بتتحسب في الكور بس: أي سجل قديم محفوظ من غيرها بتتحسب له هنا،
+        // فالواجهات (الكارت، الإضافة، الطباعة) بتلاقيها دايمًا جاهزة.
+        for rec in records.iter_mut() {
+            ensure_card_lines(rec);
+        }
         Ok(records)
     }
 
@@ -1024,9 +1029,26 @@ pub fn dump_memory(mem: &Value) -> String {
     out
 }
 
+/// سطور العرض: مصدر واحد في الكور. السجل اللي جاي من التحليل بيطلع ومعاه
+/// السطور، والقديم المحفوظ بيتحسب له عند التحميل.
+pub fn ensure_card_lines(rec: &mut Value) {
+    let has = rec
+        .get("card_lines")
+        .and_then(|v| v.as_array())
+        .map(|a| !a.is_empty())
+        .unwrap_or(false);
+    if has {
+        return;
+    }
+    let lines = crate::card::card_lines_json(rec);
+    if let Some(obj) = rec.as_object_mut() {
+        obj.insert("card_lines".to_string(), Value::Array(lines));
+    }
+}
+
 /// سجل من المحلل -> JSON بنفس شكل اللي التطبيق بيستقبله.
 fn record_value(r: &parse::all::Record) -> Value {
-    json!({
+    let mut rec = json!({
         "no": r.no,
         "category": r.category,
         "coop": r.coop,
@@ -1048,8 +1070,13 @@ fn record_value(r: &parse::all::Record) -> Value {
             "title1": d.title1, "title2": d.title2, "name": d.name,
             "gender": d.gender, "hint": d.hint, "sook": d.sook,
             "intention": d.intention, "companion": d.companion,
+            "companion_inline": d.companion_inline,
         })).collect::<Vec<_>>(),
-    })
+    });
+    // سطور العرض من المصدر الوحيد (card::card_lines) — الكارت وتبويب الإضافة
+    // والـPDF بيرسموا السطور دي زي ما هي، من غير أي قاعدة شكل خاصة بكل واجهة.
+    ensure_card_lines(&mut rec);
+    rec
 }
 
 /// نفس التحليل بس بذاكرة الأسماء اللي جاية من gender_by_name.json.

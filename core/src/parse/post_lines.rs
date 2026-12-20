@@ -273,6 +273,19 @@ pub fn parse_record_post_lines(
             }
             continue;
         }
+        // سطر يبدأ بـ«و» + حرف/فعل («وأن يكفيهم الله…») = دعاء كامل، مش اسم ولا تكملة نية
+        {
+            let first_w = nl.split_whitespace().next().unwrap_or("");
+            const WAW_STARTS: [&str; 10] = [
+                "وان", "واذا", "وادعو", "وادعوا", "وندعو", "وندعوا", "ونسال", "ونسأل", "ويقول",
+                "وتقول",
+            ];
+            if WAW_STARTS.contains(&first_w) {
+                ctx.note_add(&s);
+                continue;
+            }
+        }
+
         // اسم + دعاء في نفس السطر
         if !ctx.state.in_int && !is_match(regexes::int_re(), &nl) {
             let (head, tail) = split_dua_tail(&s);

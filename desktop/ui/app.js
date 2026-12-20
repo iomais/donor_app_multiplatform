@@ -177,6 +177,28 @@ function cardTitle1(rec) {
 }
 
 function cardLines(rec) {
+  // سطور العرض من المصدر الوحيد في الكور (card_lines). الواجهة بترسم السطور
+  // دي زي ما هي، ومابتحسبش شكلها بنفسها.
+  const src = Array.isArray(rec.card_lines) ? rec.card_lines : null;
+  if (src && src.length) {
+    const donors = Array.isArray(rec.donors) ? rec.donors : [];
+    return src
+      .filter((l) => l && String(l.text || '').trim())
+      .map((l) => {
+        const kind = String(l.kind || '');
+        let text = String(l.text || '').trim();
+        // الصك بيانات المتبرع، بيتحط قبل الاسم في سطر المتبرع بس
+        if (kind === 'donor' && l.donor !== null && l.donor !== undefined) {
+          const sook = String((donors[l.donor] || {}).sook || '').trim();
+          if (sook) text = sook + ': ' + text;
+        }
+        let cls = '';
+        if (kind === 'donor' || kind === 'companion') cls = 'donor';
+        else if (kind === 'note') cls = 'note';
+        else if (kind === 'category' || kind === 'coop') cls = 'head-line';
+        return { text, cls };
+      });
+  }
   const lines = [];
   const category = (rec.category || '').trim();
   const coop = (rec.coop || '').trim();
@@ -196,6 +218,7 @@ function cardLines(rec) {
   if (donors.length) {
     const title1 = cardTitle1(rec);
     lines.push({ text: 'بالإطعام عن كلٍّ من' + (title1 ? ' ' + title1 : '') + ':', cls: '' });
+    const multi = donors.length > 1;
     donors.forEach((d) => {
       const sook = (d.sook || '').trim();
       const title2 = (d.title2 || '').trim();
@@ -203,10 +226,13 @@ function cardLines(rec) {
       let line = sook ? sook + ': ' : '';
       if (title2) line += title2 + '/ ';
       line += name;
-      if (line.trim()) lines.push({ text: line.trim(), cls: 'donor' });
-      // المرافق («و عائلته» / «وال بيته») في سطر لوحده تحت الاسم
+      const text = line.trim();
+      // سجل فيه أكتر من متبرع: المرافق بيفضل بشكل اللي جاي في الرسالة —
+      // على نفس سطر صاحبه لو كان معاه، وفي سطر لوحده لو كان لوحده.
       const companion = (d.companion || '').trim();
-      if (companion) lines.push({ text: companion, cls: 'donor' });
+      const inline = multi && !!companion && d.companion_inline === true;
+      if (text) lines.push({ text: inline ? (text + ' ' + companion).trim() : text, cls: 'donor' });
+      if (companion && !(inline && text)) lines.push({ text: companion, cls: 'donor' });
     });
   }
 
@@ -2469,6 +2495,32 @@ function arabicNumeral(n) {
 // سطور المتبرعين: كل متبرع في سطر لوحده — «٢ صك» الرمادي، بعده اللقب «/» الاسم،
 // ومفتاح النوع في آخر سطر صاحبه
 function donorLines(rec) {
+  // نفس المصدر: سطور المتبرع والمرافق جاهزة من الكور (card_lines)، والواجهة
+  // بتضيف الصك ولون النوع ومفتاح النوع بس.
+  const allDonors = Array.isArray(rec.donors) ? rec.donors : [];
+  const src = Array.isArray(rec.card_lines) ? rec.card_lines : null;
+  if (src && src.length) {
+    return src
+      .filter((l) => l && (l.kind === 'donor' || l.kind === 'companion') && String(l.text || '').trim())
+      .map((l) => {
+        const idx = (l.donor === null || l.donor === undefined) ? 0 : l.donor;
+        const d = allDonors[idx] || {};
+        const text = String(l.text || '').trim();
+        if (l.kind === 'companion') {
+          return { cls: ' is-companion', html: '<span class="msg-donor-text">' + escapeHtml(text) + '</span>' };
+        }
+        const n = parseInt(String((d.sook !== undefined && d.sook !== null) ? d.sook : '').trim(), 10);
+        const sokText = Number.isFinite(n) && n > 0 ? arabicNumeral(n) + ' صك' : '';
+        const box = sokText ? '<span class="msg-sok-plain">' + escapeHtml(sokText) + '</span>' : '';
+        const g = genderOf(d);
+        const cls = g === 'أنثى' ? ' is-f' : (g === 'ذكر' ? ' is-m' : '');
+        return {
+          cls,
+          html: '<span class="msg-donor-text">' + box + escapeHtml(text) + '</span>' + genderToggle(d, idx),
+        };
+      })
+      .filter(Boolean);
+  }
   const donors = Array.isArray(rec.donors) ? rec.donors : [];
   return donors
     .map((d, idx) => {
@@ -2477,7 +2529,9 @@ function donorLines(rec) {
       const n = parseInt(String((d.sook !== undefined && d.sook !== null) ? d.sook : '').trim(), 10);
       const sokText = Number.isFinite(n) && n > 0 ? arabicNumeral(n) + ' صك' : '';
       const box = sokText ? '<span class="msg-sok-plain">' + escapeHtml(sokText) + '</span>' : '';
-      const line = donorText(d, idx === 0);
+      const comp = String(d.companion || '').trim();
+      const inline = donors.length > 1 && !!comp && d.companion_inline === true;
+      const line = donorText(d, idx === 0) + (inline ? ' ' + comp : '');
       const text = box + escapeHtml(line);
       if (!text) return null;
       // كلاس النوع: بيغيّر لون الاسم وحد الصك ورقمه زي الـ PDF
@@ -2489,8 +2543,7 @@ function donorLines(rec) {
       }];
       // المرافق («واولاده وزوجته» / «وأسرته») في سطر لوحده تحت الاسم، بنفس قاعدة
       // كارت الورقة (cardLines) — مش متبرع جديد، تابع لنفس المتبرع.
-      const comp = String(d.companion || '').trim();
-      if (comp) rows.push({ cls: ' is-companion', html: '<span class="msg-donor-text">' + escapeHtml(comp) + '</span>' });
+      if (comp && !inline) rows.push({ cls: ' is-companion', html: '<span class="msg-donor-text">' + escapeHtml(comp) + '</span>' });
       return rows;
     })
     .flat()

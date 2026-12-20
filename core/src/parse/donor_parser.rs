@@ -278,6 +278,37 @@ impl RecordCtx {
     /// معالج نص متبرع كامل (نقل `add_donor_text`).
     pub fn add_donor_text(&mut self, text: &str, from_rest: bool) {
         let nt = norm(text);
+        // سطر يبدأ بـ«و» + حرف/فعل («وأن يكفيهم الله…») = دعاء كامل في الملاحظات
+        let first_tok = nt.split_whitespace().next().unwrap_or("");
+        const WAW_STARTS: [&str; 10] = [
+            "وان", "واذا", "وادعو", "وادعوا", "وندعو", "وندعوا", "ونسال", "ونسأل", "ويقول", "وتقول",
+        ];
+        if WAW_STARTS.contains(&first_tok) {
+            let t = join_ws(text);
+            if !t.is_empty() {
+                self.note_add(&t);
+            }
+            return;
+        }
+        // سطر كله مرافق («وبيتهما واولادهما» / «وأسرته وأهله») = مرافق مش متبرع
+        let ctoks: Vec<&str> = nt.split_whitespace().collect();
+        let rel_word = |w: &str| -> bool {
+            regexes::RELATION_WORDS.contains(&w)
+                || w.strip_prefix('و')
+                    .map(|r| r.chars().count() > 2 && regexes::RELATION_WORDS.contains(&r))
+                    .unwrap_or(false)
+        };
+        if !ctoks.is_empty()
+            && ctoks.len() <= 4
+            && ctoks.iter().any(|w| w.chars().count() > 1)
+            && ctoks.iter().all(|w| rel_word(w))
+        {
+            let t = join_ws(text);
+            if !t.is_empty() {
+                self.note_add(&t);
+            }
+            return;
+        }
         if is_match(regexes::gift_line_re(), &nt) {
             return;
         }
@@ -297,6 +328,17 @@ impl RecordCtx {
                 self.sticky_t1 = m.as_str().to_string();
             }
             return;
+        }
+        // «كلا من:» / «كل من» / «جميع» = كلام تجميع، مش اسم متبرع
+        {
+            let mut toks = nt.split_whitespace();
+            let mut first = toks.next().unwrap_or("");
+            if first == "عن" {
+                first = toks.next().unwrap_or("");
+            }
+            if matches!(first, "كلا" | "كل" | "جميع") {
+                return;
+            }
         }
         let mut text = text.to_string();
         if let Some(caps) = regexes::occasion_re().captures(&nt).ok().flatten() {

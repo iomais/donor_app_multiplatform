@@ -72,16 +72,45 @@ List<Map<String, dynamic>> filterRecords(
 }
 
 List<String> homeCardLines(Map<String, dynamic> appRecord) {
+  // سطور العرض من المصدر الوحيد في الكور (card_lines) — نفس السطور اللي
+  // الكارت وتبويب الإضافة والـPDF بيرسموها.
+  final src = appRecord["card_lines"];
+  if (src is List && src.isNotEmpty) {
+    final out = <String>[];
+    var notesDone = false;
+    for (final raw in src) {
+      if (raw is! Map) continue;
+      final text = str_(raw["text"]).trim();
+      if (text.isEmpty) continue;
+      if (str_(raw["kind"]) == "note") {
+        if (!notesDone) {
+          out.add((NOTES_EMOJI + text).trim());
+          notesDone = true;
+        } else {
+          out.add(text);
+        }
+      } else {
+        out.add(text);
+      }
+    }
+    return out;
+  }
   final lines = <String>[orgNameFor(appRecord)];
   final coop = str_(appRecord["coop"]).trim();
   if (coop.isNotEmpty) lines.add("$COOP_LABEL $coop");
   lines.add(titleSentence(appRecord));
   final donors = (appRecord["donors"] as List?) ?? [];
+  final multi = donors.length > 1;
   for (var i = 0; i < donors.length; i++) {
-    final line = donorLine(donors[i] as Map<String, dynamic>, i == 0);
+    final d = donors[i] as Map<String, dynamic>;
+    var line = donorLine(d, i == 0);
+    final companion = str_(d["companion"]).trim();
+    // سجل فيه أكتر من متبرع: المرافق بيفضل بشكل اللي جاي في الرسالة —
+    // على نفس سطر صاحبه لو كان معاه، وفي سطر لوحده لو كان لوحده.
+    final inline = multi && companion.isNotEmpty && d["companion_inline"] == true;
+    if (inline) line = "$line $companion".trim();
     if (line.isNotEmpty) lines.add(line);
-    final companion = str_((donors[i] as Map)["companion"]).trim();
-    if (companion.isNotEmpty) lines.add(companion);
+    if (companion.isNotEmpty && !inline) lines.add(companion);
   }
   final notes = notesLines(appRecord);
   if (notes.isNotEmpty) {

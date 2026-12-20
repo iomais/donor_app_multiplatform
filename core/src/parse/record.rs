@@ -38,6 +38,13 @@ pub struct Donor {
     /// بيتعرض في سطر لوحده تحت الاسم.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub companion: String,
+    /// المرافق كان على نفس سطر المتبرع في الرسالة (مش في سطر لوحده).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub companion_inline: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 fn rahma_sfx_re() -> &'static Regex {
@@ -687,12 +694,13 @@ pub fn finalize_record_donors(
     mem: &Memory,
     corrections: &mut Corrections,
 ) {
-    // المرافقين («و عائلته» / «وأسرته» / «وأهله» / «وال بيته») في سطر لوحدهم:
+    // المرافقين («و عائله» / «واسرته» / «واهله» / «وال بيته») في سطر لوحدهم:
     // بنفصلهم من آخر الاسم، وبنطلّعهم من الملاحظات لو الملاحظة كلها مرافق.
     for d in donors.iter_mut() {
         if let Some((name, comp)) = split_companion(&d.name) {
             d.name = name;
             d.companion = comp;
+            d.companion_inline = true;
         }
     }
     // سطر شكله جملة/دعاء مش اسم (زي «مغ الدعوات بنجاح عملية القلب المفتوح»):
@@ -938,6 +946,14 @@ pub fn finalize_record_donors(
 
     // «بإذن الله» في مكانها جوه اللقب الأول (آخر خطوة، عشان مفيش قاعدة تقارن النص بعده)
     attach_bidn(donors);
+
+    // قاعدة شكل المرافق، وبتتحسم هنا مرة واحدة: في سجل فيه أكتر من متبرع،
+    // المرافق بيفضل على سطر صاحبه لو كان في الرسالة على سطره، وفي سطر لوحده
+    // لو كان لوحده. الكارت والطباعة وتبويب الإضافة بيقرروا من العلم ده وبس.
+    let multi = donors.len() > 1;
+    for d in donors.iter_mut() {
+        d.companion_inline = d.companion_inline && multi;
+    }
 
     // التصحيحات الإملائية بتتكتب في المراجعة
     flags.extend(corrections.flags());

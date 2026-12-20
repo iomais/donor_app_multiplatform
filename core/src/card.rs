@@ -19,11 +19,18 @@ pub struct CardLine {
     pub text: String,
     /// نوع السطر: category / coop / title / donor / companion / note
     pub kind: &'static str,
+    /// رقم المتبرع صاحب السطر (سطور المتبرع والمرافق بس) — الواجهات بتستخدمه
+    /// للصك ولون النوع ومفتاح النوع، من غير ما تحسب شكل السطر بنفسها.
+    pub donor: Option<usize>,
 }
 
 impl CardLine {
     fn new(text: impl Into<String>, kind: &'static str) -> Self {
-        CardLine { text: text.into(), kind }
+        CardLine { text: text.into(), kind, donor: None }
+    }
+
+    fn of_donor(text: impl Into<String>, kind: &'static str, donor: usize) -> Self {
+        CardLine { text: text.into(), kind, donor: Some(donor) }
     }
 }
 
@@ -120,6 +127,16 @@ pub fn title_sentence(rec: &Value) -> String {
     out
 }
 
+/// المرافق على نفس سطر صاحبه؟ القرار محسوم وقت التحليل في الكور (companion_inline)
+/// وكل الواجهات بتقراه من هنا: الكارت، الطباعة، وتبويب الإضافة.
+pub fn companion_inline(donor: &Value) -> bool {
+    !text(donor, "companion").is_empty()
+        && donor
+            .get("companion_inline")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+}
+
 /// سطر متبرع: «اللقب الثاني/ الاسم»، واللقب الأول بيظهر من المتبرع التاني.
 pub fn donor_line(donor: &Value, first: bool) -> String {
     let name = text(donor, "name");
@@ -168,14 +185,18 @@ pub fn card_lines(rec: &Value) -> Vec<CardLine> {
     }
     if let Some(donors) = rec.get("donors").and_then(|v| v.as_array()) {
         for (i, d) in donors.iter().enumerate() {
-            let line = donor_line(d, i == 0);
-            if !line.is_empty() {
-                lines.push(CardLine::new(line, "donor"));
-            }
-            // المرافق («و عائلته» / «وال بيته») في سطر لوحده تحت الاسم
+            let mut line = donor_line(d, i == 0);
             let comp = text(d, "companion");
-            if !comp.is_empty() {
-                lines.push(CardLine::new(comp, "companion"));
+            // شكل المرافق محسوم في الكور (companion_inline) — هنا بنعرضه وبس.
+            let inline = !comp.is_empty() && companion_inline(d);
+            if inline {
+                line = format!("{} {}", line, comp).trim().to_string();
+            }
+            if !line.is_empty() {
+                lines.push(CardLine::of_donor(line, "donor", i));
+            }
+            if !comp.is_empty() && !inline {
+                lines.push(CardLine::of_donor(comp, "companion", i));
             }
         }
     }
@@ -183,6 +204,21 @@ pub fn card_lines(rec: &Value) -> Vec<CardLine> {
         lines.push(CardLine::new(note, "note"));
     }
     lines
+}
+
+/// سطور العرض بصيغة JSON — المصدر الوحيد اللي الكارت وتبويب الإضافة والـPDF
+/// بيرسموا منه. كل سطر: النص + النوع + رقم المتبرع (لو السطر لمتبرع).
+pub fn card_lines_json(rec: &Value) -> Vec<Value> {
+    card_lines(rec)
+        .iter()
+        .map(|l| {
+            json!({
+                "text": l.text,
+                "kind": l.kind,
+                "donor": l.donor,
+            })
+        })
+        .collect()
 }
 
 /// الكارت كـ JSON للواجهات: الحالة والسطور والعنوان والمتبرعين والملاحظات.
@@ -197,6 +233,6 @@ pub fn card_json(rec: &Value) -> Value {
             .map(|a| a.iter().enumerate().map(|(i, d)| donor_line(d, i == 0)).collect::<Vec<_>>())
             .unwrap_or_default(),
         "notes": notes_lines(rec),
-        "lines": lines.iter().map(|l| json!({ "text": l.text, "kind": l.kind })).collect::<Vec<_>>(),
+        "lines": lines.iter().map(|l| json!({ "text": l.text, "kind": l.kind, "donor": l.donor })).collect::<Vec<_>>(),
     })
 }

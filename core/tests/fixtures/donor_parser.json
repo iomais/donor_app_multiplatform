@@ -3752,13 +3752,15 @@
       {
        "title1": "",
        "title2": "",
-       "name": "أحمد سامي وزوجته وأبنائه",
+       "name": "أحمد سامي",
        "hint": "",
        "rahma_title": "",
        "st": ""
       }
      ],
-     "notes": [],
+     "notes": [
+      "وزوجته وأبنائه"
+     ],
      "flags": [],
      "thanks_int": [],
      "name_tails": [],

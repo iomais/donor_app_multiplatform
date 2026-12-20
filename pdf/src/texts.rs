@@ -223,6 +223,16 @@ pub fn companion_line(donor: &Value) -> String {
     text_of(donor.get("companion")).trim().to_string()
 }
 
+/// سطر المتبرع كامل: الاسم، ومعه المرافق لو الكور قال إنه على نفس السطر.
+pub fn donor_line_full(donor: &Value, first: bool) -> String {
+    let line = donor_line(donor, first);
+    if donor_core::card::companion_inline(donor) {
+        format!("{} {}", line, companion_line(donor)).trim().to_string()
+    } else {
+        line
+    }
+}
+
 pub fn donor_line(donor: &Value, first: bool) -> String {
     let name = text_of(donor.get("name"));
     let t1 = text_of(donor.get("title1"));

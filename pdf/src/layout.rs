@@ -283,6 +283,54 @@ pub struct Item {
     kind: Kind,
 }
 
+/// سطر عرض جاهز من الكور (card_lines) — الـPDF بيرسمه زي ما هو.
+struct DLine {
+    kind: String,
+    text: String,
+    donor: Option<usize>,
+}
+
+fn display_lines(record: &Value) -> Vec<DLine> {
+    let arr = record
+        .get("card_lines")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_else(|| donor_core::card::card_lines_json(record));
+    arr.iter()
+        .map(|l| DLine {
+            kind: texts::text_of(l.get("kind")),
+            text: texts::text_of(l.get("text")),
+            donor: l.get("donor").and_then(|v| v.as_u64()).map(|n| n as usize),
+        })
+        .collect()
+}
+
+/// عنوان الطباعة من غير رقم العدد: «1 خروف ...» -> «خروف ...».
+/// الكارت بيفضل يعرض الرقم زي ما هو؛ ده استثناء للطباعة بس.
+fn strip_leading_count(s: &str) -> String {
+    let t = s.trim_start();
+    let mut chars = t.chars().peekable();
+    let mut had = false;
+    while let Some(c) = chars.peek().copied() {
+        if c.is_ascii_digit() || ('\u{0660}'..='\u{0669}').contains(&c) {
+            chars.next();
+            had = true;
+        } else {
+            break;
+        }
+    }
+    if had {
+        while let Some(c) = chars.peek().copied() {
+            if c.is_whitespace() || c == '.' || c == ',' || c == '،' || c == '-' || c == ')' || c == ':' {
+                chars.next();
+            } else {
+                break;
+            }
+        }
+    }
+    chars.collect::<String>().trim_start().to_string()
+}
+
 fn body_items(
     fonts: &FontSet,
     record: &Value,
@@ -297,78 +345,79 @@ fn body_items(
         .cloned()
         .unwrap_or_default();
 
-    // التعاون
-    let coop = texts::text_of(record.get("coop"));
-    if !coop.is_empty() {
-        let font = fonts.req(Role::Coop);
-        let size = fsize(COOP_SIZE_PT, COOP_SIZE_PT_LAND, land);
-        let lh = size * K_PT * NORMAL_LINE_HEIGHT;
-        let label = texts::COOP_LABEL.to_string();
-        let wl = font.width_mm(&label, size);
-        let wv = font.width_mm(&coop, size);
-        let gap = font.width_mm(" ", size);
-        items.push(Item {
-            mt: 0.0,
-            mb: COOP_MARGIN_BOTTOM_MM,
-            h: lh,
-            kind: Kind::Coop { size, lh, label_w: wl, val_w: wv, gap, label, value: coop },
-        });
-    }
-
-    // العنوان
-    {
-        let font = fonts.req(Role::Title);
-        let size = title_size.unwrap_or(fsize(TITLE_SIZE_PT, TITLE_SIZE_PT_LAND, land));
-        let lh = size * K_PT * TITLE_LINE_HEIGHT;
-        let lines = wrap(font, &texts::title_sentence(record), size, cwid);
-        let n = lines.len().max(1) as f64;
-        items.push(Item {
-            mt: 0.0,
-            mb: TITLE_MARGIN_BOTTOM_MM,
-            h: lh * n,
-            kind: Kind::Title { size, lh, lines },
-        });
-    }
-
-    // أسماء المتبرعين
-    {
-        let font = fonts.req(Role::Name);
-        let size = fsize(NAME_SIZE_PT, NAME_SIZE_PT_LAND, land);
-        let lh = size * K_PT * NAME_LINE_HEIGHT;
-        for (i, d) in donors.iter().enumerate() {
-            let line = texts::donor_line(d, i == 0);
-            if line.is_empty() {
-                continue;
-            }
-            let female = texts::text_of(d.get("gender")) == "أنثى";
-            let color = if female { FEMALE_COLOR } else { MALE_COLOR };
-            let sook = sook_metrics(fonts, d, size);
-            let avail = cwid - sook.as_ref().map(|s| s.bw + s.gap).unwrap_or(0.0);
-            let lines = wrap(font, &line, size, avail);
-            let n = lines.len().max(1) as f64;
-            items.push(Item {
-                mt: NAME_MARGIN_MM,
-                mb: NAME_MARGIN_MM,
-                h: lh * n,
-                kind: Kind::Donor { size, lh, lines, color, sook },
-            });
-            // المرافق في سطر لوحده تحت الاسم
-            let comp = texts::companion_line(d);
-            if !comp.is_empty() {
-                let clines = wrap(font, &comp, size, cwid);
-                let cn = clines.len().max(1) as f64;
+    // التعاون + العنوان + المتبرعين: كلهم سطور جاهزة من الكور، بنرسمها زي ما هي
+    let display = display_lines(record);
+    for dl in display.iter() {
+        match dl.kind.as_str() {
+            "coop" => {
+                if dl.text.is_empty() {
+                    continue;
+                }
+                let font = fonts.req(Role::Coop);
+                let size = fsize(COOP_SIZE_PT, COOP_SIZE_PT_LAND, land);
+                let lh = size * K_PT * NORMAL_LINE_HEIGHT;
+                let label = texts::COOP_LABEL.to_string();
+                let wl = font.width_mm(&label, size);
+                let wv = font.width_mm(&dl.text, size);
+                let gap = font.width_mm(" ", size);
                 items.push(Item {
                     mt: 0.0,
-                    mb: NAME_MARGIN_MM,
-                    h: lh * cn,
-                    kind: Kind::Donor { size, lh, lines: clines, color, sook: None },
+                    mb: COOP_MARGIN_BOTTOM_MM,
+                    h: lh,
+                    kind: Kind::Coop { size, lh, label_w: wl, val_w: wv, gap, label, value: dl.text.clone() },
                 });
             }
+            "title" => {
+                if dl.text.is_empty() {
+                    continue;
+                }
+                let font = fonts.req(Role::Title);
+                let size = title_size.unwrap_or(fsize(TITLE_SIZE_PT, TITLE_SIZE_PT_LAND, land));
+                let lh = size * K_PT * TITLE_LINE_HEIGHT;
+                let lines = wrap(font, &strip_leading_count(&dl.text), size, cwid);
+                let n = lines.len().max(1) as f64;
+                items.push(Item {
+                    mt: 0.0,
+                    mb: TITLE_MARGIN_BOTTOM_MM,
+                    h: lh * n,
+                    kind: Kind::Title { size, lh, lines },
+                });
+            }
+            "donor" | "companion" => {
+                if dl.text.is_empty() {
+                    continue;
+                }
+                let font = fonts.req(Role::Name);
+                let size = fsize(NAME_SIZE_PT, NAME_SIZE_PT_LAND, land);
+                let lh = size * K_PT * NAME_LINE_HEIGHT;
+                let d = dl
+                    .donor
+                    .and_then(|i| donors.get(i))
+                    .map(|v| v.clone())
+                    .unwrap_or(Value::Null);
+                let female = texts::text_of(d.get("gender")) == "أنثى";
+                let color = if female { FEMALE_COLOR } else { MALE_COLOR };
+                let sook = if dl.kind == "donor" { sook_metrics(fonts, &d, size) } else { None };
+                let avail = cwid - sook.as_ref().map(|s| s.bw + s.gap).unwrap_or(0.0);
+                let lines = wrap(font, &dl.text, size, avail);
+                let n = lines.len().max(1) as f64;
+                let (mt, mb) = if dl.kind == "donor" {
+                    (NAME_MARGIN_MM, NAME_MARGIN_MM)
+                } else {
+                    (0.0, NAME_MARGIN_MM)
+                };
+                items.push(Item { mt, mb, h: lh * n, kind: Kind::Donor { size, lh, lines, color, sook } });
+            }
+            _ => {}
         }
     }
 
     // الملاحظات / الدعاء
-    let notes = texts::notes_lines(record);
+    let notes: Vec<String> = display
+        .iter()
+        .filter(|l| l.kind == "note")
+        .map(|l| l.text.clone())
+        .collect();
     if !notes.is_empty() {
         let font = fonts.req(Role::Notes);
         let size = fsize(NOTES_SIZE_PT, NOTES_SIZE_PT_LAND, land);
@@ -843,39 +892,40 @@ impl<'a> Sheet<'a> {
     fn landscape_line_count(&self, record: &Value) -> usize {
         let cwid = content_width_mm(true);
         let mut n = 0usize;
-        if !texts::text_of(record.get("coop")).is_empty() {
-            n += 1;
-        }
-        let t_size = fsize(TITLE_SIZE_PT, TITLE_SIZE_PT_LAND, true);
-        n += wrap(
-            self.fonts.req(Role::Title),
-            &texts::title_sentence(record),
-            t_size,
-            cwid,
-        )
-        .len();
-
         let donors: Vec<Value> = record
             .get("donors")
             .and_then(|v| v.as_array())
             .cloned()
             .unwrap_or_default();
+        let display = display_lines(record);
         let n_size = fsize(NAME_SIZE_PT, NAME_SIZE_PT_LAND, true);
-        for (i, d) in donors.iter().enumerate() {
-            let line = texts::donor_line(d, i == 0);
-            if line.is_empty() {
-                continue;
-            }
-            let sm = sook_metrics(self.fonts, d, n_size);
-            let avail = cwid - sm.as_ref().map(|s| s.bw + s.gap).unwrap_or(0.0);
-            n += wrap(self.fonts.req(Role::Name), &line, n_size, avail).len();
-            let comp = texts::companion_line(d);
-            if !comp.is_empty() {
-                n += wrap(self.fonts.req(Role::Name), &comp, n_size, cwid).len();
+        let t_size = fsize(TITLE_SIZE_PT, TITLE_SIZE_PT_LAND, true);
+        for dl in display.iter() {
+            match dl.kind.as_str() {
+                "coop" if !dl.text.is_empty() => n += 1,
+                "title" => {
+                    n += wrap(self.fonts.req(Role::Title), &strip_leading_count(&dl.text), t_size, cwid)
+                        .len();
+                }
+                "donor" | "companion" if !dl.text.is_empty() => {
+                    let d = dl
+                        .donor
+                        .and_then(|i| donors.get(i))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    let sm = if dl.kind == "donor" { sook_metrics(self.fonts, &d, n_size) } else { None };
+                    let avail = cwid - sm.as_ref().map(|s| s.bw + s.gap).unwrap_or(0.0);
+                    n += wrap(self.fonts.req(Role::Name), &dl.text, n_size, avail).len();
+                }
+                _ => {}
             }
         }
 
-        let notes = texts::notes_lines(record);
+        let notes: Vec<String> = display
+            .iter()
+            .filter(|l| l.kind == "note")
+            .map(|l| l.text.clone())
+            .collect();
         if !notes.is_empty() {
             let p_size = fsize(NOTES_SIZE_PT, NOTES_SIZE_PT_LAND, true);
             let max_w = cwid * NOTES_MAX_WIDTH_PCT / 100.0;
