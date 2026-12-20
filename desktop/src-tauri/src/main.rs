@@ -862,7 +862,6 @@ fn set_status(state: tauri::State<'_, AppState>, code: String, status: String) -
     Ok(records)
 }
 
-#[tauri::command]
 /// إعادة حساب سطور العرض بعد أي تغيير في السجل (زي اختيار النوع من الكارت).
 #[tauri::command]
 fn refresh_record_lines(mut record: Value) -> Value {
