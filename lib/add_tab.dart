@@ -186,6 +186,9 @@ class AddTabState extends State<AddTab> {
           row.title2 = matchTitleGender(str_(d["title2"]), row.gender);
           row.companion = str_(d["companion"]).trim();
           row.companionInline = d["companion_inline"] == true;
+          if (row.companion.isNotEmpty && row.companionInline) {
+            row.name = (row.name + " " + row.companion).trim();
+          }
           return row;
         }));
       if (_donors.isEmpty) _donors.add(DonorRow());
@@ -285,12 +288,20 @@ class AddTabState extends State<AddTab> {
         _snack("يرجى إدخال اسم أو لقب للمتبرع رقم ${i + 1}.", error: true);
         return null;
       }
+      var plainName = d.name.trim();
+      if (d.companion.isNotEmpty &&
+          d.companionInline &&
+          plainName.endsWith(d.companion.trim())) {
+        plainName = plainName
+            .substring(0, plainName.length - d.companion.trim().length)
+            .trim();
+      }
       donorsData.add({
         "sook": _mode == kModeAdahi
             ? (d.sook.trim() == "0" ? "" : d.sook.trim())
             : "",
         "title2": d.title2.trim(),
-        "name": d.name.trim(),
+        "name": plainName,
         "gender": d.gender,
         if (d.companion.trim().isNotEmpty) "companion": d.companion.trim(),
         if (d.companion.trim().isNotEmpty && d.companionInline)
@@ -874,7 +885,7 @@ class AddTabState extends State<AddTab> {
                 ),
               ],
             ),
-            if (d.companion.trim().isNotEmpty)
+            if (d.companion.trim().isNotEmpty && !d.companionInline)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: Padding(

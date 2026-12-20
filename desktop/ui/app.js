@@ -962,12 +962,18 @@ function donorRow(donor = {}) {
   // على نفس سطر الاسم لو كان معاه في الرسالة، وفي سطر لوحده تحته لو كان لوحده.
   const compText = String(donor.companion || '').trim();
   if (compText) {
-    const line = document.createElement('div');
-    line.className = 'donor-companion-line';
-    // نفس سطر الكارت بالحرف: المرافق اللي مع الاسم في سطر واحد بيتعرض مع الاسم،
-    // واللي في سطر لوحده بيتعرض لوحده.
-    line.textContent = compText;
-    row.appendChild(line);
+    if (donor.companion_inline === true) {
+      // نفس سطر الكارت: «إبراهيم شعبان جلال وزوجته» في خانة الاسم
+      row.dataset.companionInline = '1';
+      const nameEl = row.querySelector('[data-f="name"]');
+      if (nameEl) nameEl.value = ((nameEl.value || '').trim() + ' ' + compText).trim();
+    } else {
+      // جاي في سطر لوحده في الرسالة: سطر لوحده هنا كمان
+      const line = document.createElement('div');
+      line.className = 'donor-companion-line';
+      line.textContent = compText;
+      row.appendChild(line);
+    }
   }
   row.querySelector('.icon-btn.danger').addEventListener('click', () => {
     if (el('donors-list').children.length === 1) {
@@ -1196,10 +1202,17 @@ function formRecord() {
       // التحليل) بيفضل زي ما هو فاضي — مفيش قلب لـ«ذكر» عند الحفظ
       gender: row.dataset.genderTouched === '1' ? picked : (row.dataset.genderRaw || ''),
     });
-    // المرافق بيفضل مع المتبرع بعد التعديل والحفظ (الفورم مالوش خانة ليه)
+    // المرافق بيفضل مع المتبرع بعد التعديل والحفظ. لو كان معروض مع الاسم
+    // (نفس سطر الكارت) بنشيله من الاسم تاني عشان ما يتخزنش مرتين.
     if (row._orig && String(row._orig.companion || '').trim()) {
-      donor.companion = String(row._orig.companion || '').trim();
-      if (row._orig.companion_inline === true) donor.companion_inline = true;
+      const comp = String(row._orig.companion || '').trim();
+      donor.companion = comp;
+      if (row._orig.companion_inline === true) {
+        donor.companion_inline = true;
+        if (row.dataset.companionInline === '1' && donor.name.endsWith(comp)) {
+          donor.name = donor.name.slice(0, donor.name.length - comp.length).trim();
+        }
+      }
     }
     // اللقب الأول ونوع الاسم بيفضلوا مع المتبرع بعد التعديل والحفظ
     if (row.dataset.title1) donor.title1 = row.dataset.title1;
