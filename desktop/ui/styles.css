@@ -571,7 +571,11 @@ td.people { color: #33473c; }
 .msg-sok-plain { color: #8a9490; font-size: 11.5px; margin-inline-end: 14px; }
 .msg-donors { display: flex; flex-direction: column; gap: 2px; }
 /* سطر المرافق تحت الاسم («واولاده وزوجته» / «وأسرته») — أصغر وباهت شوية عشان يبان تابع للاسم */
-.msg-donor.is-companion .msg-donor-text { font-size: 11px; color: #4a5a50; }
+.msg-donor.is-companion .msg-donor-text { font-size: 11px; }
+/* المرافق بياخد لون نوع صاحبه لو النوع متحدد، وإلا يفضل رمادي */
+.msg-donor.is-companion:not(.is-m):not(.is-f) .msg-donor-text { color: #4a5a50; }
+.msg-donor.is-companion.is-m .msg-donor-text { color: #0000ff; }
+.msg-donor.is-companion.is-f .msg-donor-text { color: #ff0000; }
 .msg-notes { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); }
 .msg-notes-head { margin: 0; font-size: 11px; font-weight: 700; color: var(--muted); }
 .msg-notes-line { margin: 0; font-size: 12px; line-height: 1.7; color: #555; }

@@ -1052,6 +1052,15 @@ pub fn ensure_card_lines(rec: &mut Value) {
 
 /// إعادة حساب سطور العرض بعد أي تعديل على السجل (قبل الحفظ).
 pub fn refresh_card_lines(rec: &mut Value) {
+    // نص المرافق لكل متبرع بيتحسب من جديد (بيتبع نوعه أو النوع اللي المستخدم حدده)
+    if let Some(ds) = rec.get_mut("donors").and_then(|v| v.as_array_mut()) {
+        for d in ds.iter_mut() {
+            let t = crate::card::companion_text(d);
+            if let Some(o) = d.as_object_mut() {
+                o.insert("companion_text".to_string(), Value::String(t));
+            }
+        }
+    }
     let lines = crate::card::card_lines_json(rec);
     if let Some(obj) = rec.as_object_mut() {
         obj.insert("card_lines".to_string(), Value::Array(lines));
@@ -1083,6 +1092,11 @@ fn record_value(r: &parse::all::Record) -> Value {
             "gender": d.gender, "hint": d.hint, "sook": d.sook,
             "intention": d.intention, "companion": d.companion,
             "companion_inline": d.companion_inline,
+            "companion_gender": d.companion_gender,
+            "companion_text": crate::card::companion_text(&json!({
+                "companion": d.companion, "gender": d.gender,
+                "companion_gender": d.companion_gender,
+            })),
         })).collect::<Vec<_>>(),
     });
     // سطور العرض من المصدر الوحيد (card::card_lines) — الكارت وتبويب الإضافة

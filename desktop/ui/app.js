@@ -963,7 +963,10 @@ function donorRow(donor = {}, opts = {}) {
     <button type="button" class="icon-btn danger" title="حذف المتبرع">✕</button>`;
   // المرافق زي ما هو في الكارت بالظبط (نفس قرار الكور companion_inline):
   // على نفس سطر الاسم لو كان معاه في الرسالة، وفي سطر لوحده تحته لو كان لوحده.
-  const compText = companionFor === null ? String(donor.companion || '').trim() : '';
+  // نص المرافق المتحسب في الكور (بيتبع جنس صاحبه) — مش النص الخام
+  const compText = companionFor === null
+    ? String(donor.companion_text || donor.companion || '').trim()
+    : '';
   if (compText) {
     if (donor.companion_inline === true) {
       // نفس سطر الكارت: «إبراهيم شعبان جلال وزوجته» في خانة الاسم
@@ -998,6 +1001,28 @@ function donorRow(donor = {}, opts = {}) {
   const genderBtns = [...row.querySelectorAll('.gender-toggle button')];
   genderBtns.forEach((b) => {
     b.addEventListener('click', () => {
+      // صف مرافق: النوع هنا نوع المرافق نفسه، بيتخزن في companion_gender
+      if (companionFor !== null) {
+        const owner = [...el('donors-list').children].filter((r) => r.dataset.companionFor === undefined)[companionFor];
+        genderSel.value = b.dataset.g;
+        genderBtns.forEach((x) => x.classList.toggle('on', x === b));
+        if (owner && owner._orig) {
+          owner._orig.companion_gender = b.dataset.g;
+          const rec = state.editing;
+          if (!demo && rec && tauri) {
+            tauri
+              .invoke('refresh_record_lines', { record: rec })
+              .then((fresh) => {
+                if (fresh && Array.isArray(fresh.donors)) {
+                  state.editing = fresh;
+                  renderDonors(fresh.donors);
+                }
+              })
+              .catch(() => {});
+          }
+        }
+        return;
+      }
       genderSel.value = b.dataset.g;
       // اختيار صريح من المستخدم: بيلغي نوع الاسم اللي التحليل استنتجه
       row.dataset.genderTouched = '1';
@@ -1054,9 +1079,11 @@ function renderDonors(donors) {
   rows.forEach((d, i) => {
     list.appendChild(donorRow(d));
     // المرافق اللي جاي في سطر لوحده في الرسالة: صف متبرع مستقل بنفس الحقول
-    const comp = String((d && d.companion) || '').trim();
+    const comp = String((d && (d.companion_text || d.companion)) || '').trim();
     if (comp && d.companion_inline !== true) {
-      list.appendChild(donorRow({ name: comp }, { companionFor: i }));
+      // نوع صف المرافق: النوع اللي المستخدم حدده، وإلا نوع صاحبه
+      const compGender = String((d && (d.companion_gender || d.gender)) || '').trim();
+      list.appendChild(donorRow({ name: comp, gender: compGender }, { companionFor: i }));
     }
   });
   applySookLock();
@@ -2564,7 +2591,10 @@ function donorLines(rec) {
         const d = allDonors[idx] || {};
         const text = String(l.text || '').trim();
         if (l.kind === 'companion') {
-          return { cls: ' is-companion', html: '<span class="msg-donor-text">' + escapeHtml(text) + '</span>' };
+          // سطر المرافق بياخد نوع صاحبه (لونه) زي سطر الاسم
+          const gOwner = genderOf(d);
+          const clsComp = gOwner === 'أنثى' ? ' is-f' : (gOwner === 'ذكر' ? ' is-m' : '');
+          return { cls: ' is-companion' + clsComp, html: '<span class="msg-donor-text">' + escapeHtml(text) + '</span>' };
         }
         const n = parseInt(String((d.sook !== undefined && d.sook !== null) ? d.sook : '').trim(), 10);
         const sokText = Number.isFinite(n) && n > 0 ? arabicNumeral(n) + ' صك' : '';
@@ -2881,6 +2911,17 @@ function setDonorGender(msg, idx, value) {
   });
   renderApprove();
   if (!demo) {
+    // سطور العرض (ومنها المرافق بجنس صاحبه) بتتحسب في الكور — بنطلبها من جديد
+    [msg.rec].concat(msg.recs || []).forEach((rec) => {
+      if (!rec) return;
+      tauri
+        .invoke('refresh_record_lines', { record: rec })
+        .then((fresh) => {
+          if (fresh && Array.isArray(fresh.card_lines)) rec.card_lines = fresh.card_lines;
+          renderApprove();
+        })
+        .catch(() => {});
+    });
     tauri
       .invoke('remember_gender', { name: donor.name, gender: value })
       .catch((err) => toast('تم التغيير على البطاقة، لكن لم يُكتب في ملف الأسماء: ' + err, true));

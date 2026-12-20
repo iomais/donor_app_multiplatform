@@ -127,6 +127,76 @@ pub fn title_sentence(rec: &Value) -> String {
     out
 }
 
+/// نص المرافق بجنس صاحبه: رجل -> «وزوجته / وأولاده / وأسرته»، أنثى ->
+/// «وزوجها / وأولادها / وأسرتها». لو النوع مش متحدد بعد، النص بيفضل زي ما جه
+/// في الرسالة من غير أي تغيير (وعلى الكارت بيتحسب «ذكر» زي باقي القواعد).
+const COMPANION_GENDER_PAIRS: &[(&str, &str)] = &[
+    ("زوجته", "زوجها"),
+    ("زوجها", "زوجها"),
+    ("ابنائه", "ابنائها"),
+    ("ابناؤه", "ابناؤها"),
+    ("ابنائها", "ابنائها"),
+    ("ابناءه", "ابناءها"),
+    ("اسرته", "اسرتها"),
+    ("اهله", "اهلها"),
+    ("اولاده", "اولادها"),
+    ("بيته", "بيتها"),
+    ("عائلته", "عائلتها"),
+    ("ابنته", "ابنتها"),
+    ("ابنه", "ابنها"),
+    ("اخته", "اختها"),
+    ("اخوه", "اخوها"),
+    ("جده", "جدها"),
+    ("والدته", "والدتها"),
+    ("والده", "والدها"),
+    ("امه", "امها"),
+    ("ابوه", "ابوها"),
+];
+
+fn companion_word(w: &str, female: bool) -> String {
+    // بنفصل واو العطف عشان الكلمة تتقارن لوحدها، ونرجّعها زي ما كانت
+    let (prefix, body) = if let Some(rest) = w.strip_prefix("وال") {
+        ("وال", rest)
+    } else if let Some(rest) = w.strip_prefix('و') {
+        ("و", rest)
+    } else {
+        ("", w)
+    };
+    if body.is_empty() {
+        return w.to_string();
+    }
+    let key = crate::parse::text::norm(body);
+    let key = key.trim();
+    for (male, fem) in COMPANION_GENDER_PAIRS {
+        if key == *male || key == *fem {
+            let out = if female { fem } else { male };
+            return format!("{prefix}{out}");
+        }
+    }
+    w.to_string()
+}
+
+/// نص المرافق المعروض، بجنس صاحبه.
+pub fn companion_text(donor: &Value) -> String {
+    let raw = text(donor, "companion");
+    if raw.is_empty() {
+        return raw;
+    }
+    // نوع المرافق: لو المستخدم اختاره بنفسه (companion_gender) فهو الأول،
+    // وإلا بيتبع نوع المتبرع صاحبه.
+    let own = text(donor, "companion_gender");
+    let gender = if own.is_empty() { text(donor, "gender") } else { own };
+    if gender != "أنثى" && gender != "ذكر" {
+        // النوع لسه مش متحدد: النص زي ما جه
+        return raw;
+    }
+    let female = gender == "أنثى";
+    raw.split_whitespace()
+        .map(|w| companion_word(w, female))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// المرافق على نفس سطر صاحبه؟ القرار محسوم وقت التحليل في الكور (companion_inline)
 /// وكل الواجهات بتقراه من هنا: الكارت، الطباعة، وتبويب الإضافة.
 pub fn companion_inline(donor: &Value) -> bool {
@@ -190,7 +260,7 @@ pub fn card_lines(rec: &Value) -> Vec<CardLine> {
     if let Some(donors) = rec.get("donors").and_then(|v| v.as_array()) {
         for (i, d) in donors.iter().enumerate() {
             let mut line = donor_line(d, i == 0);
-            let comp = text(d, "companion");
+            let comp = companion_text(d);
             // شكل المرافق محسوم في الكور (companion_inline) — هنا بنعرضه وبس.
             let inline = !comp.is_empty() && companion_inline(d);
             if inline {

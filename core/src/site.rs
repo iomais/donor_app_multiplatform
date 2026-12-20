@@ -1371,11 +1371,26 @@ pub fn build_payload(
     ));
     p.push(("confirm_duplicate".to_string(), "1".to_string()));
     p.push(("force".to_string(), "1".to_string()));
-    if let Some(donors) = record.get("donors").and_then(|v| v.as_array()) {
-        for (i, d) in donors.iter().enumerate() {
-            p.push((format!("donors[{i}][discrimination]"), raw_str(d, "title2").trim().to_string()));
-            p.push((format!("donors[{i}][name]"), raw_str(d, "name").trim().to_string()));
-            p.push((format!("donors[{i}][gender]"), gender_code(d)));
+    // صفوف المتبرعين على الموقع بنفس شكل الكارت (نفس قرار الكور):
+    // المرافق اللي مع الاسم بيتزق في خانة الاسم، واللي في سطر لوحده بيتبعت
+    // صف متبرع مستقل بنوعه. اللقب (التمييز) بيفضل في خانته زي الأول.
+    let donors = record
+        .get("donors")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut row = 0usize;
+    for d in donors.iter() {
+        let mut name = raw_str(d, "name").trim().to_string();
+        let comp = crate::card::companion_text(d);
+        let inline = crate::card::companion_inline(d) && !comp.is_empty();
+        if inline {
+            name = format!("{name} {comp}").trim().to_string();
+        }
+        if !name.is_empty() {
+            p.push((format!("donors[{row}][discrimination]"), raw_str(d, "title2").trim().to_string()));
+            p.push((format!("donors[{row}][name]"), name));
+            p.push((format!("donors[{row}][gender]"), gender_code(d)));
             let sook = match d.get("sook") {
                 Some(Value::String(s)) => s.trim().to_string(),
                 Some(Value::Number(n)) => n.to_string(),
@@ -1384,8 +1399,25 @@ pub fn build_payload(
             // زي البايثون: `if d.get("sook")` — الصفر والفراغ ما بيتبعتوش
             if !sook.is_empty() && sook != "0" {
                 // اسم الحقل على الموقع quota مش sook
-                p.push((format!("donors[{i}][quota]"), sook));
+                p.push((format!("donors[{row}][quota]"), sook));
             }
+            row += 1;
+        }
+        // مرافق في سطر لوحده: صف متبرع مستقل بنوعه
+        if !comp.is_empty() && !inline {
+            let own = raw_str(d, "companion_gender").trim().to_string();
+            let gender = if own.is_empty() {
+                raw_str(d, "gender").trim().to_string()
+            } else {
+                own
+            };
+            p.push((format!("donors[{row}][discrimination]"), String::new()));
+            p.push((format!("donors[{row}][name]"), comp.clone()));
+            p.push((
+                format!("donors[{row}][gender]"),
+                gender_code(&serde_json::json!({ "gender": gender })),
+            ));
+            row += 1;
         }
     }
     Ok(p)

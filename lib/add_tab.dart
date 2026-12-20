@@ -186,7 +186,9 @@ class AddTabState extends State<AddTab> {
         final g = str_(d["gender"]).trim();
         row.gender = g.isNotEmpty ? g : str_(d["hint"]).trim();
         row.title2 = matchTitleGender(str_(d["title2"]), row.gender);
-        row.companion = str_(d["companion"]).trim();
+        // النص المتحسب في الكور بيتبع جنس صاحبه، ولو مش موجود نرجع للخام
+        final compText = str_(d["companion_text"]).trim();
+        row.companion = compText.isNotEmpty ? compText : str_(d["companion"]).trim();
         row.companionInline = d["companion_inline"] == true;
         if (row.companion.isNotEmpty && row.companionInline) {
           row.name = (row.name + " " + row.companion).trim();
@@ -198,6 +200,8 @@ class AddTabState extends State<AddTab> {
           comp.name = row.companion;
           comp.isCompanion = true;
           comp.companionOf = _donors.length - 1;
+          final cg = str_(d["companion_gender"]).trim();
+          comp.gender = cg.isNotEmpty ? cg : row.gender;
           _donors.add(comp);
         }
       }
@@ -294,10 +298,14 @@ class AddTabState extends State<AddTab> {
     final donorsData = <Map<String, String>>[];
     // نص صفوف المرافق بيرجع لخانة companion بتاعة صاحبها
     final companionText = <int, String>{};
+    final companionGender = <int, String>{};
     for (var i = 0; i < _donors.length; i++) {
       final d = _donors[i];
       if (d.isCompanion) {
-        if (d.companionOf >= 0) companionText[d.companionOf] = d.name.trim();
+        if (d.companionOf >= 0) {
+          companionText[d.companionOf] = d.name.trim();
+          companionGender[d.companionOf] = d.gender;
+        }
       }
     }
     var realIndex = -1;
@@ -327,6 +335,8 @@ class AddTabState extends State<AddTab> {
         "gender": d.gender,
         if (comp.isNotEmpty) "companion": comp,
         if (comp.isNotEmpty && d.companionInline) "companion_inline": "1",
+        if (comp.isNotEmpty && (companionGender[realIndex] ?? "").isNotEmpty)
+          "companion_gender": companionGender[realIndex]!,
       });
     }
     final sookSum = donorsData

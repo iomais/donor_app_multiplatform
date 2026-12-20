@@ -863,6 +863,14 @@ fn set_status(state: tauri::State<'_, AppState>, code: String, status: String) -
 }
 
 #[tauri::command]
+/// إعادة حساب سطور العرض بعد أي تغيير في السجل (زي اختيار النوع من الكارت).
+#[tauri::command]
+fn refresh_record_lines(mut record: Value) -> Value {
+    donor_core::refresh_card_lines(&mut record);
+    record
+}
+
+#[tauri::command]
 fn record_card(record: Value) -> Value {
     json!({
         "status": status_of(&record),
@@ -988,6 +996,7 @@ fn main() {
             set_status,
             replace_record_code,
             record_card,
+            refresh_record_lines,
             site_login,
             site_session,
             site_logout,

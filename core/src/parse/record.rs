@@ -41,6 +41,9 @@ pub struct Donor {
     /// المرافق كان على نفس سطر المتبرع في الرسالة (مش في سطر لوحده).
     #[serde(default, skip_serializing_if = "is_false")]
     pub companion_inline: bool,
+    /// نوع المرافق لو المستخدم حدده بنفسه (فاضي = يتبع نوع المتبرع).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub companion_gender: String,
 }
 
 fn is_false(b: &bool) -> bool {
