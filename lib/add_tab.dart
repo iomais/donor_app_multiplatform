@@ -22,6 +22,9 @@ class DonorRow {
   // تحت الاسم زي الكارت، وبيتحفظ مع المتبرع.
   String companion = "";
   bool companionInline = false;
+  // صف مرافق: نفس حقول المتبرع، بس مش متبرع — بيمثّل «companion» بتاع صاحبه
+  bool isCompanion = false;
+  int companionOf = -1;
 }
 
 class AddTab extends StatefulWidget {
@@ -174,23 +177,30 @@ class AddTabState extends State<AddTab> {
       _intention = str_(record["intention"]);
       _title1 = str_(record["title1"]);
       _bodyText = str_(record["body_text"]);
-      _donors
-        ..clear()
-        ..addAll(((record["donors"] as List?) ?? []).map((d) {
-          final row = DonorRow();
-          row.sook = str_(d["sook"]);
-          row.name = str_(d["name"]);
-          // نوع فاضي يرجع لنوع الاسم اللي التحليل استنتجه (hint) بدل ما يفترض ذكر
-          final g = str_(d["gender"]).trim();
-          row.gender = g.isNotEmpty ? g : str_(d["hint"]).trim();
-          row.title2 = matchTitleGender(str_(d["title2"]), row.gender);
-          row.companion = str_(d["companion"]).trim();
-          row.companionInline = d["companion_inline"] == true;
-          if (row.companion.isNotEmpty && row.companionInline) {
-            row.name = (row.name + " " + row.companion).trim();
-          }
-          return row;
-        }));
+      _donors.clear();
+      for (final d in ((record["donors"] as List?) ?? [])) {
+        final row = DonorRow();
+        row.sook = str_(d["sook"]);
+        row.name = str_(d["name"]);
+        // نوع فاضي يرجع لنوع الاسم اللي التحليل استنتجه (hint) بدل ما يفترض ذكر
+        final g = str_(d["gender"]).trim();
+        row.gender = g.isNotEmpty ? g : str_(d["hint"]).trim();
+        row.title2 = matchTitleGender(str_(d["title2"]), row.gender);
+        row.companion = str_(d["companion"]).trim();
+        row.companionInline = d["companion_inline"] == true;
+        if (row.companion.isNotEmpty && row.companionInline) {
+          row.name = (row.name + " " + row.companion).trim();
+        }
+        _donors.add(row);
+        // المرافق اللي جاي في سطر لوحده في الرسالة: صف متبرع مستقل بنفس الحقول
+        if (row.companion.isNotEmpty && !row.companionInline) {
+          final comp = DonorRow();
+          comp.name = row.companion;
+          comp.isCompanion = true;
+          comp.companionOf = _donors.length - 1;
+          _donors.add(comp);
+        }
+      }
       if (_donors.isEmpty) _donors.add(DonorRow());
       _formVersion++;
     });
@@ -282,10 +292,21 @@ class AddTabState extends State<AddTab> {
       return null;
     }
     final donorsData = <Map<String, String>>[];
+    // نص صفوف المرافق بيرجع لخانة companion بتاعة صاحبها
+    final companionText = <int, String>{};
     for (var i = 0; i < _donors.length; i++) {
       final d = _donors[i];
+      if (d.isCompanion) {
+        if (d.companionOf >= 0) companionText[d.companionOf] = d.name.trim();
+      }
+    }
+    var realIndex = -1;
+    for (var i = 0; i < _donors.length; i++) {
+      final d = _donors[i];
+      if (d.isCompanion) continue;
+      realIndex += 1;
       if (d.title2.trim().isEmpty && d.name.trim().isEmpty) {
-        _snack("يرجى إدخال اسم أو لقب للمتبرع رقم ${i + 1}.", error: true);
+        _snack("يرجى إدخال اسم أو لقب للمتبرع رقم ${realIndex + 1}.", error: true);
         return null;
       }
       var plainName = d.name.trim();
@@ -296,6 +317,7 @@ class AddTabState extends State<AddTab> {
             .substring(0, plainName.length - d.companion.trim().length)
             .trim();
       }
+      final comp = (companionText[realIndex] ?? d.companion).trim();
       donorsData.add({
         "sook": _mode == kModeAdahi
             ? (d.sook.trim() == "0" ? "" : d.sook.trim())
@@ -303,9 +325,8 @@ class AddTabState extends State<AddTab> {
         "title2": d.title2.trim(),
         "name": plainName,
         "gender": d.gender,
-        if (d.companion.trim().isNotEmpty) "companion": d.companion.trim(),
-        if (d.companion.trim().isNotEmpty && d.companionInline)
-          "companion_inline": "1",
+        if (comp.isNotEmpty) "companion": comp,
+        if (comp.isNotEmpty && d.companionInline) "companion_inline": "1",
       });
     }
     final sookSum = donorsData
@@ -792,7 +813,7 @@ class AddTabState extends State<AddTab> {
                               child: GestureDetector(
                                 // في وضع الذبائح الصك مقفول: القيمة تفضل 0 ومينفعش تتعدل
                                 onTap: () {
-                                  if (_mode != kModeAdahi) return;
+                                  if (_mode != kModeAdahi || d.isCompanion) return;
                                   setState(() {
                                     final max =
                                         (7 - _sookTotal(exceptIndex: i)).clamp(0, 7);
@@ -876,7 +897,19 @@ class AddTabState extends State<AddTab> {
                 IconButton(
                   icon: const Icon(Icons.close, color: Color(0xFFB42318)),
                   onPressed: () {
-                    if (_donors.length <= 1) {
+                    if (d.isCompanion) {
+                      setState(() {
+                        if (d.companionOf >= 0 &&
+                            d.companionOf < _donors.length &&
+                            _donors[d.companionOf] != d) {
+                          _donors[d.companionOf].companion = "";
+                        }
+                        _donors.removeAt(i);
+                      });
+                      return;
+                    }
+                    final realCount = _donors.where((r) => !r.isCompanion).length;
+                    if (realCount <= 1) {
                       _snack("يجب أن يبقى متبرع واحد على الأقل.", error: true);
                       return;
                     }
@@ -885,17 +918,6 @@ class AddTabState extends State<AddTab> {
                 ),
               ],
             ),
-            if (d.companion.trim().isNotEmpty && !d.companionInline)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4, left: 8, right: 8),
-                  child: Text(
-                    d.companion.trim(),
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF4A5A50)),
-                  ),
-                ),
-              ),
           ],
         ),
       ),

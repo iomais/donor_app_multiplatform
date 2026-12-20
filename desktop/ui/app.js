@@ -931,9 +931,12 @@ function titleFollowsGender(input, gender) {
   if (next !== input.value) input.value = next;
 }
 
-function donorRow(donor = {}) {
+function donorRow(donor = {}, opts = {}) {
   const row = document.createElement('div');
   row.className = 'donor-row';
+  // صف مرافق: نفس حقول المتبرع، بس مش متبرع — بيمثّل «companion» بتاع صاحبه
+  const companionFor = (opts && opts.companionFor !== undefined) ? opts.companionFor : null;
+  if (companionFor !== null) row.dataset.companionFor = String(companionFor);
   // النوع في السجل بيتخزن «ذكر»/«أنثى» (زي المحلل والموقع)، وبنقرا كمان m/f القديمة
   const gRaw = String(donor.gender || '').trim();
   const gUse = gRaw || String(donor.hint || '').trim();
@@ -960,23 +963,30 @@ function donorRow(donor = {}) {
     <button type="button" class="icon-btn danger" title="حذف المتبرع">✕</button>`;
   // المرافق زي ما هو في الكارت بالظبط (نفس قرار الكور companion_inline):
   // على نفس سطر الاسم لو كان معاه في الرسالة، وفي سطر لوحده تحته لو كان لوحده.
-  const compText = String(donor.companion || '').trim();
+  const compText = companionFor === null ? String(donor.companion || '').trim() : '';
   if (compText) {
     if (donor.companion_inline === true) {
       // نفس سطر الكارت: «إبراهيم شعبان جلال وزوجته» في خانة الاسم
       row.dataset.companionInline = '1';
       const nameEl = row.querySelector('[data-f="name"]');
       if (nameEl) nameEl.value = ((nameEl.value || '').trim() + ' ' + compText).trim();
-    } else {
-      // جاي في سطر لوحده في الرسالة: سطر لوحده هنا كمان
-      const line = document.createElement('div');
-      line.className = 'donor-companion-line';
-      line.textContent = compText;
-      row.appendChild(line);
     }
+    // المرافق اللي جاي في سطر لوحده بقى له صف متبرع مستقل (شوف renderDonors)
   }
   row.querySelector('.icon-btn.danger').addEventListener('click', () => {
-    if (el('donors-list').children.length === 1) {
+    // صف مرافق: بيتشال لوحده، وبيتفرّغ المرافق من صاحبه
+    if (companionFor !== null) {
+      const owner = [...el('donors-list').children][companionFor];
+      if (owner) {
+        owner.dataset.companionInline = '';
+        if (owner._orig) owner._orig.companion = '';
+      }
+      row.remove();
+      sookChanged();
+      return;
+    }
+    const realRows = [...el('donors-list').children].filter((r) => r.dataset.companionFor === undefined);
+    if (realRows.length === 1) {
       toast('يلزم متبرع واحد على الأقل.', true);
       return;
     }
@@ -1041,7 +1051,14 @@ function renderDonors(donors) {
   const list = el('donors-list');
   list.innerHTML = '';
   const rows = Array.isArray(donors) && donors.length ? donors : [{}];
-  rows.forEach((d) => list.appendChild(donorRow(d)));
+  rows.forEach((d, i) => {
+    list.appendChild(donorRow(d));
+    // المرافق اللي جاي في سطر لوحده في الرسالة: صف متبرع مستقل بنفس الحقول
+    const comp = String((d && d.companion) || '').trim();
+    if (comp && d.companion_inline !== true) {
+      list.appendChild(donorRow({ name: comp }, { companionFor: i }));
+    }
+  });
   applySookLock();
 }
 
@@ -1192,7 +1209,16 @@ function trackAdahiSession() {
 
 function formRecord() {
   const form = el('record-form');
-  const donors = [...el('donors-list').children].map((row) => {
+  // صفوف المرافق: مش متبرعين، ونصّها بيرجع لخانة companion بتاعة صاحبها
+  const rows = [...el('donors-list').children];
+  const companionText = {};
+  rows.forEach((row) => {
+    if (row.dataset.companionFor === undefined) return;
+    const nameEl = row.querySelector('[data-f="name"]');
+    companionText[row.dataset.companionFor] = (nameEl ? nameEl.value.trim() : '');
+  });
+  const donorRows = rows.filter((row) => row.dataset.companionFor === undefined);
+  const donors = donorRows.map((row, rowIndex) => {
     const picked = row.querySelector('[data-f="gender"]').value;
     const donor = Object.assign({}, row._orig || {}, {
       sook: state.mode === MODE_ADAHI ? (row.querySelector('[data-f="sook"]').value.trim() === '0' ? '' : row.querySelector('[data-f="sook"]').value.trim()) : '',
@@ -1204,7 +1230,9 @@ function formRecord() {
     });
     // المرافق بيفضل مع المتبرع بعد التعديل والحفظ. لو كان معروض مع الاسم
     // (نفس سطر الكارت) بنشيله من الاسم تاني عشان ما يتخزنش مرتين.
-    if (row._orig && String(row._orig.companion || '').trim()) {
+    if (companionText[rowIndex] !== undefined) {
+      donor.companion = companionText[rowIndex];
+    } else if (row._orig && String(row._orig.companion || '').trim()) {
       const comp = String(row._orig.companion || '').trim();
       donor.companion = comp;
       if (row._orig.companion_inline === true) {
