@@ -2432,7 +2432,7 @@ function animalText(animal, quantity) {
 function purposeText(purpose) {
   const p = String(purpose || '').trim();
   if (!p || p === 'أضحية') return 'أضحية';
-  if (p === 'عقيقة' || p === 'نذر' || p === 'صدقة') return p + ' بالاطعام';
+  if (p === 'عقيقة' || p === 'نذر' || p === 'صدقة') return p + ' بالإطعام';
   return p;
 }
 
@@ -2449,7 +2449,10 @@ function recordTitleSentence(rec) {
   parts.push(donors.length > 1 ? 'عن كلا من' : 'عن');
   const t1 = cardTitle1(r);
   if (t1) parts.push(t1);
-  return parts.filter((p) => p).join(' ');
+  // سطر العنوان في الكارت بينتهي بنقطتين زي الـ PDF بالحرف
+  const out = parts.filter((p) => p).join(' ');
+  if (out && !out.endsWith(':')) return out + ':';
+  return out;
 }
 
 // سطر المتبرع زي الـ PDF بالحرف: اللقب الأول (لمين مش أول متبرع)، اللقب الثاني

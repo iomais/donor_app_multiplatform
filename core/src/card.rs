@@ -110,7 +110,10 @@ pub fn title_sentence(rec: &Value) -> String {
 
     let mut t1 = text(rec, "title1");
     if t1.is_empty() {
-        if let Some(first) = donors.first() {
+        // لقب جماعي متوفى: في العنوان بس، وبصيغة تناسب عدد المتبرعين
+        if let Some(g) = group_title_text(&donors) {
+            t1 = g;
+        } else if let Some(first) = donors.first() {
             t1 = text(first, "title1");
         }
     }
@@ -132,25 +135,33 @@ pub fn title_sentence(rec: &Value) -> String {
 /// في الرسالة من غير أي تغيير (وعلى الكارت بيتحسب «ذكر» زي باقي القواعد).
 const COMPANION_GENDER_PAIRS: &[(&str, &str)] = &[
     ("زوجته", "زوجها"),
-    ("زوجها", "زوجها"),
-    ("ابنائه", "ابنائها"),
-    ("ابناؤه", "ابناؤها"),
-    ("ابنائها", "ابنائها"),
-    ("ابناءه", "ابناءها"),
-    ("اسرته", "اسرتها"),
-    ("اهله", "اهلها"),
-    ("اولاده", "اولادها"),
+    ("أبنائه", "أبنائها"),
+    ("أبناؤه", "أبناؤها"),
+    ("أسرته", "أسرتها"),
+    ("أهله", "أهلها"),
+    ("أولاده", "أولادها"),
     ("بيته", "بيتها"),
     ("عائلته", "عائلتها"),
     ("ابنته", "ابنتها"),
     ("ابنه", "ابنها"),
-    ("اخته", "اختها"),
-    ("اخوه", "اخوها"),
+    ("أخته", "أختها"),
+    ("أخوه", "أخوها"),
     ("جده", "جدها"),
     ("والدته", "والدتها"),
     ("والده", "والدها"),
-    ("امه", "امها"),
-    ("ابوه", "ابوها"),
+    ("أمه", "أمها"),
+    ("أبوه", "أبوها"),
+    ("أحفاده", "أحفادها"),
+    ("أخوته", "أخوتها"),
+    ("أخوانه", "أخوانها"),
+    ("أصهاره", "أصهارها"),
+    ("أعمامه", "أعمامها"),
+    ("أخواله", "أخوالها"),
+    ("أقاربه", "أقاربها"),
+    ("بناته", "بناتها"),
+    ("ذريته", "ذريتها"),
+    ("عشيرته", "عشيرتها"),
+    ("نسله", "نسلها"),
 ];
 
 fn companion_word(w: &str, female: bool) -> String {
@@ -168,7 +179,7 @@ fn companion_word(w: &str, female: bool) -> String {
     let key = crate::parse::text::norm(body);
     let key = key.trim();
     for (male, fem) in COMPANION_GENDER_PAIRS {
-        if key == *male || key == *fem {
+        if key == crate::parse::text::norm(male).trim() || key == crate::parse::text::norm(fem).trim() {
             let out = if female { fem } else { male };
             return format!("{prefix}{out}");
         }
@@ -208,6 +219,60 @@ pub fn companion_inline(donor: &Value) -> bool {
         // الواجهات (أندرويد) بتبعت العلم كنص أحيانًا
         Some(Value::String(s)) => s == "1" || s.eq_ignore_ascii_case("true"),
         _ => false,
+    }
+}
+
+/// لقب جماعي متوفى بصيغة العنوان: أكتر من متبرع «المغفور لهم/لهما» زي ما جت،
+/// ومتبرع واحد «المغفور له» أو «المغفور لها» حسب نوعه.
+fn group_title_text(donors: &[Value]) -> Option<String> {
+    let first = text(donors.first()?, "title1");
+    let n = crate::parse::text::norm(&first);
+    if !(n.contains("المغفور لهم") || n.contains("المغفور لهما")) {
+        return None;
+    }
+    if donors.len() > 1 {
+        return Some(first);
+    }
+    let d = donors.first()?;
+    let g = {
+        let g = text(d, "gender");
+        if g.is_empty() {
+            text(d, "hint")
+        } else {
+            g
+        }
+    };
+    Some(if g == "أنثى" {
+        "المغفور لها".to_string()
+    } else {
+        "المغفور له".to_string()
+    })
+}
+
+/// لقب جماعي متوفى («المغفور لهم» / «المغفور لهما») جايب من سطر تجميع
+/// («كلا من / جميع المغفور لهم»): بيتكتب في العنوان بس، والأسماء تفضل زي ما هي.
+fn group_title_only(donors: &[Value]) -> bool {
+    let mut titles = donors
+        .iter()
+        .map(|d| text(d, "title1"))
+        .filter(|t| !t.is_empty());
+    let first = match titles.next() {
+        Some(t) => t,
+        None => return false,
+    };
+    let n = crate::parse::text::norm(&first);
+    let plural = n.contains("المغفور لهم") || n.contains("المغفور لهما");
+    plural && titles.all(|t| crate::parse::text::norm(&t) == n)
+}
+
+/// سطر متبرع من غير اللقب الأول (للقب الجماعي اللي بيتكتب في العنوان).
+fn donor_line_bare(donor: &Value) -> String {
+    let name = text(donor, "name");
+    let t2 = text(donor, "title2");
+    if t2.is_empty() {
+        name
+    } else {
+        format!("{t2}{TITLE2_SEPARATOR}{name}").trim().to_string()
     }
 }
 
@@ -258,8 +323,13 @@ pub fn card_lines(rec: &Value) -> Vec<CardLine> {
         lines.push(CardLine::new(title, "title"));
     }
     if let Some(donors) = rec.get("donors").and_then(|v| v.as_array()) {
+        let group_title = group_title_only(donors);
         for (i, d) in donors.iter().enumerate() {
-            let mut line = donor_line(d, i == 0);
+            let mut line = if group_title {
+                donor_line_bare(d)
+            } else {
+                donor_line(d, i == 0)
+            };
             let comp = companion_text(d);
             // شكل المرافق محسوم في الكور (companion_inline) — هنا بنعرضه وبس.
             let inline = !comp.is_empty() && companion_inline(d);

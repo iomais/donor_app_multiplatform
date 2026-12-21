@@ -580,7 +580,7 @@ List<Widget> approvalCardLines(Map<String, dynamic> rec) {
         if (purpose.isNotEmpty)
           Text.rich(TextSpan(children: [
             TextSpan(text: purpose, style: under),
-            if (withEat) const TextSpan(text: ' بالاطعام'),
+            if (withEat) const TextSpan(text: ' بالإطعام'),
           ])),
         if (intention.isNotEmpty)
           Text.rich(TextSpan(children: [

@@ -58,7 +58,7 @@ fn build_fonts(fonts: &FontBytes) -> Result<FontSet, String> {
         org: FontFace::new(fonts.org.clone(), "Tajawal-Bold")?,
         coop: FontFace::new(fonts.coop.clone(), "Alexandria-Regular")?,
         title: FontFace::new(fonts.title.clone(), "Cairo-Black")?,
-        name: FontFace::new(fonts.name.clone(), "NotoKufiArabic-Regular")?,
+        name: FontFace::new(fonts.org.clone(), "Tajawal-Bold-Names")?,
         notes: FontFace::new(fonts.notes.clone(), "Changa-Regular")?,
         emoji: match &fonts.emoji {
             Some(b) => Some(FontFace::new(b.clone(), "NotoEmoji-Regular")?),

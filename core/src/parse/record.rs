@@ -567,7 +567,15 @@ fn is_rel_word(w: &str) -> bool {
     }
 }
 
+/// كلمة لقب/تمييز معروفة («الحاج» / «الحاجة» / «الدكتورة» …).
+fn is_title2_word(w: &str) -> bool {
+    let n = norm(w);
+    regexes::TITLE2_LIST.iter().any(|t| norm(t) == n)
+}
+
 /// العبارة كلها مرافق واحد؟ («و عائلته» / «وال بيته» / «وأسرته وأهله»)
+/// واللقب اللي جاي بعد كلمة القرابة بيفضل جزء من المرافق («وزوجته الحاجة»)،
+/// بشرط وجود كلمة قرابة واحدة على الأقل — اللقب لوحده مش مرافق.
 fn is_companion_phrase(toks: &[&str]) -> bool {
     if toks.is_empty() || toks.len() > 4 {
         return false;
@@ -577,7 +585,11 @@ fn is_companion_phrase(toks: &[&str]) -> bool {
     if start >= toks.len() {
         return false;
     }
-    toks[start..].iter().all(|t| is_rel_word(t))
+    let body = &toks[start..];
+    if !body.iter().all(|t| is_rel_word(t) || is_title2_word(t)) {
+        return false;
+    }
+    body.iter().any(|t| is_rel_word(t))
 }
 
 /// آخر جزء من الاسم شكله مرافق: (الاسم من غيره، المرافق زي ما اتكتب).
@@ -601,10 +613,25 @@ fn looks_like_sentence(name: &str) -> bool {
         .any(|t| regexes::SENTENCE_WORDS.contains(&t))
 }
 
+/// المرافق مكتوب لاتنين/جماعة («وبيتهما» / «وأولادهما» / «أحفادهما» / «وأولادهم»)؟
+/// دي بتخص الاتنين اللي فوقه، فبتنزل في سطر لوحدها. المفرد («وزوجته» / «وأحفاده»)
+/// بيخص المتبرع اللي فوقه هو، فبيقعد معاه في نفس السطر.
+fn companion_is_pair(text: &str) -> bool {
+    text.split_whitespace().any(|w| {
+        let n = norm(w);
+        let n = n.trim();
+        n.ends_with("هما") || n.ends_with("هم") || n.ends_with("هن")
+    })
+}
+
 /// ملاحظة كلها مرافق بس («وال بيته»).
 fn companion_only(note: &str) -> Option<String> {
     let toks: Vec<&str> = note.split_whitespace().collect();
-    if toks.len() < 2 || !is_companion_phrase(&toks) {
+    if toks.is_empty() || !is_companion_phrase(&toks) {
+        return None;
+    }
+    // «و» لوحدها مش مرافق
+    if toks.iter().all(|t| matches!(norm(t).as_str(), "و" | "وال")) {
         return None;
     }
     Some(toks.join(" "))
@@ -909,25 +936,6 @@ pub fn finalize_record_donors(
         }
     }
 
-    // المرافق في سجل فيه متبرع واحد بس: بيتحوّل متبرع تاني في نفس السجل — الاسم
-    // نص المرافق زي ما هو بالحرف (بالواو بتاعته)، وبيتشال من companion بتاع الأول.
-    // لو السجل فيه أكتر من متبرع، المرافق بيفضل مع صاحبه في سطر تحته زي ما جاي
-    // في الرسالة.
-    if donors.len() == 1 {
-        let comp = donors[0].companion.trim().to_string();
-        if !comp.is_empty() && comp.chars().any(|c| c.is_alphabetic()) {
-            donors[0].companion = String::new();
-            flags.push(format!(
-                "المرافق \"{}\" في سجل فيه متبرع واحد اتحول لمتبرع تاني باسمه زي ما هو - مالوش نوع ولا لقب، حدد النوع قبل الاعتماد",
-                comp
-            ));
-            donors.push(Donor {
-                name: comp,
-                ..Default::default()
-            });
-        }
-    }
-
     // «المولود»/«المولودة» في سطر لوحده قبل الاسم: لقب أول، مش متبرع — بس لما
     // يبقى هو الزيادة الوحيدة في السجل (متبرعين اتنين، واحد منهم الكلمة دي). لو
     // السجل فيه أكتر من متبرع غيرها، الكلمة بتفضل زي ما هي.
@@ -950,12 +958,17 @@ pub fn finalize_record_donors(
     // «بإذن الله» في مكانها جوه اللقب الأول (آخر خطوة، عشان مفيش قاعدة تقارن النص بعده)
     attach_bidn(donors);
 
-    // قاعدة شكل المرافق، وبتتحسم هنا مرة واحدة: في سجل فيه أكتر من متبرع،
-    // المرافق بيفضل على سطر صاحبه لو كان في الرسالة على سطره، وفي سطر لوحده
-    // لو كان لوحده. الكارت والطباعة وتبويب الإضافة بيقرروا من العلم ده وبس.
-    let multi = donors.len() > 1;
+    // قاعدة شكل المرافق، وبتتحسم هنا مرة واحدة من صيغة الكلمة نفسها:
+    // مفرد بيخص صاحبه («وزوجته» / «وأحفاده») = معاه في نفس السطر،
+    // ومثنى/جمع بيخص الاتنين («وبيتهما» / «وأولادهما») = سطر لوحده.
+    // الكارت والطباعة والإضافة والرفع كلهم بيقروا العلم ده وبس.
+    let single = donors.len() == 1;
     for d in donors.iter_mut() {
-        d.companion_inline = d.companion_inline && multi;
+        if !d.companion.trim().is_empty() {
+            // سجل فيه متبرع واحد: المرافق سطر لوحده دايماً (مش متبرع تاني).
+            // أكتر من متبرع: مفرد بيخص صاحبه = معاه، مثنى/جمع = سطر لوحده.
+            d.companion_inline = !single && !companion_is_pair(&d.companion);
+        }
     }
 
     // التصحيحات الإملائية بتتكتب في المراجعة

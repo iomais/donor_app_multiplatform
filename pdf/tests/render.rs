@@ -99,7 +99,7 @@ fn every_font_role_is_embedded() {
         "Tajawal-Bold",
         "Alexandria-Regular",
         "Cairo-Black",
-        "NotoKufiArabic-Regular",
+        "Tajawal-Bold-Names",
         "Changa-Regular",
         "NotoEmoji-Regular",
     ] {

@@ -107,34 +107,34 @@ fn card_json_is_what_the_ui_gets() {
 }
 
 #[test]
-fn companion_becomes_a_second_donor_when_the_record_has_one_donor() {
-    // «وال بيته» في سطر لوحده في الرسالة: السجل فيه متبرع واحد، فالمرافق بيتحول
-    // متبرع تاني بنصه زي ما هو (بالواو) — القاعدة اللي المستخدم حددها 2026-12-16.
+fn companion_stays_with_its_donor_when_the_record_has_one_donor() {
+    // «وال بيته» في سجل فيه متبرع واحد: المرافق بيفضل مرافق (سطر لوحده)، ومش
+    // بيتحول متبرع تاني — القاعدة اللي المستخدم حددها 2026-12-20.
     let recs = parse_whatsapp_text("مؤسسة أمة_واحدة \n\n1️⃣ خروف صدقة بالاطعام بنيه الشفاء عن\n علي أنس علي\nوال بيته");
     let rec = recs.first().expect("سجل واحد");
     let donors = rec["donors"].as_array().expect("متبرعين");
-    assert_eq!(donors.len(), 2);
+    assert_eq!(donors.len(), 1);
     assert_eq!(donors[0]["name"], "علي أنس علي");
-    assert_eq!(donors[0]["companion"], "");
-    assert_eq!(donors[1]["name"], "وال بيته");
-    assert_eq!(donors[1]["title1"], "");
-    assert_eq!(donors[1]["title2"], "");
-    assert_eq!(donors[1]["gender"], "");
+    assert_eq!(donors[0]["companion"], "وال بيته");
+    assert_eq!(donors[0]["companion_inline"], false);
     assert_eq!(rec["notes"], json!([]));
-    let texts: Vec<String> = card_lines(rec).iter().map(|l| l.text.clone()).collect();
-    assert!(texts.contains(&"وال بيته".to_string()));
+    let lines = card_lines(rec);
+    let kinds: Vec<&str> = lines.iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, vec!["category", "title", "donor", "companion"]);
+    assert_eq!(lines[3].text, "وال بيته");
 }
 
 #[test]
-fn companion_inside_the_name_becomes_a_second_donor() {
-    // «و عائلته» جوه سطر الاسم: نفس القاعدة، الاسم الجديد بنص المرافق زي ما هو.
+fn companion_inside_the_name_stays_a_companion() {
+    // «و عائلته» جوه سطر الاسم في سجل فيه متبرع واحد: مرافق على سطر لوحده،
+    // والاسم بيفضل الاسم لوحده.
     let recs = parse_whatsapp_text("1️⃣ خروف صدقة بالاطعام عن\n\n دكتور/ كريم المرسي و عائلته\n\nبنيه الشفاء و فك الكرب");
     let rec = recs.first().expect("سجل واحد");
     let donors = rec["donors"].as_array().expect("متبرعين");
-    assert_eq!(donors.len(), 2);
+    assert_eq!(donors.len(), 1);
     assert_eq!(donors[0]["name"], "كريم المرسي");
-    assert_eq!(donors[0]["companion"], "");
-    assert_eq!(donors[1]["name"], "و عائلته");
+    assert_eq!(donors[0]["companion"], "و عائلته");
+    assert_eq!(donors[0]["companion_inline"], false);
     assert_eq!(rec["intention"], "الشفاء وتفريج الكرب");
 }
 

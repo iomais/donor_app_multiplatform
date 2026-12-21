@@ -765,6 +765,51 @@ impl<'a> Sheet<'a> {
                 total = st;
             }
         }
+        // لو المحتوى أطول من المساحة المتاحة (ملاحظات طويلة أو أسماء كتير)
+        // بنصغّر بلوك المحتوى كله بنسبة واحدة لحد ما يدخل جوه الإطار — الكارت لازم يطبع كامل.
+        let avail = band_bottom - band_top;
+        if total > avail && total > 0.0 {
+            let s = (avail / total).clamp(0.55, 1.0);
+            if s < 1.0 {
+                for it in items.iter_mut() {
+                    it.mt *= s;
+                    it.mb *= s;
+                    it.h *= s;
+                    match &mut it.kind {
+                        Kind::Title { size, lh, .. } => {
+                            *size *= s;
+                            *lh *= s;
+                        }
+                        Kind::Donor { size, lh, sook, .. } => {
+                            *size *= s;
+                            *lh *= s;
+                            if let Some(sk) = sook {
+                                sk.fs *= s;
+                                sk.bw *= s;
+                                sk.bh *= s;
+                                sk.gap *= s;
+                            }
+                        }
+                        Kind::Notes { size, lh, emoji, prefix, .. } => {
+                            *size *= s;
+                            *lh *= s;
+                            *prefix *= s;
+                            if let Some((_, ew)) = emoji {
+                                *ew *= s;
+                            }
+                        }
+                        Kind::Coop { size, lh, label_w, val_w, gap, .. } => {
+                            *size *= s;
+                            *lh *= s;
+                            *label_w *= s;
+                            *val_w *= s;
+                            *gap *= s;
+                        }
+                    }
+                }
+                total = items.iter().map(|it| it.mt + it.h + it.mb).sum();
+            }
+        }
         let mut y = band_top;
         if land {
             let free = band_bottom - y - total;
