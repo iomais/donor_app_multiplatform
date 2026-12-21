@@ -257,7 +257,12 @@ window.__donorsUpload = async function (rec, onBehalf) {
     return String(el.value) === want;
   };
 
-  const donors = Array.isArray(rec.donors) ? rec.donors : [];
+  // صفوف الرفع = صفوف تبويب «إضافة» بالحرف، جاية من الكور (site_rows).
+  // المرافق اللي على نفس السطر داخل في نص الاسم، واللي في صف لوحده بقى صف
+  // متبرع مستقل. مفيش أي مفهوم «مرافق» في الـ payload.
+  const donors = Array.isArray(rec.site_rows)
+    ? rec.site_rows
+    : (Array.isArray(rec.donors) ? rec.donors : []);
   let guard = 0;
   while (rowCount() < donors.length && guard < 20) {
     const addBtn = findAddBtn();

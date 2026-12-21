@@ -350,6 +350,48 @@ pub fn card_lines(rec: &Value) -> Vec<CardLine> {
     lines
 }
 
+/// صفوف الرفع للموقع: نفس صفوف تبويب «إضافة» بالحرف.
+/// المرافق اللي على نفس سطر صاحبه بيدخل جوّه نص الاسم، واللي في صف لوحده
+/// بيبقى صف متبرع مستقل بنصه. الموقع مالوش مفهوم «مرافق»، فمفيش أي حقل
+/// مرافق في الناتج — وده نفس منطق الكارت والـPDF (card_lines).
+pub fn site_rows(rec: &Value) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    let Some(donors) = rec.get("donors").and_then(|v| v.as_array()) else {
+        return out;
+    };
+    for d in donors {
+        let name = text(d, "name");
+        let comp = companion_text(d);
+        let inline = !comp.is_empty() && companion_inline(d);
+        let row_name = if inline {
+            format!("{name} {comp}").trim().to_string()
+        } else {
+            name
+        };
+        if !row_name.is_empty() {
+            out.push(json!({
+                "name": row_name,
+                "title2": text(d, "title2"),
+                "gender": text(d, "gender"),
+                "sook": text(d, "sook"),
+            }));
+        }
+        if !comp.is_empty() && !inline {
+            let mut g = text(d, "companion_gender");
+            if g.is_empty() {
+                g = text(d, "gender");
+            }
+            out.push(json!({
+                "name": comp,
+                "title2": "",
+                "gender": g,
+                "sook": "",
+            }));
+        }
+    }
+    out
+}
+
 /// سطور العرض بصيغة JSON — المصدر الوحيد اللي الكارت وتبويب الإضافة والـPDF
 /// بيرسموا منه. كل سطر: النص + النوع + رقم المتبرع (لو السطر لمتبرع).
 pub fn card_lines_json(rec: &Value) -> Vec<Value> {

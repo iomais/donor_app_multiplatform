@@ -1026,6 +1026,12 @@ impl Browser {
 /// ومسار المتصفح بيحتاجها هنا قبل ما السكربت يدور على نص الخيار.
 fn mapped_category(record: &Value) -> Value {
     let mut rec = record.clone();
+    // صفوف الرفع بتيجي من الكور مباشرة (نفس صفوف تبويب «إضافة») — مفيش قاعدة
+    // تانية للمرافق في الرفع، والموقع مالوش حقل مرافق.
+    let rows = donor_core::card::site_rows(&rec);
+    if let Some(obj) = rec.as_object_mut() {
+        obj.insert("site_rows".into(), Value::Array(rows));
+    }
     let cat = rec
         .get("category")
         .and_then(|v| v.as_str())
