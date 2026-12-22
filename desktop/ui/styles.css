@@ -517,7 +517,7 @@ td.people { color: #33473c; }
 .qr-box .muted { text-align: center; max-width: 320px; line-height: 1.6; }
 .listen-offline {
   display: flex; flex-direction: column; align-items: center; gap: 16px;
-  padding: 46px 20px 70px;
+  padding: 12px 20px 70px;
 }
 .listen-status-line { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
 .listen-offline .qr-box { margin-bottom: 0; }
@@ -535,7 +535,7 @@ td.people { color: #33473c; }
 .qr-box.waiting .muted { max-width: 200px; }
 .listen-online {
   display: flex; flex-direction: column; align-items: center; gap: 18px;
-  padding: 46px 20px 70px;
+  padding: 12px 20px 70px;
 }
 .listen-group-field { width: 340px; }
 .listen-status-row { display: flex; align-items: center; gap: 10px; }
