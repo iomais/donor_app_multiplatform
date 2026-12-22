@@ -968,6 +968,11 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .listen-header-head strong { font-size: 14px; color: var(--ink); }
 .listen-header-block .listen-batch-row { margin-top: 0; gap: 8px; max-width: 100%; }
 .listen-header-block .listen-batch-row .field { width: 300px; max-width: 100%; }
+/* اللابل على نفس سطر الكومبو جوه «تحديد ترويسة»: عمود ثابت 60px عشان الكومبوهين
+   يفضلوا بنفس العرض ومتراصّين تحت بعض مهما اختلف طول اللابل */
+.listen-header-block .listen-batch-row .field { flex-direction: row; align-items: center; gap: 8px; }
+.listen-header-block .listen-batch-row .field > span { white-space: nowrap; min-width: 60px; }
+.listen-header-block .listen-batch-row .field select { width: auto; flex: 1 1 auto; min-width: 0; }
 /* شيب على الكارت: الترويسة جت من وكيل الباتش */
 .batch-chip {
   display: inline-block; width: fit-content; margin-inline-start: 15px; font-size: 11px; font-weight: 700; line-height: 1.6;
