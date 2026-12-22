@@ -305,30 +305,48 @@ fn display_lines(record: &Value) -> Vec<DLine> {
         .collect()
 }
 
-/// عنوان الطباعة من غير رقم العدد: «1 خروف ...» -> «خروف ...».
-/// الكارت بيفضل يعرض الرقم زي ما هو؛ ده استثناء للطباعة بس.
-fn strip_leading_count(s: &str) -> String {
+/// عنوان الطباعة: رقم العدد في أول السطر بيتحوّل لصيغته العربية بنفس جداول الـPDF
+/// («2 خروف» -> «خروفان»، «3 خروف» -> «3 خراف»)، والرقم بيتشال لما يكون 1.
+/// الكارت بيفضل يعرض الرقم زي ما هو («2 خروف»)؛ ده استثناء للطباعة بس.
+fn print_count_line(s: &str) -> String {
     let t = s.trim_start();
-    let mut chars = t.chars().peekable();
-    let mut had = false;
-    while let Some(c) = chars.peek().copied() {
-        if c.is_ascii_digit() || ('\u{0660}'..='\u{0669}').contains(&c) {
-            chars.next();
-            had = true;
-        } else {
-            break;
-        }
-    }
-    if had {
-        while let Some(c) = chars.peek().copied() {
-            if c.is_whitespace() || c == '.' || c == ',' || c == '،' || c == '-' || c == ')' || c == ':' {
-                chars.next();
-            } else {
-                break;
+    let mut digits = String::new();
+    let mut used = 0usize;
+    for (i, ch) in t.char_indices() {
+        let d = match ch {
+            '0'..='9' => ch,
+            '\u{0660}'..='\u{0669}' => {
+                char::from_u32('0' as u32 + (ch as u32 - 0x0660)).unwrap_or(ch)
             }
-        }
+            _ => break,
+        };
+        digits.push(d);
+        used = i + ch.len_utf8();
     }
-    chars.collect::<String>().trim_start().to_string()
+    if digits.is_empty() {
+        return t.to_string();
+    }
+    let after = t[used..].trim_start_matches(|c: char| {
+        c.is_whitespace() || c == '.' || c == ',' || c == '،' || c == '-' || c == ')' || c == ':'
+    });
+    let n = digits.trim_start_matches('0').parse::<i64>().unwrap_or(0);
+    if n <= 1 {
+        return after.trim_start().to_string();
+    }
+    // أكبر من 1: الكلمة اللي بعد الرقم هي النوع، بنحوّلها لصيغة المثنى/الجمع
+    let mut it = after.splitn(2, char::is_whitespace);
+    let animal = it.next().unwrap_or("").trim();
+    let tail = it.next().unwrap_or("").trim_start();
+    if animal.is_empty() {
+        return after.trim_start().to_string();
+    }
+    let q = Value::from(n);
+    let head = texts::animal_text(animal, Some(&q));
+    if tail.is_empty() {
+        head
+    } else {
+        format!("{head} {tail}")
+    }
 }
 
 fn body_items(
@@ -374,7 +392,7 @@ fn body_items(
                 let font = fonts.req(Role::Title);
                 let size = title_size.unwrap_or(fsize(TITLE_SIZE_PT, TITLE_SIZE_PT_LAND, land));
                 let lh = size * K_PT * TITLE_LINE_HEIGHT;
-                let lines = wrap(font, &strip_leading_count(&dl.text), size, cwid);
+                let lines = wrap(font, &print_count_line(&dl.text), size, cwid);
                 let n = lines.len().max(1) as f64;
                 items.push(Item {
                     mt: 0.0,
@@ -949,7 +967,7 @@ impl<'a> Sheet<'a> {
             match dl.kind.as_str() {
                 "coop" if !dl.text.is_empty() => n += 1,
                 "title" => {
-                    n += wrap(self.fonts.req(Role::Title), &strip_leading_count(&dl.text), t_size, cwid)
+                    n += wrap(self.fonts.req(Role::Title), &print_count_line(&dl.text), t_size, cwid)
                         .len();
                 }
                 "donor" | "companion" if !dl.text.is_empty() => {
