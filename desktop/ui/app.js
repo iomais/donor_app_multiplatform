@@ -4148,6 +4148,69 @@ function renderBatchAgentSelect() {
   const coop = batchCoopValue();
   coopSel.value = coop;
   if (coopSel.value !== coop) coopSel.value = '';
+  buildBatchAgentCombo();
+}
+
+// قائمة «اختر وكيل»: قائمة مخصصة بدل قائمة المتصفح — 12 وكيل على الأكثر والباقي
+// بيتسكرول. الـ<select> الحقيقي بيفضل في الصفحة (مخفي) وكل الكود القديم بيقرا
+// منه ويكتب فيه زي ما هو، فمفيش أي منطق اتغيّر.
+const AGENT_COMBO_MAX = 12;    // أقصى عدد وكلاء ظاهرين قبل السكرول
+const AGENT_COMBO_ROW = 36;    // ارتفاع سطر الوكيل (px) — لازم يطابق CSS
+const AGENT_COMBO_GRP = 24;    // ارتفاع عنوان المجموعة (px) — لازم يطابق CSS
+
+function buildBatchAgentCombo() {
+  const sel = el('listen-batch-agent');
+  const panel = el('panel-batch-agent');
+  if (!sel || !panel) return;
+  panel.innerHTML = '';
+  let groups = 0;
+  const addItem = (value, text) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'combo-item' + (sel.value === value ? ' sel' : '');
+    b.dataset.value = value;
+    b.setAttribute('role', 'option');
+    b.textContent = text;
+    panel.appendChild(b);
+  };
+  for (const child of Array.from(sel.children)) {
+    if (child.tagName === 'OPTGROUP') {
+      groups += 1;
+      const h = document.createElement('div');
+      h.className = 'combo-group';
+      h.textContent = child.label || '';
+      panel.appendChild(h);
+      for (const o of Array.from(child.children)) addItem(o.value, o.textContent);
+    } else if (child.tagName === 'OPTION') {
+      addItem(child.value, child.textContent);
+    }
+  }
+  // سقف القائمة: 12 وكيل + عناوين المجموعات + 8px حشو (عشان ما يبانش سطر مقطوع)
+  const cap = AGENT_COMBO_MAX * AGENT_COMBO_ROW + groups * AGENT_COMBO_GRP + 8;
+  panel.dataset.cap = String(cap);
+  panel.style.maxHeight = cap + 'px';
+  syncBatchAgentLabel();
+}
+
+function syncBatchAgentLabel() {
+  const sel = el('listen-batch-agent');
+  const lbl = el('batch-agent-label');
+  if (!sel || !lbl) return;
+  const picked = sel.selectedOptions && sel.selectedOptions[0];
+  lbl.textContent = picked ? picked.textContent : '— من غير وكيل —';
+  const panel = el('panel-batch-agent');
+  if (panel) {
+    for (const b of panel.querySelectorAll('.combo-item')) {
+      b.classList.toggle('sel', b.dataset.value === sel.value);
+    }
+  }
+}
+
+function closeBatchAgentCombo() {
+  const panel = el('panel-batch-agent');
+  const btn = el('btn-batch-agent');
+  if (panel) panel.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
 async function saveBatchChoice(agent, coop) {
@@ -4870,6 +4933,52 @@ function wireEvents() {
       state.listen.mode = b.dataset.mode;
       renderListen();
     });
+  });
+  // فتح/قفل قائمة «اختر وكيل» المخصصة + الاختيار منها
+  const agentComboBtn = el('btn-batch-agent');
+  if (agentComboBtn) {
+    agentComboBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const panel = el('panel-batch-agent');
+      if (!panel) return;
+      const open = panel.hidden;
+      panel.hidden = !open;
+      agentComboBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        // القائمة بتفتح لفوق لو المساحة تحت مش كفاية، وبسقف 12 وكيل
+        const r = agentComboBtn.getBoundingClientRect();
+        const below = window.innerHeight - r.bottom - 12;
+        const above = r.top - 12;
+        const cap = parseFloat(panel.dataset.cap || '0') || 432;
+        const h = Math.max(160, Math.min(cap, Math.max(below, above)));
+        const up = below < Math.min(cap, 220) && above > below;
+        panel.style.maxHeight = h + 'px';
+        panel.style.top = up ? 'auto' : 'calc(100% + 4px)';
+        panel.style.bottom = up ? 'calc(100% + 4px)' : 'auto';
+        const picked = panel.querySelector('.combo-item.sel');
+        if (picked) picked.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+  const agentComboPanel = el('panel-batch-agent');
+  if (agentComboPanel) {
+    agentComboPanel.addEventListener('click', (e) => {
+      const item = e.target.closest('.combo-item');
+      if (!item) return;
+      const sel = el('listen-batch-agent');
+      sel.value = item.dataset.value;
+      closeBatchAgentCombo();
+      syncBatchAgentLabel();
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const box = el('combo-batch-agent');
+    if (box && !box.contains(e.target)) closeBatchAgentCombo();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeBatchAgentCombo();
   });
   // وكيل الباتش: «بالتعاون مع» ياخد الافتراضي بتاع الوكيل المختار
   el('listen-batch-agent').addEventListener('change', (e) => {

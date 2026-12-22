@@ -973,6 +973,37 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .listen-header-block .listen-batch-row .field { flex-direction: row; align-items: center; gap: 8px; }
 .listen-header-block .listen-batch-row .field > span { white-space: nowrap; min-width: 60px; }
 .listen-header-block .listen-batch-row .field select { width: auto; flex: 1 1 auto; min-width: 0; }
+/* قائمة «اختر وكيل» المخصصة: 12 وكيل على الأكثر والباقي سكرول. الـselect الحقيقي
+   مخفي وبيتحكم فيه من القائمة، عشان منطق الحفظ والقراءة يفضل زي ما هو. */
+.listen-header-block .listen-batch-row .field .combo { flex: 1 1 auto; min-width: 0; }
+.combo { position: relative; width: 100%; }
+.combo > select { display: none; }
+.combo-btn {
+  font: inherit; width: 100%; box-sizing: border-box; text-align: start; cursor: pointer;
+  padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px;
+  background: #fff; color: var(--ink);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.combo-btn:focus-visible { outline: 2px solid #bcd9c8; border-color: var(--green); }
+.combo-btn::after { content: '▾'; color: var(--muted); font-size: 12px; line-height: 1; }
+.combo-panel {
+  position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 60;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(15, 23, 20, .16);
+  overflow-y: auto; overscroll-behavior: contain; padding: 4px;
+  box-sizing: border-box;
+}
+.combo-group {
+  height: 24px; display: flex; align-items: center; padding: 0 8px;
+  font-size: 11.5px; font-weight: 700; color: var(--muted);
+}
+.combo-item {
+  display: flex; align-items: center; width: 100%; height: 36px; padding: 0 8px;
+  border: 0; border-radius: 7px; background: none; font: inherit; font-size: 13px;
+  color: var(--ink); text-align: start; cursor: pointer;
+}
+.combo-item:hover { background: #eef4f0; }
+.combo-item.sel { background: #e3efe8; font-weight: 700; }
 /* شيب على الكارت: الترويسة جت من وكيل الباتش */
 .batch-chip {
   display: inline-block; width: fit-content; margin-inline-start: 15px; font-size: 11px; font-weight: 700; line-height: 1.6;

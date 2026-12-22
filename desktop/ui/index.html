@@ -164,7 +164,15 @@
             <div class="listen-batch-row" id="listen-batch-row">
               <label class="field listen-batch-field">
                 <span>اختر وكيل</span>
-                <select id="listen-batch-agent"><option value="">— من غير وكيل —</option></select>
+                <!-- قائمة مخصصة بدل قائمة المتصفح: 12 وكيل على الأكثر والباقي سكرول.
+                     الـselect الحقيقي بيفضل في الصفحة (مخفي) وكل الكود بيقرا منه. -->
+                <div class="combo" id="combo-batch-agent">
+                  <select id="listen-batch-agent"><option value="">— من غير وكيل —</option></select>
+                  <button type="button" class="combo-btn" id="btn-batch-agent" aria-haspopup="listbox" aria-expanded="false">
+                    <span id="batch-agent-label">— من غير وكيل —</span>
+                  </button>
+                  <div class="combo-panel" id="panel-batch-agent" role="listbox" hidden></div>
+                </div>
               </label>
               <label class="field listen-batch-field">
                 <span>بالتعاون مع</span>
