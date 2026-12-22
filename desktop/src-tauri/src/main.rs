@@ -430,9 +430,17 @@ async fn site_session(site: tauri::State<'_, site::SiteState>) -> Result<Value, 
     // الجلسة المحفوظة لو صالحة → متصل. ولو مش صالحة بس فيه بيانات حساب محفوظة،
     // الشاشة برضه بتعرض «متصل»: الرفع بيدخل لوحده بالبيانات دي، والفورم بيرجع
     // بس لما مفيش بيانات خالص أو الدخول فشل.
-    let session = site.restore().await.unwrap_or(false);
+    // «تسجيل الخروج» بيعلّم site_signed_out: البيانات بتفضل محفوظة (الخانات مليانة)،
+    // بس الحالة تفضل «مش داخل» لحد ما يسجّل دخول بنفسه — حتى بعد قفل البرنامج وفتحه.
+    let signed_out = site.is_signed_out();
+    let session = if signed_out { false } else { site.restore().await.unwrap_or(false) };
     let has_creds = site.has_credentials();
-    Ok(json!({ "connected": session || has_creds, "session": session, "has_credentials": has_creds }))
+    Ok(json!({
+        "connected": !signed_out && (session || has_creds),
+        "session": session,
+        "has_credentials": has_creds,
+        "signed_out": signed_out,
+    }))
 }
 
 /// إلغاء الاتصال بالموقع ومسح الجلسة المحفوظة.

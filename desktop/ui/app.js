@@ -3597,6 +3597,9 @@ function siteCreds() {
 // حالة الاتصال بالموقع: نص الحالة + زر إلغاء الاتصال
 // قسم «حساب الموقع» في الإعدادات: قبل الدخول = خانات الدخول، وبعد الاتصال =
 // حالة «متصل» + بيانات الحساب + زرار الخروج.
+// «سجّل خروج» = خروج فعلي: البيانات المحفوظة بتفضل مكانها (الخانات تفضل مليانة)،
+// بس علامة site_signed_out بتفضل محفوظة، فمفيش دخول تلقائي في الرفع لحد ما يدخل بنفسه.
+let siteSignedOut = false;
 function setSiteConnected(on) {
   const form = el('site-login-form');
   const box = el('site-connected');
@@ -3617,6 +3620,7 @@ async function siteSessionCheck() {
   if (demo) return;
   try {
     const r = await tauri.invoke('site_session');
+    siteSignedOut = !!(r && r.signed_out);
     setSiteConnected(!!(r && r.connected));
   } catch (err) {
     setSiteConnected(false);
@@ -3627,19 +3631,23 @@ async function siteSessionCheck() {
 async function siteLogout() {
   if (demo) return toast('وضع المعاينة: لا يوجد اتصال بالموقع.', true);
   try {
+    // بنعلّم الخروج الأول في الخيارات (البيانات نفسها بتفضل)، وبعدها بنمسح الجلسة.
+    state.options = Object.assign({}, state.options || {}, { site_signed_out: true });
+    await tauri.invoke('save_options', { options: state.options });
     await tauri.invoke('site_logout');
+    siteSignedOut = true;
     setSiteConnected(false);
     el('upload-login-state').textContent = '';
-    toast('تم إلغاء الاتصال بالموقع.');
+    toast('تم تسجيل الخروج. الرفع هيطلب منك تسجيل الدخول تاني.');
   } catch (err) {
-    toast('تعذر إلغاء الاتصال: ' + err, true);
+    toast('تعذر تسجيل الخروج: ' + err, true);
   }
 }
 
 async function siteLogin() {
   const { user, pass } = siteCreds();
   if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة المرور أولًا.', true);
-  state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass });
+  state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass, site_signed_out: false });
   el('site-state').textContent = 'جارٍ الدخول…';
   if (demo) {
     el('site-state').textContent = 'وضع المعاينة: الدخول يعمل في التطبيق.';
@@ -3649,6 +3657,7 @@ async function siteLogin() {
   try {
     await tauri.invoke('save_options', { options: state.options });
     await tauri.invoke('site_login', { user, pass });
+    siteSignedOut = false;
     setSiteConnected(true);
     uploadLog('تم الدخول للموقع.', 'ok');
   } catch (err) {
@@ -3685,7 +3694,7 @@ function uploadNeedLogin() {
 async function uploadLogin() {
   const { user, pass } = uploadCreds();
   if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة المرور أولًا.', true);
-  state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass });
+  state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass, site_signed_out: false });
   el('upload-login-state').textContent = 'جارٍ الدخول…';
   if (demo) {
     el('upload-login-state').textContent = 'وضع المعاينة: الدخول يعمل في التطبيق.';
@@ -3694,6 +3703,7 @@ async function uploadLogin() {
   try {
     await tauri.invoke('save_options', { options: state.options });
     await tauri.invoke('site_login', { user, pass });
+    siteSignedOut = false;
     el('upload-login-state').textContent = 'متصل بالموقع.';
     setSiteConnected(true);
     el('site-user').value = user;
@@ -3732,6 +3742,12 @@ async function uploadStart() {
   if (!list.length) return toast('لا توجد سجلات في المدى المختار.', true);
   const { user, pass } = uploadCreds();
   if (!user || !pass) return toast('اكتب حساب الموقع أولًا.', true);
+  // بعد «تسجيل الخروج» مفيش دخول تلقائي بالبيانات المحفوظة: لازم يدخل بنفسه الأول.
+  if (siteSignedOut) {
+    uploadNeedLogin();
+    el('upload-login-state').textContent = 'سجّل الدخول الأول، وبعدها ابدأ الرفع.';
+    return toast('سجّل الدخول الأول، وبعدها ابدأ الرفع.', true);
+  }
   upload.mode = 'upload';
   upload.running = true;
   upload.stop = false;

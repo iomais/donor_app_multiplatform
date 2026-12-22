@@ -232,6 +232,15 @@ impl SiteState {
         !user.is_empty() && !pass.is_empty()
     }
 
+    /// المستخدم عمل «تسجيل خروج»؟ العلامة محفوظة في الخيارات (البيانات نفسها
+    /// بتفضل)، فمفيش دخول تلقائي في الرفع لحد ما يسجّل دخول بنفسه.
+    pub fn is_signed_out(&self) -> bool {
+        let opts = donor_core::Store::new(&self.dir)
+            .load_options()
+            .unwrap_or_else(|_| serde_json::json!({}));
+        opts.get("site_signed_out").and_then(|x| x.as_bool()).unwrap_or(false)
+    }
+
     /// حذف السجلات المختارة (فاضي = كل اللي على الموقع).
     /// بيرجّع (اتحذف، اتوقف، مش موجود).
     /// حذف بالأكواد (فاضي = كل اللي على الموقع) ->
