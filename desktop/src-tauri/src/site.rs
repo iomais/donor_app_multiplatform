@@ -206,15 +206,30 @@ impl SiteState {
     /// رفع سجل واحد. بيرجّع الكود اللي اتخزن على الموقع.
     pub async fn upload_one(&self, record: &Value, user: &str, pass: &str) -> Result<String, String> {
         let record = record.clone();
+        let dir = self.dir.clone();
         self.run(user, pass, move |client| {
             let out = client.upload(&record);
             if out.ok {
+                // الدخول اللي بيحصل جوّه الرفع بيتحفظ زي دخول شاشة الإعدادات،
+                // عشان شاشة الحساب تفضل «متصل» من غير ما يدخل تاني.
+                write_session(&dir, &client.session_snapshot());
                 Ok(out.code)
             } else {
                 Err(out.reason)
             }
         })
         .await
+    }
+
+    /// فيه بيانات حساب محفوظة (يوزر + باسورد)؟ الشاشة بتعتمد عليها عشان تعرض
+    /// «متصل» حتى لو مفيش ملف جلسة، لأن الرفع بيدخل لوحده بالبيانات دي.
+    pub fn has_credentials(&self) -> bool {
+        let opts = donor_core::Store::new(&self.dir)
+            .load_options()
+            .unwrap_or_else(|_| serde_json::json!({}));
+        let user = opts.get("site_user").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+        let pass = opts.get("site_pass").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+        !user.is_empty() && !pass.is_empty()
     }
 
     /// حذف السجلات المختارة (فاضي = كل اللي على الموقع).

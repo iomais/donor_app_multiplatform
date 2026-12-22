@@ -427,8 +427,12 @@ async fn site_login(
 /// حالة الاتصال بالموقع من الجلسة المحفوظة (من غير ما يطلب دخول تاني).
 #[tauri::command]
 async fn site_session(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
-    let connected = site.restore().await.unwrap_or(false);
-    Ok(json!({ "connected": connected }))
+    // الجلسة المحفوظة لو صالحة → متصل. ولو مش صالحة بس فيه بيانات حساب محفوظة،
+    // الشاشة برضه بتعرض «متصل»: الرفع بيدخل لوحده بالبيانات دي، والفورم بيرجع
+    // بس لما مفيش بيانات خالص أو الدخول فشل.
+    let session = site.restore().await.unwrap_or(false);
+    let has_creds = site.has_credentials();
+    Ok(json!({ "connected": session || has_creds, "session": session, "has_credentials": has_creds }))
 }
 
 /// إلغاء الاتصال بالموقع ومسح الجلسة المحفوظة.

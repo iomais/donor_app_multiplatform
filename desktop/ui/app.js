@@ -1849,6 +1849,45 @@ function groupBand(text) {
   return band;
 }
 
+// صف واحد في تبويب القوائم: اسم + كود الوكيل + إعدادات + حذف.
+// (الدالة دي كانت اتشالت بالغلط في 0.1.29 والنداءات فضلت، فكان التبويب بيفضل فاضي.)
+function agentRow(name, kind) {
+  const row = document.createElement('div');
+  row.className = 'agent-row';
+  const isAgent = kind === 'dhabaih' || kind === 'adahi';
+  if (isAgent) {
+    const gear = document.createElement('button');
+    gear.className = 'icon-btn';
+    gear.title = 'إعدادات الوكيل';
+    gear.textContent = '⚙';
+    gear.addEventListener('click', () => openAgentDialog(name, kind));
+    row.appendChild(gear);
+  }
+  const who = document.createElement('div');
+  who.className = 'who';
+  const nm = document.createElement('span');
+  nm.className = 'nm';
+  nm.textContent = name;
+  who.appendChild(nm);
+  if (isAgent) {
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = agentSub(name);
+    who.appendChild(sub);
+  }
+  row.appendChild(who);
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  const del = document.createElement('button');
+  del.className = 'icon-btn danger';
+  del.title = 'حذف';
+  del.textContent = '🗑';
+  del.addEventListener('click', () => removeFromList(name, kind));
+  acts.appendChild(del);
+  row.appendChild(acts);
+  return row;
+}
+
 async function renderLists() {
   const kind = state.listsKind;
   document.querySelectorAll('#lists-kinds .pill').forEach((b) => {
@@ -3766,6 +3805,8 @@ async function uploadStart() {
         bad += 1;
         uploadLog('فشل سجل ' + pos + ' (كود ' + rec.code + '): ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');
         uploadSiteDetail(res, rec);
+        // الباسورد اترفض؟ نرجّع فورم الدخول في شاشة الحساب
+        if (res && /كلمة المرور غير مقبولة/.test(String(res.reason || ''))) setSiteConnected(false);
         // مفيش تسجيل دخول: بنوقف الرفع كله من أول محاولة بدل ما نلف على السجلات
         if (res && res.needs_login) { needLogin = true; break; }
       }
