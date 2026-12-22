@@ -578,7 +578,7 @@ impl Browser {
             .unwrap_or("")
             .to_string();
         // نستنى التنقل بعد الإرسال، وبعدها نقرا نص الصفحة
-        let deadline = Instant::now() + Duration::from_secs(45);
+        let mut deadline = Instant::now() + Duration::from_secs(45);
         let mut settled = false;
         let mut accepted_duplicate = false;
         let mut tries = 0u32;
@@ -635,6 +635,14 @@ impl Browser {
                 if let Ok(v) = self.eval(confirm_js) {
                     if v.as_i64() == Some(1) {
                         accepted_duplicate = true;
+                        // المودال اتقفل: السجل خلص من ناحية المستخدم. بنستنى
+                        // إشارة الحفظ (مستند جديد) شوية صغيرين بس بدل ما نكمل
+                        // لآخر الـ45 ثانية — صفحة التكرار مش بترجّع مستند جديد
+                        // على طول، وكانت بتخلي كل سجل مكرر يستنى الـ45 كاملة.
+                        let short = Instant::now() + Duration::from_secs(6);
+                        if short < deadline {
+                            deadline = short;
+                        }
                     }
                 }
             }
@@ -689,7 +697,7 @@ impl Browser {
         let bad = !err_text.is_empty();
         let message = if bad {
             format!("الموقع رفض السجل: {err_text}")
-        } else if !settled {
+        } else if !settled && !accepted_duplicate {
             "لم تستجب الصفحة بعد الإرسال، لكن لا توجد رسالة رفض من الموقع.".to_string()
         } else {
             String::new()
