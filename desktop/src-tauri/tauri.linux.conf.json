@@ -3,8 +3,7 @@
   "bundle": {
     "targets": ["deb", "appimage"],
     "resources": {
-      "../../dist/donor_listener.exe": null,
-      "../../dist/donor_listener": "donor_listener"
+      "../../dist/donor_listener.exe": null
     }
   }
 }

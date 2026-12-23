@@ -93,35 +93,64 @@ fn installed_exe(app: &AppHandle) -> Option<PathBuf> {
     }
 }
 
-/// لينكس: الحزمة (deb/AppImage) بتحط المستمع في مجلد موارد التطبيق، والملف هناك
-/// ممكن يبقى مش قابل للتنفيذ، ومجلد الموارد نفسه للقراءة بس جوه AppImage. فبننسخه
-/// مرة واحدة لمجلد بيانات التطبيق بصلاحية تنفيذ ونشغّله من هناك.
+/// ترتيب البحث: الملف نفسه جوه المجلد، أو جوه مجلد فرعي اسمه listener.
+fn pick_from(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
+    for dir in dirs {
+        for cand in [dir.join(name), dir.join("listener").join(name)] {
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
+/// لينكس: الملف ممكن ييجي من التحميلات بصلاحية تنفيذ ناقصة، فنصلحها قبل التشغيل.
+#[cfg(unix)]
+fn ensure_exec(path: &std::path::Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(meta) = std::fs::metadata(path) {
+        if meta.permissions().mode() & 0o111 == 0 {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    path.to_path_buf()
+}
+
+#[cfg(not(unix))]
+fn ensure_exec(path: &std::path::Path) -> PathBuf {
+    path.to_path_buf()
+}
+
+/// نسخة المستمع جوه مجلد موارد الحزمة (لو الحزمة جابت معاها واحد).
 fn adopt_bundled(app: &AppHandle, src: &std::path::Path) -> Result<PathBuf, String> {
     let dir = listener_dir(app);
     let dest = dir.join(bin_name());
     std::fs::copy(src, &dest).map_err(|e| format!("تعذر تجهيز مكوّن الاستماع: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
-    }
+    let _ = ensure_exec(&dest);
     let _ = std::fs::write(dir.join("version.txt"), LISTENER_VERSION);
     Ok(dest)
 }
 
-/// مكان ملف المستمع: المنزّل على الجهاز، أو جنب التطبيق (نسخة محمولة)، أو موارد
-/// الحزمة (deb/AppImage على لينكس)، أو سكربت بايثون في التطوير.
+/// مكان ملف المستمع:
+/// 1) النسخة المثبَّتة (مجلد بيانات التطبيق + رقم إصدار)
+/// 2) مجلد بيانات التطبيق — المكان اللي المستخدم بيحط فيه الملف بنفسه
+/// 3) جنب التطبيق (نسخة محمولة)، أو سكربت بايثون في التطوير
+/// 4) موارد الحزمة (لو الحزمة جابت معاها مستمع)
 fn sidecar(app: &AppHandle) -> Result<(PathBuf, Vec<String>), String> {
     if let Some(exe) = installed_exe(app) {
-        return Ok((exe, Vec::new()));
+        return Ok((ensure_exec(&exe), Vec::new()));
     }
     let exe_name = bin_name();
+    if let Ok(dir) = app.path().app_data_dir() {
+        if let Some(found) = pick_from(&[dir], exe_name) {
+            return Ok((ensure_exec(&found), Vec::new()));
+        }
+    }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            for cand in [dir.join(exe_name), dir.join("listener").join(exe_name)] {
-                if cand.exists() {
-                    return Ok((cand, Vec::new()));
-                }
+            if let Some(found) = pick_from(&[dir.to_path_buf()], exe_name) {
+                return Ok((ensure_exec(&found), Vec::new()));
             }
             let script = dir.join("sidecar").join("listener.py");
             if script.exists() {
@@ -130,17 +159,13 @@ fn sidecar(app: &AppHandle) -> Result<(PathBuf, Vec<String>), String> {
             }
         }
     }
-    // موارد الحزمة (لينكس): /usr/lib/DonorsDesktop/donor_listener أو $APPDIR/usr/lib/...
-    if !cfg!(windows) {
-        if let Ok(res) = app.path().resource_dir() {
-            let cand = res.join(exe_name);
-            if cand.exists() {
-                return Ok((adopt_bundled(app, &cand)?, Vec::new()));
-            }
+    if let Ok(res) = app.path().resource_dir() {
+        if let Some(found) = pick_from(&[res], exe_name) {
+            return Ok((adopt_bundled(app, &found)?, Vec::new()));
         }
     }
     Err(format!(
-        "مكوّن الاستماع غير مثبَّت على الجهاز. اسحب ملف {exe_name} إلى تبويب الاستماع."
+        "مكوّن الاستماع غير مثبَّت على الجهاز. نزّل ملف {exe_name} وحطه جنب التطبيق أو في مجلد بياناته، أو اسحبه هنا."
     ))
 }
 
@@ -181,6 +206,7 @@ pub fn listener_state(app: AppHandle) -> Result<Value, String> {
         "installed": sidecar(&app).is_ok(),
         "version": LISTENER_VERSION,
         "supported": supported(),
+        "file_name": bin_name(),
         "unsupported_message": if supported() { Value::Null } else { json!(UNSUPPORTED) },
     }))
 }
@@ -208,16 +234,6 @@ fn spawn(app: &AppHandle, listener: &Listener) -> Result<(), String> {
         return Ok(());
     }
     let (program, args) = sidecar(app)?;
-    // لينكس: لو الملف جاي من حزمة مش متثبتة بصلاحية تنفيذ، نصلحها قبل التشغيل
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = std::fs::metadata(&program) {
-            if meta.permissions().mode() & 0o111 == 0 {
-                let _ = std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755));
-            }
-        }
-    }
     let session = session_path(app);
 
     let mut cmd = Command::new(&program);
@@ -341,4 +357,62 @@ pub fn listen_logout(listener: tauri::State<'_, Listener>) -> Result<Value, Stri
 #[tauri::command]
 pub fn listen_status(listener: tauri::State<'_, Listener>) -> Result<Value, String> {
     Ok(json!({"running": running(&listener)}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "donors-listener-test-{}-{}",
+            std::process::id(),
+            name
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    /// المستخدم بيحط الملف في مجلد بيانات التطبيق: لازم التطبيق يلاقيه (مباشرة أو جوه listener/).
+    #[test]
+    fn finds_listener_in_data_folder() {
+        let dir = tmp("data");
+        assert!(pick_from(&[dir.clone()], "donor_listener").is_none());
+
+        std::fs::write(dir.join("donor_listener"), b"x").unwrap();
+        assert_eq!(
+            pick_from(&[dir.clone()], "donor_listener"),
+            Some(dir.join("donor_listener"))
+        );
+
+        let sub = tmp("sub");
+        std::fs::create_dir_all(sub.join("listener")).unwrap();
+        std::fs::write(sub.join("listener").join("donor_listener"), b"x").unwrap();
+        assert_eq!(
+            pick_from(&[sub.clone()], "donor_listener"),
+            Some(sub.join("listener").join("donor_listener"))
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&sub);
+    }
+
+    /// ملف التحميلات بييجي عادة 644: لازم يبقى قابل للتنفيذ قبل التشغيل.
+    #[cfg(unix)]
+    #[test]
+    fn makes_listener_executable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tmp("exec");
+        let path = dir.join("donor_listener");
+        std::fs::write(&path, b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let out = ensure_exec(&path);
+        assert_eq!(out, path);
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode & 0o111, 0o111, "لازم صلاحية تنفيذ");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
