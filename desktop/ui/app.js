@@ -54,7 +54,7 @@ const state = {
   selected: new Set(),
   recordsPath: '',
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, count: 0, excluded: [], feed: [], dropped: {}, groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false, qrRefreshing: false },
+  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, supported: true, count: 0, excluded: [], feed: [], dropped: {}, groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false, qrRefreshing: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -4415,6 +4415,7 @@ function listenRemoveMessage(id) {
 async function listenQuietCheck() {
   const st = state.listen;
   if (demo || st.checked || st.running) return;
+  if (st.supported === false) return;
   if (!st.installed) return;
   st.checked = true;
   // مش عارفين الجلسة: بنوري «بيتصل…» على شاشة الكود لحد ما المستمع يرد
@@ -4436,6 +4437,7 @@ async function refreshListenerState() {
   try {
     const info = await tauri.invoke('listener_state');
     state.listen.installed = !!info.installed;
+    state.listen.supported = info.supported !== false;
   } catch (err) {
     console.error(err);
   }
@@ -4532,6 +4534,16 @@ async function listenStartNow(group) {
 function renderListen() {
   renderBatchAgentSelect();
   const st = state.listen;
+  // لينكس: مكوّن الاستماع مبني لويندوز بس — بنخفي شاشة الكود/الزرار كلها ونعرض شرح بس
+  const supported = st.supported !== false;
+  const unsupportedBox = el('listen-unsupported');
+  if (unsupportedBox) unsupportedBox.hidden = supported;
+  if (!supported) {
+    el('listen-offline').hidden = true;
+    el('listen-online').hidden = true;
+    el('listen-install').hidden = true;
+    return;
+  }
   const online = st.status === 'connected' || st.status === 'listening';
   const listening = st.status === 'listening';
   const stopped = !!st.stopped;

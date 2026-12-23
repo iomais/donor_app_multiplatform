@@ -45,13 +45,17 @@ fn gender_memory_paths(app_dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 /// القوايم المولّدة (generated_gender_by_name.json): جنب الـexe الأول، وبعده
 /// exe/data، وبعده مجلد بيانات التطبيق (لو حد حطها هناك). مش موجودة = مفيش
 /// أسماء مدمجة، ومفيش أي كسر.
-fn load_generated_memory(app_dir: &std::path::Path) -> Value {
+fn load_generated_memory(app_dir: &std::path::Path, resource_dir: Option<&std::path::Path>) -> Value {
     let mut candidates: Vec<std::path::PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join("generated_gender_by_name.json"));
             candidates.push(dir.join("data").join("generated_gender_by_name.json"));
         }
+    }
+    // لينكس (deb / AppImage): الملف بيتحط مع موارد الحزمة مش جانب الـexe
+    if let Some(dir) = resource_dir {
+        candidates.push(dir.join("generated_gender_by_name.json"));
     }
     candidates.push(app_dir.join("generated_gender_by_name.json"));
     // وقت التطوير: الملف اللي في الريبو
@@ -318,7 +322,7 @@ fn print_pdf(
     Ok(path_text)
 }
 
-/// يفتح الملف بالبرنامج الافتراضي (ويندوز). على غير ويندوز مفيش حاجة.
+/// يفتح الملف بالبرنامج الافتراضي: ويندوز بـ«start»، ولينكس بـxdg-open.
 fn open_path(path: &str) {
     #[cfg(windows)]
     {
@@ -328,7 +332,7 @@ fn open_path(path: &str) {
     }
     #[cfg(not(windows))]
     {
-        let _ = path;
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
     }
 }
 
@@ -981,7 +985,7 @@ fn main() {
             app.manage(AppState {
                 store: Mutex::new(Store::new(dir.clone())),
                 gender_memory: Mutex::new(load_gender_memory(&dir)),
-                generated_memory: load_generated_memory(&dir),
+                generated_memory: load_generated_memory(&dir, app.path().resource_dir().ok().as_deref()),
             });
             app.manage(listener::Listener::new());
             app.manage(site::SiteState::new(dir.clone()));
