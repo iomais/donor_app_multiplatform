@@ -49,15 +49,24 @@ fn session_path(app: &AppHandle) -> PathBuf {
 /// إصدار المستمع اللي التطبيق ده متوقعه. لو اتغير، التطبيق بيطلب تثبيت المستمع من جديد.
 pub const LISTENER_VERSION: &str = "0.1.5";
 
-/// الاستماع لواتساب بيشتغل بمكوّن مبني لويندوز (donor_listener.exe). على لينكس/ماك
-/// المكوّن مش موجود في النسخة، فالتطبيق بيقول للمستخدم كده بوضوح بدل ما يفشل.
+/// الاستماع لواتساب بيشتغل بمكوّن مبني (donor_listener على لينكس، donor_listener.exe على ويندوز).
+/// النسختين بيتبنوا في نفس الـworkflow، وعلى غير كده التطبيق بيقول للمستخدم كده بوضوح.
 pub fn supported() -> bool {
-    cfg!(windows)
+    cfg!(windows) || cfg!(target_os = "linux")
 }
 
-/// رسالة واحدة تشرح الحالة على غير ويندوز.
+/// اسم ملف المستمع على النظام الحالي.
+fn bin_name() -> &'static str {
+    if cfg!(windows) {
+        "donor_listener.exe"
+    } else {
+        "donor_listener"
+    }
+}
+
+/// رسالة واحدة تشرح الحالة على الأنظمة اللي مفيش فيها مستمع.
 const UNSUPPORTED: &str =
-    "الاستماع لواتساب غير متاح في نسخة لينكس. باقي البرنامج شغال عادي (إضافة، اعتماد، سجل، طباعة، رفع وحذف من الموقع).";
+    "الاستماع لواتساب غير متاح في نسخة النظام دي (بيشتغل على ويندوز ولينكس). باقي البرنامج شغال عادي (إضافة، اعتماد، سجل، طباعة، رفع وحذف من الموقع).";
 
 fn listener_dir(app: &AppHandle) -> PathBuf {
     let dir = app
@@ -72,7 +81,7 @@ fn listener_dir(app: &AppHandle) -> PathBuf {
 /// المستمع المنزّل على الجهاز (نسخة مطابقة للإصدار المطلوب).
 fn installed_exe(app: &AppHandle) -> Option<PathBuf> {
     let dir = listener_dir(app);
-    let exe = dir.join("donor_listener.exe");
+    let exe = dir.join(bin_name());
     let stamp = dir.join("version.txt");
     let same_version = std::fs::read_to_string(&stamp)
         .map(|v| v.trim() == LISTENER_VERSION)
@@ -84,12 +93,29 @@ fn installed_exe(app: &AppHandle) -> Option<PathBuf> {
     }
 }
 
-/// مكان ملف المستمع: المنزّل على الجهاز، أو جنب التطبيق (نسخة محمولة)، أو سكربت بايثون في التطوير.
+/// لينكس: الحزمة (deb/AppImage) بتحط المستمع في مجلد موارد التطبيق، والملف هناك
+/// ممكن يبقى مش قابل للتنفيذ، ومجلد الموارد نفسه للقراءة بس جوه AppImage. فبننسخه
+/// مرة واحدة لمجلد بيانات التطبيق بصلاحية تنفيذ ونشغّله من هناك.
+fn adopt_bundled(app: &AppHandle, src: &std::path::Path) -> Result<PathBuf, String> {
+    let dir = listener_dir(app);
+    let dest = dir.join(bin_name());
+    std::fs::copy(src, &dest).map_err(|e| format!("تعذر تجهيز مكوّن الاستماع: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
+    }
+    let _ = std::fs::write(dir.join("version.txt"), LISTENER_VERSION);
+    Ok(dest)
+}
+
+/// مكان ملف المستمع: المنزّل على الجهاز، أو جنب التطبيق (نسخة محمولة)، أو موارد
+/// الحزمة (deb/AppImage على لينكس)، أو سكربت بايثون في التطوير.
 fn sidecar(app: &AppHandle) -> Result<(PathBuf, Vec<String>), String> {
     if let Some(exe) = installed_exe(app) {
         return Ok((exe, Vec::new()));
     }
-    let exe_name = "donor_listener.exe";
+    let exe_name = bin_name();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             for cand in [dir.join(exe_name), dir.join("listener").join(exe_name)] {
@@ -104,7 +130,18 @@ fn sidecar(app: &AppHandle) -> Result<(PathBuf, Vec<String>), String> {
             }
         }
     }
-    Err("مكوّن الاستماع غير مثبَّت على الجهاز. اسحب ملف donor_listener.exe إلى تبويب الاستماع.".into())
+    // موارد الحزمة (لينكس): /usr/lib/DonorsDesktop/donor_listener أو $APPDIR/usr/lib/...
+    if !cfg!(windows) {
+        if let Ok(res) = app.path().resource_dir() {
+            let cand = res.join(exe_name);
+            if cand.exists() {
+                return Ok((adopt_bundled(app, &cand)?, Vec::new()));
+            }
+        }
+    }
+    Err(format!(
+        "مكوّن الاستماع غير مثبَّت على الجهاز. اسحب ملف {exe_name} إلى تبويب الاستماع."
+    ))
 }
 
 /// تثبيت مكوّن الاستماع: نسخة واحدة في مجلد بيانات التطبيق، مع رقم إصدار.
@@ -122,12 +159,17 @@ pub fn install_listener(app: AppHandle, path: String) -> Result<Value, String> {
         .and_then(|n| n.to_str())
         .unwrap_or("")
         .to_lowercase();
-    if !name.ends_with(".exe") {
-        return Err("اختر ملف donor_listener.exe.".into());
+    if !(name.ends_with(".exe") || name.ends_with("donor_listener")) {
+        return Err(format!("اختر ملف {}.", bin_name()));
     }
     let dir = listener_dir(&app);
-    let dest = dir.join("donor_listener.exe");
+    let dest = dir.join(bin_name());
     std::fs::copy(&src, &dest).map_err(|e| format!("تعذر نسخ ملف المستمع: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
+    }
     std::fs::write(dir.join("version.txt"), LISTENER_VERSION).map_err(|e| e.to_string())?;
     Ok(json!({"ok": true, "version": LISTENER_VERSION}))
 }
@@ -166,6 +208,16 @@ fn spawn(app: &AppHandle, listener: &Listener) -> Result<(), String> {
         return Ok(());
     }
     let (program, args) = sidecar(app)?;
+    // لينكس: لو الملف جاي من حزمة مش متثبتة بصلاحية تنفيذ، نصلحها قبل التشغيل
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(&program) {
+            if meta.permissions().mode() & 0o111 == 0 {
+                let _ = std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+    }
     let session = session_path(app);
 
     let mut cmd = Command::new(&program);
