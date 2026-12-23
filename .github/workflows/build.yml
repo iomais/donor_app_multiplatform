@@ -1,10 +1,10 @@
 name: بناء (أندرويد دايماً + سطح المكتب عند الطلب)
 
 # التريجر:
-# - push على main: بيبني الأندرويد بس. سطح المكتب بيتبني كمان لو اتغيّر ملف جواه
-#   (desktop/**) — أي تغيير في الكور المشترك بيعيد بناء الأندرويد بس.
+# - push على main: بيبني الأندرويد بس. سطح المكتب (ويندوز + لينكس) بيتبني كمان لو
+#   اتغيّر ملف جواه (desktop/**) — أي تغيير في الكور المشترك بيعيد بناء الأندرويد بس.
 # - تشغيل يدوي (workflow_dispatch): الأندرويد دايماً، وسطح المكتب لو علّمت
-#   على «ابني سطح المكتب».
+#   على «ابني سطح المكتب»، ولينكس لو علّمت على «ابني لينكس».
 # - جوب dist بينشر اللي اتبنى في الران ده، وبيحافظ على ملفات سطح المكتب القديمة
 #   لو سطح المكتب ماتبناش.
 on:
@@ -14,6 +14,10 @@ on:
     inputs:
       build_desktop:
         description: 'ابني سطح المكتب كمان'
+        type: boolean
+        default: false
+      build_linux:
+        description: 'ابني لينكس كمان (deb + AppImage)'
         type: boolean
         default: false
       build_android:
@@ -139,6 +143,64 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  linux:
+    name: لينكس (deb + AppImage)
+    needs: changes
+    if: |
+      always() && (
+        (github.event_name == 'workflow_dispatch' && inputs.build_linux) ||
+        (github.event_name == 'push' && needs.changes.outputs.desktop == 'true')
+      )
+    # أقدم نسخة متاحة على رانرات جيتهاب: glibc 2.35 — يعني ديبِن 23 (دبيان 12) وأحدث.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تجهيز مكتبات النظام
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf libxdo-dev libssl-dev libfuse2
+
+      - name: تجهيز Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: كاش Rust
+        uses: swatinem/rust-cache@v2
+
+      - name: اختبارات الكور
+        run: cargo test -p donor_core
+
+      - name: تجهيز Tauri CLI
+        run: npm install -g @tauri-apps/cli@^2
+
+      # مفيش مستمع واتساب على لينكس: tauri.linux.conf.json بيشيل مورد
+      # donor_listener.exe من الحزمة (ده بيتبني لويندوز بس في جوب سطح المكتب)
+      # وبيخلّي المخرجات deb + AppImage بدل nsis.
+      - name: بناء سطح المكتب (deb + AppImage)
+        working-directory: desktop
+        run: tauri build
+
+      - name: تجميع المخرجات
+        run: |
+          mkdir -p out
+          deb=$(ls target/release/bundle/deb/*.deb desktop/target/release/bundle/deb/*.deb 2>/dev/null | head -1)
+          appimg=$(ls target/release/bundle/appimage/*.AppImage desktop/target/release/bundle/appimage/*.AppImage 2>/dev/null | head -1)
+          [ -n "$deb" ] || { echo "مفيش ملف deb في مخرجات البناء" >&2; exit 1; }
+          [ -n "$appimg" ] || { echo "مفيش AppImage في مخرجات البناء" >&2; exit 1; }
+          cp "$deb" out/
+          cp "$appimg" out/
+          chmod +x out/*.AppImage
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donors-desktop-linux
+          path: out/*
+          if-no-files-found: error
+
   android:
     name: أندرويد (Flutter + نفس الكور)
     # التشغيل اليدوي بيقدر يبني سطح المكتب لوحده (build_android = false)
@@ -253,8 +315,8 @@ jobs:
 
   dist:
     name: نشر الملفات على فرع dist
-    needs: [desktop, android]
-    if: always() && (needs.android.result == 'success' || needs.desktop.result == 'success')
+    needs: [desktop, android, linux]
+    if: always() && (needs.android.result == 'success' || needs.desktop.result == 'success' || needs.linux.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -275,6 +337,13 @@ jobs:
           name: donors-android
           path: artifacts/android
 
+      - name: تنزيل ملفات لينكس (لو اتبنت في الران ده)
+        if: needs.linux.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: donors-desktop-linux
+          path: artifacts/linux
+
       - name: تجميع كل الملفات
         run: |
           mkdir -p out
@@ -285,6 +354,7 @@ jobs:
           fi
           cp -v artifacts/desktop/* out/ 2>/dev/null || true
           cp -v artifacts/android/* out/ 2>/dev/null || true
+          cp -v artifacts/linux/* out/ 2>/dev/null || true
           ls -l out
 
       # نسخة من الملفات على فرع dist عشان تبقى متاحة كملفات من غير API token

@@ -49,6 +49,16 @@ fn session_path(app: &AppHandle) -> PathBuf {
 /// إصدار المستمع اللي التطبيق ده متوقعه. لو اتغير، التطبيق بيطلب تثبيت المستمع من جديد.
 pub const LISTENER_VERSION: &str = "0.1.5";
 
+/// الاستماع لواتساب بيشتغل بمكوّن مبني لويندوز (donor_listener.exe). على لينكس/ماك
+/// المكوّن مش موجود في النسخة، فالتطبيق بيقول للمستخدم كده بوضوح بدل ما يفشل.
+pub fn supported() -> bool {
+    cfg!(windows)
+}
+
+/// رسالة واحدة تشرح الحالة على غير ويندوز.
+const UNSUPPORTED: &str =
+    "الاستماع لواتساب غير متاح في نسخة لينكس. باقي البرنامج شغال عادي (إضافة، اعتماد، سجل، طباعة، رفع وحذف من الموقع).";
+
 fn listener_dir(app: &AppHandle) -> PathBuf {
     let dir = app
         .path()
@@ -100,6 +110,9 @@ fn sidecar(app: &AppHandle) -> Result<(PathBuf, Vec<String>), String> {
 /// تثبيت مكوّن الاستماع: نسخة واحدة في مجلد بيانات التطبيق، مع رقم إصدار.
 #[tauri::command]
 pub fn install_listener(app: AppHandle, path: String) -> Result<Value, String> {
+    if !supported() {
+        return Err(UNSUPPORTED.into());
+    }
     let src = PathBuf::from(path.trim());
     if !src.exists() {
         return Err("الملف غير موجود.".into());
@@ -125,6 +138,8 @@ pub fn listener_state(app: AppHandle) -> Result<Value, String> {
     Ok(json!({
         "installed": sidecar(&app).is_ok(),
         "version": LISTENER_VERSION,
+        "supported": supported(),
+        "unsupported_message": if supported() { Value::Null } else { json!(UNSUPPORTED) },
     }))
 }
 
@@ -144,6 +159,9 @@ fn running(listener: &Listener) -> bool {
 }
 
 fn spawn(app: &AppHandle, listener: &Listener) -> Result<(), String> {
+    if !supported() {
+        return Err(UNSUPPORTED.into());
+    }
     if running(listener) {
         return Ok(());
     }
