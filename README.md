@@ -239,12 +239,13 @@ flutter test $(ls test/*_test.dart | grep -v widget_test)   # الواجهة
 
 ## البناء التلقائي والإصدارات
 
-`.github/workflows/build.yml` بيشتغل على كل push إلى `main` (وكمان يدويًا من تبويب Actions)، وفيه وظيفتان مستقلتان:
+`.github/workflows/build.yml` بيشتغل على كل push إلى `main` (وكمان يدويًا من تبويب Actions)، وفيه تلات وظايف مستقلة:
 
 | الوظيفة | اللي بتعمله | المخرَج |
 |---|---|---|
 | أندرويد | بناء الكور، Flutter، اختبارات الكور والواجهة | `donor-app-android` (ملف APK) |
 | سطح المكتب | بناء المستمع، Tauri، تجميع الملفات | `donors-desktop-windows` (ZIP محمول + ملف تثبيت) |
+| لينكس | Tauri على `ubuntu-22.04` | `donors-desktop-linux` (deb + AppImage) |
 
 وظيفة سطح المكتب بتنشر الملفات الجاهزة كمان على فرع **`dist`**، فتقدر تنزّلها من غير حساب ولا API:
 
@@ -252,7 +253,9 @@ flutter test $(ls test/*_test.dart | grep -v widget_test)   # الواجهة
 https://github.com/iomais/donor_app_multiplatform/tree/dist
 ```
 
-الأسماء على الفرع: `DonorsDesktop-portable.zip` · `DonorsDesktop.exe` · `DonorsDesktop_<version>_x64-setup.exe` · `donor_listener.exe`.
+الأسماء على الفرع: `DonorsDesktop-portable.zip` · `DonorsDesktop.exe` · `DonorsDesktop_<version>_x64-setup.exe` · `donor_listener.exe` · `DonorsDesktop_<version>_amd64.deb` · `DonorsDesktop_<version>_amd64.AppImage`.
+
+ملفات لينكس بتتبني على `ubuntu-22.04` (glibc 2.35)، يعني بتشتغل على ديبِن 23 / دبيان 12 وأحدث. تفاصيل نسخة لينكس (واللي مش شغال فيها) في `desktop/README.md`.
 
 ---
 
