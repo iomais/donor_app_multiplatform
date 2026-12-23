@@ -54,7 +54,7 @@ const state = {
   selected: new Set(),
   recordsPath: '',
   parsed: [],
-  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, supported: true, count: 0, excluded: [], feed: [], dropped: {}, groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false, qrRefreshing: false },
+  listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, supported: true, fileName: 'donor_listener.exe', count: 0, excluded: [], feed: [], dropped: {}, groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false, qrRefreshing: false },
 };
 
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
@@ -4438,6 +4438,7 @@ async function refreshListenerState() {
     const info = await tauri.invoke('listener_state');
     state.listen.installed = !!info.installed;
     state.listen.supported = info.supported !== false;
+    if (info.file_name) state.listen.fileName = info.file_name;
   } catch (err) {
     console.error(err);
   }
@@ -4543,6 +4544,15 @@ function renderListen() {
     el('listen-online').hidden = true;
     el('listen-install').hidden = true;
     return;
+  }
+  // صندوق التثبيت: اسم الملف الصح للنظام (donor_listener على لينكس، .exe على ويندوز)
+  const drop = el('listen-drop');
+  if (drop) drop.textContent = 'اسحب ملف ' + st.fileName + ' هنا';
+  const installHint = el('listen-install-hint');
+  if (installHint) {
+    installHint.textContent =
+      'مكوّن الاستماع غير مثبَّت على الجهاز. نزّل ملف ' + st.fileName +
+      ' وحطه جنب التطبيق أو في مجلد بياناته، أو اسحبه هنا مرة واحدة.';
   }
   const online = st.status === 'connected' || st.status === 'listening';
   const listening = st.status === 'listening';

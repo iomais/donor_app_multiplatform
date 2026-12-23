@@ -203,9 +203,19 @@ jobs:
       - name: تجربة المستمع (لازم يوصل لكود الربط)
         run: python3 desktop/sidecar/listener_smoke.py ./dist/donor_listener
 
-      # مفيش مستمع واتساب لويندوز على لينكس: tauri.linux.conf.json بيستبدل مورد
-      # donor_listener.exe بمستمع لينكس (dist/donor_listener) وبيخلّي المخرجات
-      # deb + AppImage بدل nsis.
+      # المستمع بيتنشر ملف لوحده (زي نسخة البورتابل على ويندوز) مش جوه الحزمة
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donors-listener-linux
+          path: dist/donor_listener
+          if-no-files-found: error
+
+      # الحزمة من غير مستمع (زي نسخة البورتابل على ويندوز): tauri.linux.conf.json
+      # بيشيل مورد donor_listener.exe وبيخلّي المخرجات deb + AppImage بدل nsis.
+      # المستمع ملف لوحده، والتطبيق بيلاقيه جنبه أو في مجلد بياناته.
+      - name: اختبارات سطح المكتب (مكان المستمع وصلاحية التنفيذ)
+        run: cargo test -p donors-desktop
+
       - name: بناء سطح المكتب (deb + AppImage)
         working-directory: desktop
         run: tauri build
