@@ -253,7 +253,9 @@ flutter test $(ls test/*_test.dart | grep -v widget_test)   # الواجهة
 https://github.com/iomais/donor_app_multiplatform/tree/dist
 ```
 
-الأسماء على الفرع: `DonorsDesktop-portable.zip` · `DonorsDesktop.exe` · `DonorsDesktop_<version>_x64-setup.exe` · `donor_listener.exe` · `DonorsDesktop_<version>_amd64.deb` · `DonorsDesktop_<version>_amd64.AppImage`.
+الأسماء على الفرع: `DonorsDesktop-portable.zip` · `DonorsDesktop.exe` · `DonorsDesktop_<version>_x64-setup.exe` · `donor_listener.exe` · `DonorsDesktop_<version>_amd64.deb`.
+
+الـAppImage بيتنشر على **Releases** بس (`linux-v<version>`) لأنه أكبر من حد جيتهاب للفرع العادي (100 ميجا)، وفيه مستمع لينكس جواه.
 
 ملفات لينكس بتتبني على `ubuntu-22.04` (glibc 2.35)، يعني بتشتغل على ديبِن 23 / دبيان 12 وأحدث. تفاصيل نسخة لينكس (واللي مش شغال فيها) في `desktop/README.md`.
 
