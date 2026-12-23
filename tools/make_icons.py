@@ -1,15 +1,15 @@
-"""بيولّد أيقونات برنامج التبرعات على شكل أيقونة «بسيط»: اللوجو على لوحة بيضاء
+"""بيولّد أيقونات برنامج التبرعات على شكل أيقونة «بسيط»: الإيدين على لوحة بيضاء
 بأركان مستديرة.
 
 اللوحة والأركان والهوامش متقاسة من أيقونة بسيط نفسها (src-tauri/icons/icon-512.png
 في ريبو baseet_app):
   - اللوحة بتغطي الكانفس كله، لونها أبيض بانحدار خفيف جدًا لـ#F9FAFC تحت.
   - نصف قطر الأركان = 0.195 من الضلع (100/512).
-  - هوامش المحتوى: 15% يمين/شمال، 7% فوق/تحت.
+  - هوامش المحتوى: 15% يمين/شمال، 7% فوق/تحت (77 و36 من 512).
 
-مفيش أي رسم جديد ولا شكل تاني: اللوجو الأصلي هو اللي بيتحجّم جوه اللوحة.
-المقاسات الصغيرة (16/24) بتاخد مربع الإيدين بس (زي «بسيط» اللي بياخد الميزان
-لوحده) لأن الكلام مش مقروء أصلًا بالبكسل المتاح.
+الرسمة = الإيدين بس، مقصوصة من اللوجو الأصلي assets/images/logo_default.jpg:
+بنشيل إطار اللوجو الأزرق (12 بكسل) وصندوق الاسم، فمافيش أي إطار ولا كلام
+جوه الأيقونة. مفيش أي رسم جديد — كل المقاسات ناتجة من تحجيم نفس القصّة.
 
 الاستخدام:  python3 tools/make_icons.py
 """
@@ -25,13 +25,14 @@ ICONS = os.path.join(ROOT, 'desktop', 'src-tauri', 'icons')
 ANDROID_RES = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res')
 
 CANVAS = 512
-RADIUS = 0.195          # من أيقونة بسيط: 100/512
-PAD_X = 0.1504          # 77/512
-PAD_Y = 0.0703          # 36/512
-SYMBOL_PAD = 0.10       # هامش مربع الإيدين في المقاسات الصغيرة
-ANDROID_SAFE = 0.64     # نسبة اللوجو من كانفس الأيقونة التكيفية (108dp)
+RADIUS = 0.195      # من أيقونة بسيط: 100/512
+PAD_X = 0.1504      # 77/512
+PAD_Y = 0.0703      # 36/512
+FRAME = 13          # سمك إطار اللوجو + 1، عشان الإطار يختفي من القصّة
+# أندرويد: نسبة الرسمة من كانفس الأيقونة التكيفية (108dp). المنطقة المرئية 72dp،
+# فنسبة 0.47 معناها إن الإيدين بياخدوا 70% من الدايرة الظاهرة زي أيقونة الديسكتوب.
+ANDROID_ART = 0.47
 
-# مقاسات أندرويد: (اسم المجلد، مقاس ic_launcher.png، مقاس الـforeground 108dp)
 DENSITIES = [
     ('mipmap-mdpi', 48, 108),
     ('mipmap-hdpi', 72, 162),
@@ -40,6 +41,7 @@ DENSITIES = [
     ('mipmap-xxxhdpi', 192, 432),
 ]
 
+ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 WHITE = (255, 255, 255)
 BOTTOM = (249, 250, 252)
 
@@ -63,23 +65,6 @@ def panel(size=CANVAS):
     return img
 
 
-def load_logo():
-    """اللوجو الأصلي مع تبييض الخلفية (الـJPG أبيضها مش 255 بالظبط)."""
-    img = Image.open(LOGO).convert('RGB')
-    px = img.load()
-    w, h = img.size
-    out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    opx = out.load()
-    for y in range(h):
-        for x in range(w):
-            r, g, b = px[x, y]
-            if r > 235 and g > 235 and b > 235:
-                opx[x, y] = WHITE + (255,)
-            else:
-                opx[x, y] = (r, g, b, 255)
-    return out
-
-
 def content_box(img):
     w, h = img.size
     px = img.load()
@@ -92,11 +77,92 @@ def content_box(img):
     return x0, y0, x1, y1
 
 
-def symbol_crop(logo):
-    """مربع الإيدين لوحده: أول بلوك محتوى في اللوجو (قبل صندوق الاسم)."""
+def frame_inset(square):
+    """حدود المنطقة الداخلية: بنشيل خط الإطار من كل ناحية.
+
+    الإطار = أول/آخر مجموعة صفوف (أو أعمدة) عرضها كامل تقريبًا.
+    """
+    w, h = square.size
+    px = square.load()
+
+    def row_fill(y):
+        n = 0
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a > 20 and not (r > 235 and g > 235 and b > 235):
+                n += 1
+        return n / w
+
+    def col_fill(x):
+        n = 0
+        for y in range(h):
+            r, g, b, a = px[x, y]
+            if a > 20 and not (r > 235 and g > 235 and b > 235):
+                n += 1
+        return n / h
+
+    rows = [row_fill(y) > 0.8 for y in range(h)]
+    cols = [col_fill(x) > 0.8 for x in range(w)]
+
+    def run_start(flags):
+        for i, f in enumerate(flags):
+            if f:
+                return i
+        return None
+
+    def run_end(flags):
+        for i in range(len(flags) - 1, -1, -1):
+            if flags[i]:
+                return i
+        return None
+
+    top = 0
+    ts = run_start(rows)
+    if ts is not None:
+        i = ts
+        while i < h and rows[i]:
+            i += 1
+        top = i
+    bottom = h
+    be = run_end(rows)
+    if be is not None:
+        i = be
+        while i >= 0 and rows[i]:
+            i -= 1
+        bottom = i + 1
+    left = 0
+    ls = run_start(cols)
+    if ls is not None:
+        i = ls
+        while i < w and cols[i]:
+            i += 1
+        left = i
+    right = w
+    re = run_end(cols)
+    if re is not None:
+        i = re
+        while i >= 0 and cols[i]:
+            i -= 1
+        right = i + 1
+    return left, top, right, bottom
+
+
+def artwork():
+    """الإيدين بس: قصّة مربعة من اللوجو الأصلي، من غير إطار ولا اسم."""
+    logo = Image.open(LOGO).convert('RGBA')
     x0, y0, x1, y1 = content_box(logo)
-    side = x1 - x0 + 1          # المربع عرضه = ارتفاعه
-    return logo.crop((x0, y0, x1 + 1, min(y1 + 1, y0 + side)))
+    side = x1 - x0 + 1                       # مربع الإيدين عرضه = ارتفاعه
+    square = logo.crop((x0, y0, x1 + 1, min(y1 + 1, y0 + side)))
+    left, top, right, bottom = frame_inset(square)
+    art = square.crop((left, top, right, bottom))
+    # تبييض الخلفية: أبيض الـJPG مش 255 بالظبط، وده كان هيبان على اللوحة
+    px = art.load()
+    for y in range(art.size[1]):
+        for x in range(art.size[0]):
+            r, g, b, a = px[x, y]
+            if r > 235 and g > 235 and b > 235:
+                px[x, y] = WHITE + (255,)
+    return art
 
 
 def fit(img, box_w, box_h):
@@ -105,28 +171,19 @@ def fit(img, box_w, box_h):
                       Image.LANCZOS)
 
 
-def compose(art, canvas=CANVAS, pad_x=PAD_X, pad_y=PAD_Y):
+def compose(art, canvas=CANVAS):
+    """اللوحة + الرسمة في نفس مكان وهيئة رسمة بسيط جوه لوحتها."""
     out = panel(canvas)
-    inner = fit(art, canvas * (1 - 2 * pad_x), canvas * (1 - 2 * pad_y))
+    inner = fit(art, canvas * (1 - 2 * PAD_X), canvas * (1 - 2 * PAD_Y))
     out.alpha_composite(inner, ((canvas - inner.size[0]) // 2, (canvas - inner.size[1]) // 2))
     return out
 
 
-def full_icon(logo):
-    x0, y0, x1, y1 = content_box(logo)
-    return compose(logo.crop((x0, y0, x1 + 1, y1 + 1)))
-
-
-def symbol_icon(logo):
-    sym = symbol_crop(logo)
-    return compose(sym, pad_x=SYMBOL_PAD, pad_y=SYMBOL_PAD)
-
-
-def android_foreground(logo, size):
-    """الطبقة الأمامية: مربع الإيدين على شفاف، جوه المنطقة الآمنة."""
+def android_foreground(art, size):
+    """الطبقة الأمامية: الإيدين على شفاف، جوه المنطقة الآمنة."""
     out = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    sym = fit(symbol_crop(logo), size * ANDROID_SAFE, size * ANDROID_SAFE)
-    out.alpha_composite(sym, ((size - sym.size[0]) // 2, (size - sym.size[1]) // 2))
+    inner = fit(art, size * ANDROID_ART, size * ANDROID_ART)
+    out.alpha_composite(inner, ((size - inner.size[0]) // 2, (size - inner.size[1]) // 2))
     return out
 
 
@@ -166,50 +223,41 @@ def write_ico(path, frames):
 
 
 def main():
-    logo = load_logo()
-    full = full_icon(logo)
-    sym = symbol_icon(logo)
-
+    art = artwork()
+    icon = compose(art)
     written = []
 
     def save(img, size, path):
         img.resize((size, size), Image.LANCZOS).save(path)
         written.append((path, size))
 
-    # ويندوز/لينكس (Tauri)
-    save(full, 512, os.path.join(ICONS, 'icon.png'))
-    save(full, 256, os.path.join(ICONS, '128x128@2x.png'))
-    save(full, 128, os.path.join(ICONS, '128x128.png'))
-    save(sym, 32, os.path.join(ICONS, '32x32.png'))
+    # ويندوز/لينكس (Tauri): كل المقاسات بنفس الأيقونة (لوحة + إيدين)
+    save(icon, 512, os.path.join(ICONS, 'icon.png'))
+    save(icon, 256, os.path.join(ICONS, '128x128@2x.png'))
+    save(icon, 128, os.path.join(ICONS, '128x128.png'))
+    save(icon, 32, os.path.join(ICONS, '32x32.png'))
     try:
-        full.resize((512, 512), Image.LANCZOS).save(os.path.join(ICONS, 'icon.icns'))
+        icon.resize((512, 512), Image.LANCZOS).save(os.path.join(ICONS, 'icon.icns'))
         written.append((os.path.join(ICONS, 'icon.icns'), 512))
     except Exception as exc:  # icns مش مستخدم في أي بناء حاليًا
         print('  ! icns skipped:', exc)
 
-    # نفس تقسيم النسخة القديمة و«بسيط»: 16/24/32/48 مربع الإيدين (الكلام مش مقروء
-    # بالبكسل ده)، ومن 64 وطالع اللوجو كامل مع «أمة واحدة».
-    frames = {}
-    for n in (16, 24, 32, 48):
-        frames[n] = sym.resize((n, n), Image.LANCZOS)
-    for n in (64, 128, 256):
-        frames[n] = full.resize((n, n), Image.LANCZOS)
+    frames = {n: icon.resize((n, n), Image.LANCZOS) for n in ICO_SIZES}
     write_ico(os.path.join(ICONS, 'icon.ico'), frames)
     written.append((os.path.join(ICONS, 'icon.ico'), sorted(frames)))
 
-    # أندرويد: أيقونة قديمة + أيقونة تكيفية (خلفية + أمامية)
+    # أندرويد: أيقونة قديمة (لوحة + إيدين) + أيقونة تكيفية (خلفية بيضاء + إيدين)
     for folder, legacy, fg in DENSITIES:
         d = os.path.join(ANDROID_RES, folder)
-        save(sym, legacy, os.path.join(d, 'ic_launcher.png'))
+        save(icon, legacy, os.path.join(d, 'ic_launcher.png'))
         save(Image.new('RGBA', (fg, fg), WHITE + (255,)), fg,
              os.path.join(d, 'ic_launcher_background.png'))
-        android_foreground(logo, fg).save(os.path.join(d, 'ic_launcher_foreground.png'))
+        android_foreground(art, fg).save(os.path.join(d, 'ic_launcher_foreground.png'))
         written.append((os.path.join(d, 'ic_launcher_foreground.png'), fg))
 
     for path, size in written:
         print('wrote %-70s %s' % (os.path.relpath(path, ROOT), size))
 
-    # تحقق: كل إطار في الـICO مطابق للصورة المتوقعة
     ico = Image.open(os.path.join(ICONS, 'icon.ico'))
     got = sorted(s[0] for s in ico.info.get('sizes', []))
     ok = got == sorted(frames)
