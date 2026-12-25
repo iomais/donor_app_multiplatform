@@ -27,7 +27,7 @@ void main() {
     expect(recs.length, 1, reason: 'لازم سجل واحد');
     final r = recs.first;
     expect(r['intention'], 'الشفاء والعافية');
-    expect((r['notes'] as List).cast<String>(), [_note]);
+    expect(str_(r['body_text']).trim(), _note);
     expect(((r['flags'] as List?) ?? const []).cast<String>(), isEmpty);
     expect(titleSentence(r), 'خروف صدقة بالاطعام بنية الشفاء والعافية عن كلا من:');
     final donors = <String>[
@@ -35,9 +35,8 @@ void main() {
         donorLine(Map<String, dynamic>.from((r['donors'] as List)[i] as Map), i == 0),
     ];
     expect(donors, ['نجاة ابو النور أمين', 'رنا رضا صالح']);
-    // زي ما الواجهة بتعمل: الملاحظات بتتحول body_text مفصولة بسطر جديد
+    // الملاحظات نص واحد في body_text من الكور نفسه
     final rec = Map<String, dynamic>.from(r);
-    rec['body_text'] = ((rec['notes'] as List?) ?? const []).cast<String>().join('\n');
     expect(notesLines(rec), [_note]);
   });
 

@@ -61,9 +61,9 @@ void main() {
         .$1
         .last;
     expect(str_(rec['intention']), 'الشفاء');
-    expect((rec['notes'] as List).join(' '), contains('مولودة بثقب في القلب'));
+    expect(str_(rec['body_text']), contains('مولودة بثقب في القلب'));
     final dn = (rec['donors'] as List).first as Map;
-    expect(str_(dn['title2']), 'الطفلة');
+    expect(str_(dn['profession']), 'الطفلة');
     expect(str_(dn['name']), 'تِيَا عوض أبو شلبي');
   });
 }

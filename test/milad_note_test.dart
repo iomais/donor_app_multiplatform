@@ -20,7 +20,13 @@ void main() {
     expect((r["donors"] as List).map((d) => d["name"]).toList(),
         ['نوح مصطفي مجدي ابراهيم محمد'],
         reason: 'يوم الميلاد مش اسم متبرع');
-    expect(r["notes"], ['يوم الميلاد', expectedDate],
+    expect(
+        str_(r["body_text"])
+            .split('\n')
+            .map((l) => l.trim())
+            .where((l) => l.isNotEmpty)
+            .toList(),
+        ['يوم الميلاد', expectedDate],
         reason: 'المناسبة والتاريخ في الملاحظات بالترتيب');
     expect(str_(r["animal"]), 'خروف');
     expect(str_(r["purpose"]), 'عقيقة');
@@ -69,6 +75,6 @@ void main() {
 ١/١٢/٢٠٢٦''');
     expect((recs.first["donors"] as List).map((d) => d["name"]).toList(),
         ['نوح مصطفي مجدي ابراهيم محمد']);
-    expect(recs.first["notes"], ['١/١٢/٢٠٢٦']);
+    expect(str_(recs.first["body_text"]).trim(), '١/١٢/٢٠٢٦');
   });
 }

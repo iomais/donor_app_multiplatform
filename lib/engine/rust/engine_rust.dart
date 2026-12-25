@@ -33,6 +33,9 @@ Future<(List<Map<String, dynamic>>, int)> parseAllRustAsync(String text,
   final records = out.records;
   for (var i = 0; i < records.length; i++) {
     final r = records[i];
+    // الشكل الموحّد: title/profession/body_text — الكور بيرجّع شكل التحليل
+    // الخام، فبنوحّده هنا مرة واحدة قبل أي عرض.
+    migrateRecord(r);
     r['no'] = startNo + i;
   }
 
