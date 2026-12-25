@@ -933,7 +933,7 @@ fn card_lines(rec: &Value) -> Vec<String> {
     }
     lines.push(second.trim().to_string());
 
-    let title1 = text("title1");
+    let title1 = text("title");
     let donors = rec
         .get("donors")
         .and_then(|v| v.as_array())
@@ -948,7 +948,7 @@ fn card_lines(rec: &Value) -> Vec<String> {
         lines.push(head);
         for donor in donors {
             let sook = donor.get("sook").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-            let title2 = donor.get("title2").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+            let title2 = donor.get("profession").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
             let name = donor.get("name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
             let mut line = String::new();
             if !sook.is_empty() {

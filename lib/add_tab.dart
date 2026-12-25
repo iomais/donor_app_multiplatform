@@ -175,7 +175,7 @@ class AddTabState extends State<AddTab> {
       _animal = str_(record["animal"]).isEmpty ? kDhabaihDefaultAnimal : str_(record["animal"]);
       _purpose = str_(record["purpose"]).isEmpty ? kDhabaihDefaultPurpose : str_(record["purpose"]);
       _intention = str_(record["intention"]);
-      _title1 = str_(record["title1"]);
+      _title1 = str_(record["title"]);
       _bodyText = str_(record["body_text"]);
       _donors.clear();
       for (final d in ((record["donors"] as List?) ?? [])) {
@@ -185,7 +185,7 @@ class AddTabState extends State<AddTab> {
         // نوع فاضي يرجع لنوع الاسم اللي التحليل استنتجه (hint) بدل ما يفترض ذكر
         final g = str_(d["gender"]).trim();
         row.gender = g.isNotEmpty ? g : str_(d["hint"]).trim();
-        row.title2 = matchTitleGender(str_(d["title2"]), row.gender);
+        row.title2 = matchTitleGender(str_(d["profession"]), row.gender);
         // النص المتحسب في الكور بيتبع جنس صاحبه، ولو مش موجود نرجع للخام
         final compText = str_(d["companion_text"]).trim();
         row.companion = compText.isNotEmpty ? compText : str_(d["companion"]).trim();
@@ -330,7 +330,7 @@ class AddTabState extends State<AddTab> {
         "sook": _mode == kModeAdahi
             ? (d.sook.trim() == "0" ? "" : d.sook.trim())
             : "",
-        "title2": d.title2.trim(),
+        "profession": d.title2.trim(),
         "name": plainName,
         "gender": d.gender,
         if (comp.isNotEmpty) "companion": comp,
@@ -365,7 +365,7 @@ class AddTabState extends State<AddTab> {
       "purpose": _purpose,
       // في وضع أضاحي النية بتتسجل فاضية (زي الصك في وضع الذبائح)
       "intention": _mode == kModeAdahi ? "" : _intention.trim(),
-      "title1": _title1.trim(),
+      "title": _title1.trim(),
       "donors": donorsData,
       "body_text": _bodyText.trim(),
       "timestamp": timestamp,

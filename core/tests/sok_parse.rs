@@ -14,7 +14,7 @@ fn donors(rec: &Value) -> Vec<(String, String, String, String)> {
         .map(|d| {
             (
                 d["title1"].as_str().unwrap_or("").to_string(),
-                d["title2"].as_str().unwrap_or("").to_string(),
+                d["profession"].as_str().unwrap_or("").to_string(),
                 d["name"].as_str().unwrap_or("").to_string(),
                 d["sook"].as_str().unwrap_or("").to_string(),
             )

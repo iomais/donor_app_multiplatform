@@ -149,12 +149,7 @@ fn types_title(record: &Value, types: &[Value]) -> String {
         parts.push(format!("بنية {intention}"));
     }
     parts.push(if donors.len() > 1 { "عن كلا من".into() } else { "عن".into() });
-    let mut t1 = text_of(record.get("title1"));
-    if t1.is_empty() {
-        if let Some(d) = donors.first() {
-            t1 = text_of(d.get("title1"));
-        }
-    }
+    let mut t1 = text_of(record.get("title"));
     if !t1.is_empty() {
         t1 = donor_core::titles::with_bidn(&t1);
         parts.push(t1);
@@ -196,12 +191,7 @@ pub fn title_sentence(record: &Value) -> String {
         parts.push(format!("بنية {intention}"));
     }
     parts.push(if donors.len() > 1 { "عن كلا من".into() } else { "عن".into() });
-    let mut t1 = text_of(record.get("title1"));
-    if t1.is_empty() {
-        if let Some(d) = donors.first() {
-            t1 = text_of(d.get("title1"));
-        }
-    }
+    let mut t1 = text_of(record.get("title"));
     if !t1.is_empty() {
         t1 = donor_core::titles::with_bidn(&t1);
         parts.push(t1);
@@ -233,20 +223,15 @@ pub fn donor_line_full(donor: &Value, first: bool) -> String {
     }
 }
 
-pub fn donor_line(donor: &Value, first: bool) -> String {
+/// سطر المتبرع في الـPDF: التمييز (`profession`) + الاسم — نفس الكارت بالحرف.
+pub fn donor_line(donor: &Value, _first: bool) -> String {
     let name = text_of(donor.get("name"));
-    let t1 = text_of(donor.get("title1"));
-    let t2 = text_of(donor.get("title2"));
-    let mut head = String::new();
-    if !t1.is_empty() && !first {
-        head.push_str(&t1);
-        head.push(' ');
+    let t2 = text_of(donor.get("profession"));
+    if t2.is_empty() {
+        name
+    } else {
+        format!("{t2}{TITLE2_SEPARATOR}{name}").trim().to_string()
     }
-    if !t2.is_empty() {
-        head.push_str(&t2);
-        head.push_str(TITLE2_SEPARATOR);
-    }
-    format!("{head}{name}").trim().to_string()
 }
 
 pub fn is_noor(record: &Value) -> bool {

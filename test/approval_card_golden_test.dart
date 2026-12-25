@@ -16,10 +16,10 @@ void main() {
       "animal": "خروف",
       "purpose": "صدقة",
       "intention": "الحج",
-      "title1": "الحاج",
+      "title": "الحاج",
       "donors": [
-        {"sook": "1", "title2": "عائلة", "name": "أحمد", "gender": "ذكر"},
-        {"sook": "2", "title2": "", "name": "سارة", "gender": "أنثى"},
+        {"sook": "1", "profession": "عائلة", "name": "أحمد", "gender": "ذكر"},
+        {"sook": "2", "profession": "", "name": "سارة", "gender": "أنثى"},
       ],
     };
     final rec2 = <String, dynamic>{
@@ -29,9 +29,9 @@ void main() {
       "animal": "ماعز",
       "purpose": "نذر",
       "intention": "",
-      "title1": "",
+      "title": "",
       "donors": [
-        {"sook": "", "title2": "", "name": "محمود", "gender": "ذكر"},
+        {"sook": "", "profession": "", "name": "محمود", "gender": "ذكر"},
       ],
     };
     await tester.pumpWidget(MaterialApp(
@@ -93,7 +93,7 @@ void main() {
       return null;
     }
     // الغرض: صدقة مسطّرة + بالإطعام عادية
-    final pSpan = spanOfExact('صدقة بالاطعام');
+    final pSpan = spanOfExact('صدقة بالإطعام');
     expect(pSpan, isNotNull);
     expect((pSpan!.children![0] as TextSpan).style?.decoration,
         TextDecoration.underline);
@@ -111,12 +111,12 @@ void main() {
     expect((t1Kids[1] as TextSpan).style?.decoration,
         TextDecoration.underline); // اللقب الأول مسطّر
     // المتبرعون: اللقب الثاني ملزوق بالسلاش
-    expect(find.text('عائلة/ أحمد'), findsOneWidget);
-    expect(find.text('سارة'), findsOneWidget);
+    expect(find.text('١ صك  عائلة/ أحمد'), findsOneWidget);
+    expect(find.text('٢ صك  سارة'), findsOneWidget);
     // سجل بدون لقب أول ولا نية: "عن" تظهر دايما (عادية، لوحدها)
     expect(spanOfExact('عن'), isNotNull);
     // الغرض نذر: نذر مسطّرة + بالإطعام عادية
-    final p2 = spanOfExact('نذر بالاطعام');
+    final p2 = spanOfExact('نذر بالإطعام');
     expect(p2, isNotNull);
     expect((p2!.children![0] as TextSpan).style?.decoration,
         TextDecoration.underline);

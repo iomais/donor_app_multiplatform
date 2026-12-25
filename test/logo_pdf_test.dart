@@ -34,8 +34,8 @@ void main() {
     writeAgentSettings(agent, {'logo_path': '/tmp/logo_src.png', 'phones': ['01111111111'], 'use_custom': false});
     final rec = {
       'category': agent, 'coop': '', 'quantity': '1', 'animal': 'خروف', 'purpose': 'صدقة',
-      'intention': '', 'title1': '', 'code': 'XW-1',
-      'donors': [{'sook': '', 'title1': '', 'title2': '', 'name': 'اسم تجربة', 'gender': 'ذكر'}],
+      'intention': '', 'title': '', 'code': 'XW-1',
+      'donors': [{'sook': '', 'profession': '', 'name': 'اسم تجربة', 'gender': 'ذكر'}],
       'body_text': '', 'timestamp': '2026-12-03T10:00:00',
     };
     Future<void> make(Map<String, dynamic> r, String out) async {

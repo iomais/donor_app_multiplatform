@@ -17,10 +17,14 @@ fn names(rec: &Value) -> Vec<String> {
 }
 
 fn notes(rec: &Value) -> Vec<String> {
-    rec["notes"]
-        .as_array()
-        .map(|a| a.iter().map(|n| n.as_str().unwrap_or("").to_string()).collect())
-        .unwrap_or_default()
+    // الملاحظات بقت نص واحد (body_text) — السطور بتتطلع منه وقت العرض.
+    rec["body_text"]
+        .as_str()
+        .unwrap_or("")
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect()
 }
 
 fn flags(rec: &Value) -> Vec<String> {

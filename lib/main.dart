@@ -272,7 +272,7 @@ class _HomeTabState extends State<HomeTab> {
     if (genders == null) return;
     for (var i = 0; i < donors.length; i++) {
       // النوع المختار بيظبط كل كلام المتبرع: الترحم بعد الاسم + اللقب + التمييز
-      applyDonorGenderTexts(donors[i], genders[i]);
+      applyDonorGenderTexts(donors[i], genders[i], rec);
       final name = str_(donors[i]['name']);
       if (firstNameRaw(name).isNotEmpty && (genders[i] == 'ذكر' || genders[i] == 'أنثى')) {
         rememberGender(name, genders[i]);
@@ -561,10 +561,7 @@ List<Widget> approvalCardLines(Map<String, dynamic> rec) {
   // بالإطعام بتظهر مع عقيقة/نذر/صدقة من غير تسطير (زي الديسكتوب)
   final withEat = const {'عقيقة', 'نذر', 'صدقة'}.contains(purpose);
   final intention = str_(rec['intention']).trim();
-  var t1 = str_(rec['title1']).trim();
-  if (t1.isEmpty && donors.isNotEmpty) {
-    t1 = str_((donors[0] as Map)['title1']).trim();
-  }
+  var t1 = str_(rec['title']).trim();
   if (t1.isNotEmpty &&
       norm(t1).contains(norm('المغفور')) &&
       !norm(t1).contains(norm('بإذن'))) {
@@ -602,7 +599,7 @@ List<Widget> approvalCardLines(Map<String, dynamic> rec) {
   for (final d in donors) {
     final donor = d as Map<String, dynamic>;
     final name = str_(donor['name']).trim();
-    final t2 = str_(donor['title2']).trim();
+    final t2 = str_(donor['profession']).trim();
     final line = ((t2.isNotEmpty ? '$t2$TITLE2_SEPARATOR' : '') + name).trim();
     if (line.isEmpty) continue;
     // الصك: «٢ صك» رمادي صغير قبل الاسم في نفس السطر، ومن غير صك مفيش أي إضافة

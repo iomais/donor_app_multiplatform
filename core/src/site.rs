@@ -1171,24 +1171,8 @@ pub fn norm_code(s: &str) -> String {
 
 /// اللقب الأول المشترك زي `_record_title1`.
 pub fn record_title1(record: &Value) -> String {
-    let shared = raw_str(record, "title1").trim().to_string();
-    if !shared.is_empty() {
-        return shared;
-    }
-    let mut values: Vec<String> = Vec::new();
-    if let Some(donors) = record.get("donors").and_then(|v| v.as_array()) {
-        for d in donors {
-            let t = raw_str(d, "title1").trim().to_string();
-            if !t.is_empty() && !values.contains(&t) {
-                values.push(t);
-            }
-        }
-    }
-    if values.len() == 1 {
-        values.remove(0)
-    } else {
-        String::new()
-    }
+    // اللقب مصدره واحد: `title` على مستوى السجل (نسخة المتبرع اتشالت).
+    raw_str(record, "title").trim().to_string()
 }
 
 /// نص «عن كلا من» زي البايثون بالحرف.
@@ -1491,11 +1475,11 @@ mod tests {
             "animal": "خروف",
             "purpose": "أضحية",
             "intention": "الوالد",
-            "title1": "الحاج محمد المغفور",
+            "title": "الحاج محمد المغفور",
             "body_text": "??",
             "donors": [
-                {"title2": "د.", "name": "أحمد", "gender": "ذكر", "sook": 3},
-                {"title2": "أ.", "name": "سارة", "gender": "أنثى", "sook": ""}
+                {"profession": "د.", "name": "أحمد", "gender": "ذكر", "sook": 3},
+                {"profession": "أ.", "name": "سارة", "gender": "أنثى", "sook": ""}
             ]
         })
     }

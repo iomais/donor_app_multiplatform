@@ -87,30 +87,30 @@ const DEMO_OPTIONS = {
 const DEMO_RECORDS = [
   {
     code: '1001', category: 'مسجد الرحمة', coop: 'مؤسسة الخير', quantity: '1',
-    animal: 'خروف', purpose: 'صدقة', intention: '', title1: 'الحاج',
-    donors: [{ sook: '1', title2: 'عائلة', name: 'أحمد محمود', gender: 'm' }],
+    animal: 'خروف', purpose: 'صدقة', intention: '', title: 'الحاج',
+    donors: [{ sook: '1', profession: 'عائلة', name: 'أحمد محمود', gender: 'm' }],
     body_text: '', timestamp: '2026-12-03T09:00:00', status: 'معتمد',
   },
   {
     code: '1002', category: 'دار الأيتام', coop: '', quantity: '1',
-    animal: 'بقرة', purpose: 'عقيقة', intention: '', title1: '',
+    animal: 'بقرة', purpose: 'عقيقة', intention: '', title: '',
     donors: [
-      { sook: '2', title2: 'أسرة', name: 'محمد علي حسن', gender: 'm' },
-      { sook: '3', title2: '', name: 'فاطمة عبد الله', gender: 'f' },
+      { sook: '2', profession: 'أسرة', name: 'محمد علي حسن', gender: 'm' },
+      { sook: '3', profession: '', name: 'فاطمة عبد الله', gender: 'f' },
     ],
     body_text: 'الذبح في دار الأيتام بالمنطقة الصناعية', timestamp: '2026-12-04T10:30:00',
     status: 'مراجعة',
   },
   {
     code: '1003', category: 'مسجد الرحمة', coop: '', quantity: '3',
-    animal: 'ماعز', purpose: 'نذر', intention: '', title1: 'الحاجة',
-    donors: [{ sook: '', title2: '', name: 'سعيد إبراهيم', gender: 'm' }],
+    animal: 'ماعز', purpose: 'نذر', intention: '', title: 'الحاجة',
+    donors: [{ sook: '', profession: '', name: 'سعيد إبراهيم', gender: 'm' }],
     body_text: '', timestamp: '2026-12-05T12:00:00', uploaded: true,
   },
   {
     code: '1004', category: 'مسجد الرحمة', coop: '', quantity: '2',
-    animal: 'خروف', purpose: 'صدقة', intention: '', title1: '',
-    donors: [{ sook: '', title2: '', name: 'منى سالم', gender: 'f' }],
+    animal: 'خروف', purpose: 'صدقة', intention: '', title: '',
+    donors: [{ sook: '', profession: '', name: 'منى سالم', gender: 'f' }],
     body_text: '', timestamp: '2026-12-06T08:15:00', deleted: true,
   },
 ];
@@ -148,7 +148,7 @@ function peopleOf(rec) {
       const sook = (d.sook || '').trim();
       const name = (d.name || '').trim();
       let out = [sook, name].filter(Boolean).join(' ');
-      if (!out) out = (d.title2 || '').trim();
+      if (!out) out = (d.profession || '').trim();
       return out;
     })
     .filter(Boolean);
@@ -170,8 +170,7 @@ function totalsOf(records) {
 function cardTitle1(rec) {
   const r = rec || {};
   const donors = Array.isArray(r.donors) ? r.donors : [];
-  let t1 = String(r.title1 || '').trim();
-  if (!t1 && donors.length) t1 = String((donors[0] || {}).title1 || '').trim();
+  let t1 = String(r.title || '').trim();
   if (t1 && t1.indexOf('المغفور') >= 0 && t1.indexOf('بإذن') < 0 && t1.indexOf('باذن') < 0) t1 += ' بإذن الله';
   return t1;
 }
@@ -221,7 +220,7 @@ function cardLines(rec) {
     const multi = donors.length > 1;
     donors.forEach((d) => {
       const sook = (d.sook || '').trim();
-      const title2 = (d.title2 || '').trim();
+      const title2 = (d.profession || '').trim();
       const name = (d.name || '').trim();
       let line = sook ? sook + ': ' : '';
       if (title2) line += title2 + '/ ';
@@ -942,15 +941,14 @@ function donorRow(donor = {}, opts = {}) {
   const gUse = gRaw || String(donor.hint || '').trim();
   const female = gUse === 'أنثى' || gUse === 'f';
   const male = gUse === 'ذكر' || gUse === 'm';
-  // اللقب الأول ونوع الاسم اللي جايين من التحليل بيتحفظوا مع الصف: الفورم مالوش
-  // خانة للقب المتبرع، وكانوا بيضيعوا أول ما السجل يتفتح ويتحفظ.
+  // نوع الاسم اللي جاي من التحليل بيتحفظ مع الصف. اللقب بقى مصدره واحد
+  // (خانة السجل) فمفيش نسخة جوه المتبرع.
   row._orig = donor;
-  row.dataset.title1 = String(donor.title1 || '').trim();
   row.dataset.hint = String(donor.hint || '').trim();
   row.dataset.genderRaw = female ? 'أنثى' : (male ? 'ذكر' : '');
   row.innerHTML = `
     <label class="field tiny sook-field"><span>الصك</span><input data-f="sook" readonly value="${escapeHtml(donor.sook || '0')}" /></label>
-    <label class="field"><span>التمييز</span><input data-f="title2" data-list="titles2" value="${escapeHtml(donor.title2 || '')}" /></label>
+    <label class="field"><span>التمييز</span><input data-f="profession" data-list="titles2" value="${escapeHtml(donor.profession || '')}" /></label>
     <label class="field"><span>الاسم</span><input data-f="name" value="${escapeHtml(donor.name || '')}" /></label>
     <div class="field tiny">
       <span>النوع</span>
@@ -1026,7 +1024,7 @@ function donorRow(donor = {}, opts = {}) {
       genderSel.value = b.dataset.g;
       // اختيار صريح من المستخدم: بيلغي نوع الاسم اللي التحليل استنتجه
       row.dataset.genderTouched = '1';
-      titleFollowsGender(row.querySelector('[data-f="title2"]'), b.dataset.g);
+      titleFollowsGender(row.querySelector('[data-f="profession"]'), b.dataset.g);
       // لاحقة الترحم بعد الاسم بتتبع النوع المختار هنا كمان
       const nameEl = row.querySelector('[data-f="name"]');
       if (nameEl) {
@@ -1039,7 +1037,7 @@ function donorRow(donor = {}, opts = {}) {
     });
   });
   // التمييز يتبع النوع لما السجل يتفتح
-  titleFollowsGender(row.querySelector('[data-f="title2"]'), gUse === 'أنثى' ? 'أنثى' : (male ? 'ذكر' : ''));
+  titleFollowsGender(row.querySelector('[data-f="profession"]'), gUse === 'أنثى' ? 'أنثى' : (male ? 'ذكر' : ''));
   const sookEl = row.querySelector('[data-f="sook"]');
   let sookTimer = null; let sookLong = false;
   // قيمة الصك: مينفعش تتحدد بالماوس ولا بـCtrl+A، ومينفعش يفتح عليها كليك يمين.
@@ -1249,7 +1247,7 @@ function formRecord() {
     const picked = row.querySelector('[data-f="gender"]').value;
     const donor = Object.assign({}, row._orig || {}, {
       sook: state.mode === MODE_ADAHI ? (row.querySelector('[data-f="sook"]').value.trim() === '0' ? '' : row.querySelector('[data-f="sook"]').value.trim()) : '',
-      title2: row.querySelector('[data-f="title2"]').value.trim(),
+      profession: row.querySelector('[data-f="profession"]').value.trim(),
       name: row.querySelector('[data-f="name"]').value.trim(),
       // النوع: لو المستخدم اختار بنفسه ناخد اختياره؛ ولو ماختارش (سجل جاي من
       // التحليل) بيفضل زي ما هو فاضي — مفيش قلب لـ«ذكر» عند الحفظ
@@ -1269,8 +1267,9 @@ function formRecord() {
         }
       }
     }
-    // اللقب الأول ونوع الاسم بيفضلوا مع المتبرع بعد التعديل والحفظ
-    if (row.dataset.title1) donor.title1 = row.dataset.title1;
+    // اللقب مصدره واحد (خانة السجل) — مفيش نسخة جوه المتبرع تتحفظ
+    delete donor.title1;
+    delete donor.title2;
     if (row.dataset.hint && row.dataset.genderTouched !== '1') donor.hint = row.dataset.hint;
     return donor;
   });
@@ -1282,12 +1281,15 @@ function formRecord() {
     purpose: form.purpose.value,
     // في وضع أضاحي النية بتتسجل فاضية (زي الصك في وضع الذبائح)
     intention: state.mode === MODE_ADAHI ? '' : form.intention.value.trim(),
-    title1: form.title1.value.trim(),
+    title: form.title1.value.trim(),
     donors,
     body_text: form.body_text.value.trim(),
     timestamp: state.editing ? state.editing.timestamp : new Date().toISOString().slice(0, 19),
   });
   if (state.editing && state.editing.code) rec.code = state.editing.code;
+  // الشكل الموحّد: مفيش نسخة تانية للقب، والملاحظات نص واحد بس
+  delete rec.title1;
+  delete rec.notes;
   return rec;
 }
 
@@ -1431,7 +1433,7 @@ function startEdit(rec) {
   setSelectValue(form.purpose, purpose || (state.options?.purposes?.[0] ?? 'صدقة'));
   form.intention.value = pick(rec, ['intention']);
   applyIntentionLock();
-  form.title1.value = pick(rec, ['title1']) || pick(first, ['title1']);
+  form.title1.value = pick(rec, ['title', 'title1']);
   form.body_text.value = pick(rec, ['body_text', 'notes', 'note', 'text']);
   renderDonors(rec.donors);
   sookChanged();
@@ -2496,14 +2498,10 @@ function recordTitleSentence(rec) {
 
 // سطر المتبرع زي الـ PDF بالحرف: اللقب الأول (لمين مش أول متبرع)، اللقب الثاني
 // «/ »، الاسم — الكارت بيعرض اللي الكور رجّعه من غير أي قاعدة زيادة
-function donorText(d, first) {
+function donorText(d) {
   const name = String((d && d.name) || '').trim();
-  const t1 = String((d && d.title1) || '').trim();
-  const t2 = String((d && d.title2) || '').trim();
-  let head = '';
-  if (t1 && !first) head += t1 + ' ';
-  if (t2) head += t2 + '/ ';
-  return (head + name).trim();
+  const t2 = String((d && d.profession) || '').trim();
+  return (t2 ? t2 + '/ ' : '') + name;
 }
 
 function coopLine(rec) {
@@ -2660,7 +2658,7 @@ function donorLines(rec) {
       const box = sokText ? '<span class="msg-sok-plain">' + escapeHtml(sokText) + '</span>' : '';
       const comp = String(d.companion || '').trim();
       const inline = donors.length > 1 && !!comp && d.companion_inline === true;
-      const line = donorText(d, idx === 0) + (inline ? ' ' + comp : '');
+      const line = donorText(d) + (inline ? ' ' + comp : '');
       const text = box + escapeHtml(line);
       if (!text) return null;
       // كلاس النوع: بيغيّر لون الاسم وحد الصك ورقمه زي الـ PDF
@@ -2926,30 +2924,35 @@ function setDonorGender(msg, idx, value) {
   if (!donor) return;
   const key = nameKey(donor.name);
   const snap = [];
-  const apply = (d) => {
-    snap.push([d, d.gender, d.hint, d.title1, d.title2, d.name]);
+  const titleSnap = [];
+  const apply = (d, rec) => {
+    snap.push([d, d.gender, d.hint, d.profession, d.name]);
+    if (rec && !titleSnap.some(([r]) => r === rec)) titleSnap.push([rec, rec.title]);
     d.gender = value;
     d.hint = value;
-    d.title1 = genderedTitle1(d.title1, value);
-    d.title2 = genderedTitle2(d.title2, value);
+    if (rec) rec.title = genderedTitle1(rec.title, value);
+    d.profession = genderedTitle2(d.profession, value);
     refreshRahmaSuffix(d);
   };
   [msg.rec].concat(msg.recs || []).forEach((rec) => {
     if (!rec || !Array.isArray(rec.donors) || !rec.donors[idx]) return;
-    apply(rec.donors[idx]);
+    apply(rec.donors[idx], rec);
   });
   state.listen.feed.forEach((other) => {
     if (!other || !other.rec || other === msg) return;
     [other.rec].concat(other.recs || []).forEach((rec) => {
       if (!rec || !Array.isArray(rec.donors)) return;
       rec.donors.forEach((d) => {
-        if (key && nameKey(d.name) === key) apply(d);
+        if (key && nameKey(d.name) === key) apply(d, rec);
       });
     });
   });
   approveUndoPush({
     kind: 'gender', label: 'تغيير النوع',
-    undo: () => { snap.slice().reverse().forEach(([d, g, h, t1, t2, n]) => { d.gender = g; d.hint = h; d.title1 = t1; d.title2 = t2; if (n !== undefined) d.name = n; }); },
+    undo: () => {
+      titleSnap.forEach(([r, t]) => { r.title = t; });
+      snap.slice().reverse().forEach(([d, g, h, prof, n]) => { d.gender = g; d.hint = h; d.profession = prof; if (n !== undefined) d.name = n; });
+    },
   });
   renderApprove();
   if (!demo) {
@@ -2997,25 +3000,28 @@ async function setRecordDonorGender(rec, idx, value) {
   if (!donor) return;
   const key = nameKey(donor.name);
   const snap = [];
-  const apply = (d) => {
-    snap.push([d, d.gender, d.hint, d.title1, d.title2, d.name]);
+  const titleSnap = [];
+  const apply = (d, r) => {
+    snap.push([d, d.gender, d.hint, d.profession, d.name]);
+    if (r && !titleSnap.some(([x]) => x === r)) titleSnap.push([r, r.title]);
     d.gender = value;
     d.hint = value;
-    d.title1 = genderedTitle1(d.title1, value);
-    d.title2 = genderedTitle2(d.title2, value);
+    if (r) r.title = genderedTitle1(r.title, value);
+    d.profession = genderedTitle2(d.profession, value);
     refreshRahmaSuffix(d);
   };
   approveUndoPush({
     kind: 'gender', label: 'تغيير النوع',
     undo: async () => {
-      snap.slice().reverse().forEach(([d, g, h, t1, t2, n]) => { d.gender = g; d.hint = h; d.title1 = t1; d.title2 = t2; if (n !== undefined) d.name = n; });
+      titleSnap.forEach(([r, t]) => { r.title = t; });
+      snap.slice().reverse().forEach(([d, g, h, prof, n]) => { d.gender = g; d.hint = h; d.profession = prof; if (n !== undefined) d.name = n; });
       if (!demo) state.records = await tauri.invoke('save_record', { record: rec });
     },
   });
   (state.records || []).forEach((r) => {
     if (!r || !Array.isArray(r.donors)) return;
     r.donors.forEach((d) => {
-      if (key && nameKey(d.name) === key) apply(d);
+      if (key && nameKey(d.name) === key) apply(d, r);
     });
   });
   state.listen.feed.forEach((m) => {

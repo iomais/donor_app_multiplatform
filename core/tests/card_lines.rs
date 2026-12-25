@@ -82,7 +82,9 @@ fn counts_and_purposes_read_right() {
 
 #[test]
 fn two_donors_say_kulla_man_and_the_first_title_is_skipped() {
-    let rec = json!({
+    // سجل قديم (لقب على كل متبرع): التحويل بيجيب اللقب المشترك في العنوان،
+    // واللقب الفردي بيتحوّل تمييز على سطر صاحبه — نفس العرض القديم بالحرف.
+    let mut rec = json!({
         "animal": "خروف",
         "purpose": "صدقة",
         "donors": [
@@ -90,9 +92,13 @@ fn two_donors_say_kulla_man_and_the_first_title_is_skipped() {
             { "title1": "الحاج", "title2": "الشيخ", "name": "محمود" }
         ],
     });
+    donor_core::migrate_record(&mut rec);
+    assert_eq!(rec["title"], "الحاج");
     assert_eq!(title_sentence(&rec), "1 خروف صدقة بالإطعام عن كلا من الحاج:");
     let texts: Vec<String> = card_lines(&rec).into_iter().map(|l| l.text).collect();
-    assert_eq!(texts, vec!["1 خروف صدقة بالإطعام عن كلا من الحاج:", "أحمد", "الحاج الشيخ/ محمود"]);
+    // اللقب المشترك في سطر العنوان بس (قاعدة «اللقب الأول مش في خانة الاسم»)،
+    // فمابيتكررش على سطر المتبرع التاني — اللي بيفضل على سطره هو التمييز.
+    assert_eq!(texts, vec!["1 خروف صدقة بالإطعام عن كلا من الحاج:", "أحمد", "الشيخ/ محمود"]);
 }
 
 #[test]
@@ -117,7 +123,7 @@ fn companion_stays_with_its_donor_when_the_record_has_one_donor() {
     assert_eq!(donors[0]["name"], "علي أنس علي");
     assert_eq!(donors[0]["companion"], "وال بيته");
     assert_eq!(donors[0]["companion_inline"], false);
-    assert_eq!(rec["notes"], json!([]));
+    assert_eq!(rec["body_text"], json!(""));
     let lines = card_lines(rec);
     let kinds: Vec<&str> = lines.iter().map(|l| l.kind).collect();
     assert_eq!(kinds, vec!["category", "title", "donor", "companion"]);
@@ -147,7 +153,7 @@ fn a_sentence_line_is_a_note_not_a_donor() {
     let rec = recs.first().expect("سجل واحد");
     assert_eq!(rec["donors"].as_array().map(|a| a.len()), Some(1));
     assert_eq!(rec["donors"][0]["name"], "روفيدة عمرو محمد هيكل");
-    assert_eq!(rec["notes"], json!(["مغ الدعوات بنجاح عملية القلب المفتوح"]));
+    assert_eq!(rec["body_text"], json!("مغ الدعوات بنجاح عملية القلب المفتوح"));
     assert_eq!(title_sentence(rec), "1 خروف صدقة بالإطعام بنية الشفاء والفداء عن:");
     assert!(rec["flags"].as_array().map(|a| a.len()).unwrap_or(0) >= 1);
 }

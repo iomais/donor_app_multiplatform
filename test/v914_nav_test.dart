@@ -7,8 +7,8 @@ import 'package:donor_app/engine/engine.dart';
 
 Map<String, dynamic> rec(String code, String purpose) => {
       "category": "ذبائح امه واحده", "coop": "", "quantity": "1", "animal": "خروف",
-      "purpose": purpose, "intention": "", "title1": "",
-      "donors": [{"sook": "1", "title2": "", "name": "أحمد", "gender": "ذكر"}],
+      "purpose": purpose, "intention": "", "title": "",
+      "donors": [{"sook": "1", "profession": "", "name": "أحمد", "gender": "ذكر"}],
       "body_text": "", "timestamp": "2026-12-02T09:00:00", "code": code,
       "status": "معتمد", "uploaded": false,
     };

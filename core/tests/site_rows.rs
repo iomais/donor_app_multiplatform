@@ -46,7 +46,7 @@ fn companion_with_own_row_becomes_a_donor_row() {
 fn no_companion_field_in_payload() {
     let rec = json!({
         "donors": [
-            {"name": "أحمد محمد", "title2": "الحاج", "gender": "ذكر", "sook": "2",
+            {"name": "أحمد محمد", "profession": "الحاج", "gender": "ذكر", "sook": "2",
              "companion": "وزوجته", "companion_inline": false}
         ]
     });

@@ -20,9 +20,9 @@ void main() {
         "animal": "خروف",
         "purpose": "صدقة",
         "intention": "",
-        "title1": "الحاج",
+        "title": "الحاج",
         "donors": [
-          {"sook": "1", "title2": "عائلة", "name": "أحمد", "gender": "m"}
+          {"sook": "1", "profession": "عائلة", "name": "أحمد", "gender": "m"}
         ],
         "body_text": "",
         "timestamp": "2026-12-03T09:00:00",

@@ -446,7 +446,7 @@ bool removeOption(String key, String value) {
     }
     final records = raw.map((r) => Map<String, dynamic>.from(r as Map)).toList();
     for (final record in records) {
-      normalizeRecordTitle1(record);
+      migrateRecord(record);
     }
     if (syncRecordCodes(records)) {
       final saved = saveJson(records);
@@ -473,7 +473,7 @@ bool removeOption(String key, String value) {
   final path = getPaths()["json"]!;
   try {
     for (final record in records) {
-      normalizeRecordTitle1(record);
+      migrateRecord(record);
     }
     syncRecordCodes(records);
     _atomicWriteJson(path, records);
@@ -486,7 +486,7 @@ bool removeOption(String key, String value) {
 bool _saveRecordsFile(String path, List<Map<String, dynamic>> records) {
   try {
     for (final record in records) {
-      normalizeRecordTitle1(record);
+      migrateRecord(record);
     }
     syncRecordCodes(records);
     _atomicWriteJson(path, records);
@@ -597,7 +597,7 @@ int markRecordsDeleted(List<String> codes, [String? sourcePath]) {
 }
 
 List<String> _recordTxtBody(Map<String, dynamic> record) {
-  normalizeRecordTitle1(record);
+  migrateRecord(record);
   final lines = ["=" * 40, ...codeLines(record)];
   final fields = [
     ("الفئة", record["category"]),
@@ -620,7 +620,7 @@ List<String> _recordTxtBody(Map<String, dynamic> record) {
     lines.add(header);
     if (str_(donor["sook"]).isNotEmpty) lines.add("رقم الصك: ${donor["sook"]}");
     for (final lk in [
-      ("اللقب الثاني", "title2"), ("النوع", "gender"), ("الاسم", "name")
+      ("اللقب الثاني", "profession"), ("النوع", "gender"), ("الاسم", "name")
     ]) {
       if (str_(donor[lk.$2]).isNotEmpty) lines.add("${lk.$1}: ${donor[lk.$2]}");
     }
@@ -634,7 +634,7 @@ List<String> _recordTxtBody(Map<String, dynamic> record) {
 }
 
 (bool, String?) appendTxt(Map<String, dynamic> record) {
-  normalizeRecordTitle1(record);
+  migrateRecord(record);
   final path = getPaths()["txt"]!;
   try {
     final lines = _recordTxtBody(record);
@@ -772,7 +772,7 @@ String _recordKey(Map<String, dynamic> record) {
   final donors = ((record["donors"] as List?) ?? [])
       .cast<Map<String, dynamic>>()
       .map((d) => [
-            str_(d["title2"]).trim(),
+            str_(d["profession"]).trim(),
             str_(d["name"]).trim(),
             str_(d["gender"]).trim(),
             str_(d["sook"]).trim()
@@ -791,7 +791,7 @@ String _recordKey(Map<String, dynamic> record) {
 (List<Map<String, dynamic>>, int) filterNewRecords(
     List<Map<String, dynamic>> existing, List<Map<String, dynamic>> incoming) {
   for (final record in [...existing, ...incoming]) {
-    normalizeRecordTitle1(record);
+    migrateRecord(record);
   }
   final counts = <String, int>{};
   for (final rec in existing) {
@@ -937,7 +937,7 @@ List<Map<String, dynamic>> parseTxtFile(String filePath) {
       "review_text": reviewLines.join("\n").trim(),
       "timestamp": DateTime.now().toIso8601String().split(".").first,
     };
-    normalizeRecordTitle1(record);
+    migrateRecord(record);
     records.add(record);
   }
   return records;
@@ -950,7 +950,7 @@ List<String> recordTxtLines(Map<String, dynamic> record) {
 (bool, (String, String)?, String?) exportRecords(
     List<Map<String, dynamic>> records, String folder) {
   for (final record in records) {
-    normalizeRecordTitle1(record);
+    migrateRecord(record);
   }
   final now = DateTime.now();
   String two(int v) => v.toString().padLeft(2, "0");

@@ -13,9 +13,9 @@ Map<String, dynamic> rec(String code, String animal, String qty) => {
       "animal": animal,
       "purpose": "صدقة",
       "intention": "",
-      "title1": "الحاج",
+      "title": "الحاج",
       "donors": [
-        {"sook": "1", "title2": "عائلة", "name": "أحمد", "gender": "m"}
+        {"sook": "1", "profession": "عائلة", "name": "أحمد", "gender": "m"}
       ],
       "body_text": "",
       "timestamp": "2026-12-02T09:00:00",

@@ -16,9 +16,9 @@ Map<String, dynamic> rec(String code, String animal, String qty,
       "animal": animal,
       "purpose": "صدقة",
       "intention": "",
-      "title1": "الحاج",
+      "title": "الحاج",
       "donors": [
-        {"sook": "1", "title2": "عائلة", "name": "أحمد", "gender": "m"}
+        {"sook": "1", "profession": "عائلة", "name": "أحمد", "gender": "m"}
       ],
       "body_text": "",
       "timestamp": "2026-12-02T09:00:00",
@@ -45,8 +45,8 @@ void main() {
     r1["code"] = "1203-OCC-8571-LONG-CODE-X";
     r1["body_text"] = "من دار المسنين";
     r1["donors"] = [
-      {"sook": "1", "title2": "عائلة", "name": "أحمد", "gender": "m"},
-      {"sook": "", "title2": "", "name": "محمد علي", "gender": "m"},
+      {"sook": "1", "profession": "عائلة", "name": "أحمد", "gender": "m"},
+      {"sook": "", "profession": "", "name": "محمد علي", "gender": "m"},
     ];
     r1["timestamp"] = "2026-12-03T09:00:00";
     final r2 = rec("c2", "ماعز", "2");

@@ -108,13 +108,19 @@ pub fn title_sentence(rec: &Value) -> String {
     }
     parts.push(if donors.len() > 1 { "عن كلا من".to_string() } else { "عن".to_string() });
 
-    let mut t1 = text(rec, "title1");
-    if t1.is_empty() {
-        // لقب جماعي متوفى: في العنوان بس، وبصيغة تناسب عدد المتبرعين
-        if let Some(g) = group_title_text(&donors) {
-            t1 = g;
-        } else if let Some(first) = donors.first() {
-            t1 = text(first, "title1");
+    // اللقب مصدره واحد: `title` على مستوى السجل. مفيش رجوع لنسخة المتبرع
+    // (اتشالت)، عشان تفضية الخانة تتحفظ فعلًا.
+    let mut t1 = text(rec, "title");
+    if donors.len() == 1 && !t1.is_empty() {
+        let d = &donors[0];
+        let mut g = text(d, "gender");
+        if g.is_empty() {
+            g = text(d, "hint");
+        }
+        if g == "أنثى" {
+            if let Some(fixed) = female_deceased(&t1) {
+                t1 = fixed;
+            }
         }
     }
     if !t1.is_empty() {
@@ -222,75 +228,30 @@ pub fn companion_inline(donor: &Value) -> bool {
     }
 }
 
-/// لقب جماعي متوفى بصيغة العنوان: أكتر من متبرع «المغفور لهم/لهما» زي ما جت،
-/// ومتبرع واحد «المغفور له» أو «المغفور لها» حسب نوعه.
-fn group_title_text(donors: &[Value]) -> Option<String> {
-    let first = text(donors.first()?, "title1");
-    let n = crate::parse::text::norm(&first);
-    if !(n.contains("المغفور لهم") || n.contains("المغفور لهما")) {
+/// «المغفور له» في سطر العنوان بيتحوّل لـ«المغفور لها» لما يكون المتبرع الوحيد
+/// أنثى. (قبل كده كان بيتحسب من نسخة اللقب اللي جوه المتبرع، والنسخة دي اتشالت.)
+/// «المغفور لهم/لهما» مبتتلمسش.
+fn female_deceased(title: &str) -> Option<String> {
+    let needle = "المغفور له";
+    let idx = title.find(needle)?;
+    let after = &title[idx + needle.len()..];
+    // «لهم» / «لهما» (جمع ومثنى) أو «لها» (مؤنث already): مبتتلمسش
+    if after.starts_with('م') || after.starts_with('ا') {
         return None;
     }
-    if donors.len() > 1 {
-        return Some(first);
-    }
-    let d = donors.first()?;
-    let g = {
-        let g = text(d, "gender");
-        if g.is_empty() {
-            text(d, "hint")
-        } else {
-            g
-        }
-    };
-    Some(if g == "أنثى" {
-        "المغفور لها".to_string()
-    } else {
-        "المغفور له".to_string()
-    })
+    Some(format!("{}المغفور لها{}", &title[..idx], after))
 }
 
-/// لقب جماعي متوفى («المغفور لهم» / «المغفور لهما») جايب من سطر تجميع
-/// («كلا من / جميع المغفور لهم»): بيتكتب في العنوان بس، والأسماء تفضل زي ما هي.
-fn group_title_only(donors: &[Value]) -> bool {
-    let mut titles = donors
-        .iter()
-        .map(|d| text(d, "title1"))
-        .filter(|t| !t.is_empty());
-    let first = match titles.next() {
-        Some(t) => t,
-        None => return false,
-    };
-    let n = crate::parse::text::norm(&first);
-    let plural = n.contains("المغفور لهم") || n.contains("المغفور لهما");
-    plural && titles.all(|t| crate::parse::text::norm(&t) == n)
-}
-
-/// سطر متبرع من غير اللقب الأول (للقب الجماعي اللي بيتكتب في العنوان).
-fn donor_line_bare(donor: &Value) -> String {
+/// سطر متبرع: «اللقب الثاني/ الاسم»، واللقب الأول بيظهر من المتبرع التاني.
+/// سطر المتبرع: التمييز (`profession`) + الاسم. اللقب بقى في سطر العنوان بس.
+pub fn donor_line(donor: &Value) -> String {
     let name = text(donor, "name");
-    let t2 = text(donor, "title2");
+    let t2 = text(donor, "profession");
     if t2.is_empty() {
         name
     } else {
         format!("{t2}{TITLE2_SEPARATOR}{name}").trim().to_string()
     }
-}
-
-/// سطر متبرع: «اللقب الثاني/ الاسم»، واللقب الأول بيظهر من المتبرع التاني.
-pub fn donor_line(donor: &Value, first: bool) -> String {
-    let name = text(donor, "name");
-    let t1 = text(donor, "title1");
-    let t2 = text(donor, "title2");
-    let mut head = String::new();
-    if !t1.is_empty() && !first {
-        head.push_str(&t1);
-        head.push(' ');
-    }
-    if !t2.is_empty() {
-        head.push_str(&t2);
-        head.push_str(TITLE2_SEPARATOR);
-    }
-    format!("{head}{name}").trim().to_string()
 }
 
 /// سطور الملاحظات: من body_text لو موجود، وإلا من مصفوفة notes.
@@ -323,13 +284,8 @@ pub fn card_lines(rec: &Value) -> Vec<CardLine> {
         lines.push(CardLine::new(title, "title"));
     }
     if let Some(donors) = rec.get("donors").and_then(|v| v.as_array()) {
-        let group_title = group_title_only(donors);
         for (i, d) in donors.iter().enumerate() {
-            let mut line = if group_title {
-                donor_line_bare(d)
-            } else {
-                donor_line(d, i == 0)
-            };
+            let mut line = donor_line(d);
             let comp = companion_text(d);
             // شكل المرافق محسوم في الكور (companion_inline) — هنا بنعرضه وبس.
             let inline = !comp.is_empty() && companion_inline(d);
@@ -371,7 +327,7 @@ pub fn site_rows(rec: &Value) -> Vec<Value> {
         if !row_name.is_empty() {
             out.push(json!({
                 "name": row_name,
-                "title2": text(d, "title2"),
+                "title2": text(d, "profession"),
                 "gender": text(d, "gender"),
                 "sook": text(d, "sook"),
             }));
@@ -416,7 +372,7 @@ pub fn card_json(rec: &Value) -> Value {
         "donors": rec
             .get("donors")
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().enumerate().map(|(i, d)| donor_line(d, i == 0)).collect::<Vec<_>>())
+            .map(|a| a.iter().map(donor_line).collect::<Vec<_>>())
             .unwrap_or_default(),
         "notes": notes_lines(rec),
         "lines": lines.iter().map(|l| json!({ "text": l.text, "kind": l.kind, "donor": l.donor })).collect::<Vec<_>>(),

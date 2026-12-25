@@ -11,9 +11,9 @@ Map<String, dynamic> uwRecord() => <String, dynamic>{
       "quantity": "1",
       "intention": "",
       "donors": <Map<String, dynamic>>[
-        {"name": "عبدالغنى عشرى - بنية الشفاء", "title1": "", "title2": "", "gender": "ذكر", "hint": "ذكر"},
-        {"name": "السعيد عشرى - رحمه الله", "title1": "", "title2": "", "gender": "", "hint": ""},
-        {"name": "رسميه ماضى - رحمه الله", "title1": "", "title2": "", "gender": "", "hint": ""},
+        {"name": "عبدالغنى عشرى - بنية الشفاء", "title": "", "profession": "", "gender": "ذكر", "hint": "ذكر"},
+        {"name": "السعيد عشرى - رحمه الله", "title": "", "profession": "", "gender": "", "hint": ""},
+        {"name": "رسميه ماضى - رحمه الله", "title": "", "profession": "", "gender": "", "hint": ""},
       ],
     };
 
@@ -72,26 +72,27 @@ void main() {
   });
 
   test('اللقب الأول والتمييز بيتبعوا النوع', () {
+    // اللقب بقى على مستوى السجل (title)، والتمييز على المتبرع (profession).
+    final rec = <String, dynamic>{"title": "المغفور له بإذن الله"};
     final d = <String, dynamic>{
       "name": "سعاد على - رحمه الله",
-      "title1": "المغفور له بإذن الله",
-      "title2": "الحاج",
+      "profession": "الحاج",
       "gender": "ذكر",
     };
-    applyDonorGenderTexts(d, "أنثى");
+    applyDonorGenderTexts(d, "أنثى", rec);
     expect(d["name"], "سعاد على - رحمها الله");
-    expect(d["title1"], "المغفور لها بإذن الله");
-    expect(d["title2"], "الحاجة");
+    expect(rec["title"], "المغفور لها بإذن الله");
+    expect(d["profession"], "الحاجة");
   });
 
   test('الاسم اللي ملهوش لاحقة ترحم ما يتلمسش', () {
-    final d = <String, dynamic>{"name": "عبدالغنى عشرى - بنية الشفاء", "title1": "", "title2": ""};
+    final d = <String, dynamic>{"name": "عبدالغنى عشرى - بنية الشفاء", "profession": ""};
     applyDonorGenderTexts(d, "أنثى");
     expect(d["name"], "عبدالغنى عشرى - بنية الشفاء");
   });
 
   test('الجمع «رحمهم الله» بيفضل زي ما هو (مش مفرد)', () {
-    final d = <String, dynamic>{"name": "أحمد ومحمود - رحمهم الله", "title1": "", "title2": ""};
+    final d = <String, dynamic>{"name": "أحمد ومحمود - رحمهم الله", "profession": ""};
     applyDonorGenderTexts(d, "أنثى");
     expect(d["name"], "أحمد ومحمود - رحمهم الله");
   });

@@ -12,9 +12,9 @@ Map<String, dynamic> rec(String code, String purpose, {String animal = "خروف
       "animal": animal,
       "purpose": purpose,
       "intention": "",
-      "title1": "",
+      "title": "",
       "donors": [
-        {"sook": "1", "title2": "", "name": "أحمد $code", "gender": "ذكر"}
+        {"sook": "1", "profession": "", "name": "أحمد $code", "gender": "ذكر"}
       ],
       "body_text": "",
       "timestamp": "2026-12-02T09:00:00",

@@ -253,12 +253,16 @@ String matchDeceasedTitle(String title, String gender) {
 
 /// كل كلام المتبرع اللي بيعتمد على النوع بيتظبط مرة واحدة:
 /// الترحم بعد الاسم + اللقب الأول (المغفور له/لها) + التمييز (الحاج/الحاجة).
-void applyDonorGenderTexts(Map<String, dynamic> d, String gender) {
+void applyDonorGenderTexts(Map<String, dynamic> d, String gender,
+    [Map<String, dynamic>? record]) {
   d['gender'] = gender;
-  final t1 = str_(d['title1']).trim();
-  if (t1.isNotEmpty) d['title1'] = matchDeceasedTitle(t1, gender);
-  final t2 = str_(d['title2']).trim();
-  if (t2.isNotEmpty) d['title2'] = matchTitleGender(t2, gender);
+  // اللقب بقى على مستوى السجل، فبيتظبط هناك (لو السجل اتبعت معانا).
+  if (record != null) {
+    final t1 = str_(record['title']).trim();
+    if (t1.isNotEmpty) record['title'] = matchDeceasedTitle(t1, gender);
+  }
+  final t2 = str_(d['profession']).trim();
+  if (t2.isNotEmpty) d['profession'] = matchTitleGender(t2, gender);
   final nm = str_(d['name']);
   if (nm.isNotEmpty) d['name'] = nameWithRahma(nm, gender);
 }

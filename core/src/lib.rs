@@ -76,6 +76,9 @@ impl Store {
         // سطور العرض بتتحسب في الكور بس: أي سجل قديم محفوظ من غيرها بتتحسب له هنا،
         // فالواجهات (الكارت، الإضافة، الطباعة) بتلاقيها دايمًا جاهزة.
         for rec in records.iter_mut() {
+            // الشكل الموحّد (title / profession / body_text) — في الذاكرة بس،
+            // الملف على القرص ما بيتغيّرش غير لما يتعمل حفظ.
+            migrate_record(rec);
             ensure_card_lines(rec);
         }
         Ok(records)
@@ -89,6 +92,7 @@ impl Store {
         codes::sync_record_codes(&self.codes(), &mut synced, &self.code_options());
         // أي تعديل على سجل بيعيد حساب سطور العرض، عشان ما تفضلش قديمة بعد الحفظ.
         for rec in synced.iter_mut() {
+            migrate_record(rec);
             refresh_card_lines(rec);
         }
         let body = serde_json::to_string_pretty(&Value::Array(synced))
@@ -580,29 +584,41 @@ fn after_colon(line: &str) -> String {
 }
 
 /// ينقل اللقب الأول المشترك لمستوى السجل، ويحوّل الألقاب الفردية القديمة إلى اللقب الثاني.
-fn normalize_record_title1(record: &mut Value) {
-    let shared = record
-        .get("title1")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    let mut shared = shared;
+/// يحوّل السجل للشكل الموحّد: لقب واحد للسجل في `title`، وتمييز المتبرع في
+/// `profession`، والملاحظات نص واحد في `body_text`.
+///
+/// - اللقب المشترك (لقب السجل، أو لقب المتبرع لو كلهم نفس اللقب) بيتكتب في `title`.
+/// - لقب فردي لمتبرع واحد مختلف عن المشترك بيتحوّل لتمييز على سطره (زي القاعدة).
+/// - نسخة اللقب اللي جوه المتبرع بتتشال خالص، ومفيش أي عرض بيرجع لها.
+/// - `title2` بيتغيّر اسمه لـ`profession`.
+/// - قايمة `notes` بتتحوّل لنص في `body_text` (ولو النص موجود بتفضل زي ما هي).
+///
+/// آمن لو اتنادى أكتر من مرة.
+pub fn migrate_record(record: &mut Value) {
+    if !record.is_object() {
+        return;
+    }
+    let txt = |v: &Value, k: &str| -> String {
+        v.get(k)
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
 
+    // 1) اللقب المشترك
+    let mut shared = txt(record, "title");
+    if shared.is_empty() {
+        shared = txt(record, "title1");
+    }
     let donors = record
         .get("donors")
         .and_then(|v| v.as_array())
         .cloned()
         .unwrap_or_default();
-
     let mut old_values: Vec<String> = Vec::new();
     for donor in &donors {
-        let t = donor
-            .get("title1")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
+        let t = txt(donor, "title1");
         if !t.is_empty() && !old_values.contains(&t) {
             old_values.push(t);
         }
@@ -611,6 +627,7 @@ fn normalize_record_title1(record: &mut Value) {
         shared = old_values[0].clone();
     }
 
+    // 2) المتبرعون: اللقب الفردي -> التمييز، وشيل نسخة اللقب، وtitle2 -> profession
     let mut fixed: Vec<Value> = Vec::new();
     for donor in donors {
         let mut donor = donor;
@@ -620,12 +637,7 @@ fn normalize_record_title1(record: &mut Value) {
             .and_then(|v| v.as_str().map(|s| s.trim().to_string()))
             .unwrap_or_default();
         if !old_title.is_empty() && old_title != shared {
-            let current = donor
-                .get("title2")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
+            let current = txt(&donor, "title2");
             if !current.contains(&old_title) {
                 let joined = [old_title.clone(), current]
                     .into_iter()
@@ -637,11 +649,42 @@ fn normalize_record_title1(record: &mut Value) {
                 }
             }
         }
+        let profession = txt(&donor, "profession");
+        let t2 = txt(&donor, "title2");
+        let final_prof = if profession.is_empty() { t2 } else { profession };
+        if let Some(obj) = donor.as_object_mut() {
+            obj.remove("title2");
+            obj.insert("profession".into(), Value::String(final_prof));
+        }
         fixed.push(donor);
     }
 
+    // 3) الملاحظات: قايمة -> نص (لو النص فاضي)
+    let body = txt(record, "body_text");
+    if body.is_empty() {
+        let joined = record
+            .get("notes")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|n| n.as_str())
+                    .map(|n| n.trim())
+                    .filter(|n| !n.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default();
+        if !joined.is_empty() {
+            if let Some(obj) = record.as_object_mut() {
+                obj.insert("body_text".into(), Value::String(joined));
+            }
+        }
+    }
+
     if let Some(obj) = record.as_object_mut() {
-        obj.insert("title1".into(), Value::String(shared));
+        obj.remove("title1");
+        obj.remove("notes");
+        obj.insert("title".into(), Value::String(shared));
         obj.insert("donors".into(), Value::Array(fixed));
     }
 }
@@ -810,7 +853,7 @@ pub fn parse_txt_export(content: &str) -> Vec<Value> {
             "timestamp": stamp(),
             "status": STATUS_REVIEW,
         });
-        normalize_record_title1(&mut record);
+        migrate_record(&mut record);
         records.push(record);
     }
 
@@ -1099,6 +1142,9 @@ fn record_value(r: &parse::all::Record) -> Value {
             })),
         })).collect::<Vec<_>>(),
     });
+    // الشكل الموحّد: لقب السجل في `title`، وتمييز المتبرع في `profession`،
+    // والملاحظات نص واحد — نسخة اللقب اللي جوه المتبرع بتتشال هنا.
+    migrate_record(&mut rec);
     // سطور العرض من المصدر الوحيد (card::card_lines) — الكارت وتبويب الإضافة
     // والـPDF بيرسموا السطور دي زي ما هي، من غير أي قاعدة شكل خاصة بكل واجهة.
     ensure_card_lines(&mut rec);

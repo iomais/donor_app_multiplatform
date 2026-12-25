@@ -11,8 +11,8 @@ void main() {
     Future<void> make(String cat, String out) async {
       final rec = {
         'category': cat, 'coop': '', 'quantity': '1', 'animal': 'خروف', 'purpose': 'صدقة',
-        'intention': '', 'title1': '', 'code': 'XW-1',
-        'donors': [{'sook': '', 'title1': '', 'title2': '', 'name': 'اسم تجربة', 'gender': 'ذكر'}],
+        'intention': '', 'title': '', 'code': 'XW-1',
+        'donors': [{'sook': '', 'profession': '', 'name': 'اسم تجربة', 'gender': 'ذكر'}],
         'body_text': '', 'timestamp': '2026-12-03T10:00:00',
       };
       final b = await DonorPdfBuilder.create((n) async => ByteData.sublistView(File(pdfAssetPath(n)).readAsBytesSync()));

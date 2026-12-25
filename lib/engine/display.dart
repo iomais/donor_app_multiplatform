@@ -147,10 +147,7 @@ String titleSentence(Map<String, dynamic> record) {
   final intention = str_(record["intention"]).trim();
   if (intention.isNotEmpty) parts.add("بنية $intention");
   parts.add(donors.length > 1 ? "عن كلا من" : "عن");
-  var t1 = str_(record["title1"]).trim();
-  if (t1.isEmpty && donors.isNotEmpty) {
-    t1 = str_((donors[0] as Map)["title1"]).trim();
-  }
+  var t1 = str_(record["title"]).trim();
   if (t1.isNotEmpty) {
     if (_normAr(t1).contains(_normAr("المغفور")) &&
         !_normAr(t1).contains(_normAr("بإذن"))) {
@@ -166,12 +163,8 @@ String titleSentence(Map<String, dynamic> record) {
 
 String donorLine(Map<String, dynamic> donor, bool first) {
   final name = str_(donor["name"]).trim();
-  final t1 = str_(donor["title1"]).trim();
-  final t2 = str_(donor["title2"]).trim();
-  var head = "";
-  if (t1.isNotEmpty && !first) head += t1 + " ";
-  if (t2.isNotEmpty) head += t2 + TITLE2_SEPARATOR;
-  return (head + name).trim();
+  final t2 = str_(donor["profession"]).trim();
+  return (t2.isEmpty ? name : "$t2$TITLE2_SEPARATOR$name").trim();
 }
 
 bool isNoor(Map<String, dynamic> record) {

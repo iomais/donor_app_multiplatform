@@ -6,19 +6,15 @@ final List<Map<String, dynamic>> EXCLUDED = <Map<String, dynamic>>[];
 // ---------------------------------------------------------------------
 
 String recordTitle1(Map<String, dynamic> record) {
-  final shared = str_(record["title1"]).trim();
-  if (shared.isNotEmpty) return shared;
-  final oldValues = <String>[];
-  for (final d
-      in ((record["donors"] as List?) ?? []).cast<Map<String, dynamic>>()) {
-    final t = str_(d["title1"]).trim();
-    if (t.isNotEmpty && !oldValues.contains(t)) oldValues.add(t);
-  }
-  return oldValues.length == 1 ? oldValues[0] : "";
+  // اللقب مصدره واحد: `title` على مستوى السجل.
+  return str_(record["title"]).trim();
 }
 
-Map<String, dynamic> normalizeRecordTitle1(Map<String, dynamic> record) {
-  var shared = str_(record["title1"]).trim();
+/// الشكل الموحّد للسجل: لقب واحد في `title`، وتمييز المتبرع في `profession`،
+/// والملاحظات نص واحد في `body_text`. آمن لو اتنادى أكتر من مرة.
+Map<String, dynamic> migrateRecord(Map<String, dynamic> record) {
+  var shared = str_(record["title"]).trim();
+  if (shared.isEmpty) shared = str_(record["title1"]).trim();
   final donors =
       (((record["donors"] as List?) ?? []).cast<Map<String, dynamic>>());
   final oldValues = <String>[];
@@ -29,14 +25,30 @@ Map<String, dynamic> normalizeRecordTitle1(Map<String, dynamic> record) {
   if (shared.isEmpty && oldValues.length == 1) shared = oldValues[0];
   for (final donor in donors) {
     final oldTitle = str_(donor.remove("title1")).trim();
-    if (oldTitle.isEmpty || oldTitle == shared) continue;
-    final cur2 = str_(donor["title2"]).trim();
-    if (!cur2.contains(oldTitle)) {
-      donor["title2"] =
-          [oldTitle, cur2].where((p) => p.isNotEmpty).join(" ");
+    if (oldTitle.isNotEmpty && oldTitle != shared) {
+      final cur2 = str_(donor["title2"]).trim();
+      if (!cur2.contains(oldTitle)) {
+        donor["title2"] =
+            [oldTitle, cur2].where((p) => p.isNotEmpty).join(" ");
+      }
     }
+    final prof = str_(donor["profession"]).trim();
+    final t2 = str_(donor["title2"]).trim();
+    donor.remove("title2");
+    donor["profession"] = prof.isNotEmpty ? prof : t2;
   }
-  record["title1"] = shared;
+  final body = str_(record["body_text"]).trim();
+  if (body.isEmpty) {
+    final notes = (record["notes"] as List?) ?? const [];
+    final joined = notes
+        .map((n) => str_(n).trim())
+        .where((n) => n.isNotEmpty)
+        .join("\n");
+    if (joined.isNotEmpty) record["body_text"] = joined;
+  }
+  record.remove("title1");
+  record.remove("notes");
+  record["title"] = shared;
   return record;
 }
 
@@ -210,16 +222,16 @@ void assignImportCodes(
 String formatRecord(Map<String, dynamic> rec) {
   final lines = <String>["=" * 40];
   final formattedRecord = <String, dynamic>{
-    "title1": str_(rec["title1"]),
+    "title": str_(rec["title"]),
     "donors": [
       for (final d in ((rec["donors"] as List?) ?? []).cast<Map<String, dynamic>>())
         Map<String, dynamic>.from(d)
     ],
   };
-  normalizeRecordTitle1(formattedRecord);
+  migrateRecord(formattedRecord);
   final formattedDonors =
       (formattedRecord["donors"] as List).cast<Map<String, dynamic>>();
-  final sharedTitle1 = str_(formattedRecord["title1"]);
+  final sharedTitle1 = str_(formattedRecord["title"]);
   lines.addAll(codeLines(rec));
   if (!SACRIFICES_FORMAT) lines.add("السجل رقم: ${rec["no"]}");
   for (final lk in [
@@ -236,7 +248,7 @@ String formatRecord(Map<String, dynamic> rec) {
     n++;
     lines.add("المتبرع رقم $n");
     for (final lk in [
-      ("اللقب الثاني", "title2"), ("النوع", "gender"), ("الاسم", "name"),
+      ("اللقب الثاني", "profession"), ("النوع", "gender"), ("الاسم", "name"),
     ]) {
       if (str_(d[lk.$2]).isNotEmpty) {
         var val = str_(d[lk.$2]);
