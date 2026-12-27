@@ -325,11 +325,19 @@ pub fn site_rows(rec: &Value) -> Vec<Value> {
             name
         };
         if !row_name.is_empty() {
+            // التمييز من `profession`، وبنقبل `title2` كمان لسجلات قديمة اتخزنت
+            // قبل ما الاسم يتوحّد (migrate_record بتحوّلها عند التحميل).
+            let mut profession = text(d, "profession");
+            if profession.is_empty() {
+                profession = text(d, "title2");
+            }
             out.push(json!({
                 "name": row_name,
-                "title2": text(d, "profession"),
+                "title2": profession,
                 "gender": text(d, "gender"),
                 "sook": text(d, "sook"),
+                // النوع اللي التحليل استنتجه من الاسم — الرفع بيفضّله على خانة النوع
+                "hint": text(d, "hint"),
             }));
         }
         if !comp.is_empty() && !inline {
@@ -342,6 +350,7 @@ pub fn site_rows(rec: &Value) -> Vec<Value> {
                 "title2": "",
                 "gender": g,
                 "sook": "",
+                "hint": "",
             }));
         }
     }

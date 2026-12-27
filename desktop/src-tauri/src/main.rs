@@ -136,6 +136,9 @@ fn app_info(state: tauri::State<'_, AppState>) -> Result<Value, String> {
 /// حفظ سجل: لو الكود موجود بيتحدّث، ولو جديد بيتضاف بكود جديد.
 #[tauri::command]
 fn save_record(state: tauri::State<'_, AppState>, mut record: Value) -> Result<Vec<Value>, String> {
+    // سطور العرض بتتحسب هنا قبل الحفظ، فالتمييز (والمرافق بنوعه) بيوصل للكارت
+    // وللطباعة على طول — من غير ما كل شاشة تفتكر تطلب التحديث لوحدها.
+    donor_core::refresh_card_lines(&mut record);
     let store = state.store.lock().map_err(|e| e.to_string())?;
     let mut records = store.load()?;
     let code = record
@@ -310,9 +313,14 @@ fn print_pdf(
         return Err("توقف إنشاء ملف PDF.".into());
     }
     let store = state.store.lock().map_err(|e| e.to_string())?;
-    let list = if records.is_empty() { store.load()? } else { records };
+    let mut list = if records.is_empty() { store.load()? } else { records };
     if list.is_empty() {
         return Err("لا توجد سجلات للطباعة.".into());
+    }
+    // الطباعة بتعيد حساب سطور العرض من بيانات السجل نفسها، فسجل قديم سطوره
+    // المحفوظة ناقصة التمييز بيطبع صح برضه.
+    for rec in list.iter_mut() {
+        donor_core::refresh_card_lines(rec);
     }
     let out = donor_pdf::render_pdf(&list, &pdf_assets::fonts(), &pdf_assets::logos())?;
     let path = store.dir().join(format!("ذبائح_{}.pdf", stamp_compact()));

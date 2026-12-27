@@ -1358,50 +1358,26 @@ pub fn build_payload(
     // صفوف المتبرعين على الموقع بنفس شكل الكارت (نفس قرار الكور):
     // المرافق اللي مع الاسم بيتزق في خانة الاسم، واللي في سطر لوحده بيتبعت
     // صف متبرع مستقل بنوعه. اللقب (التمييز) بيفضل في خانته زي الأول.
-    let donors = record
-        .get("donors")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let mut row = 0usize;
-    for d in donors.iter() {
-        let mut name = raw_str(d, "name").trim().to_string();
-        let comp = crate::card::companion_text(d);
-        let inline = crate::card::companion_inline(d) && !comp.is_empty();
-        if inline {
-            name = format!("{name} {comp}").trim().to_string();
-        }
-        if !name.is_empty() {
-            p.push((format!("donors[{row}][discrimination]"), raw_str(d, "title2").trim().to_string()));
-            p.push((format!("donors[{row}][name]"), name));
-            p.push((format!("donors[{row}][gender]"), gender_code(d)));
-            let sook = match d.get("sook") {
-                Some(Value::String(s)) => s.trim().to_string(),
-                Some(Value::Number(n)) => n.to_string(),
-                _ => String::new(),
-            };
-            // زي البايثون: `if d.get("sook")` — الصفر والفراغ ما بيتبعتوش
-            if !sook.is_empty() && sook != "0" {
-                // اسم الحقل على الموقع quota مش sook
-                p.push((format!("donors[{row}][quota]"), sook));
-            }
-            row += 1;
-        }
-        // مرافق في سطر لوحده: صف متبرع مستقل بنوعه
-        if !comp.is_empty() && !inline {
-            let own = raw_str(d, "companion_gender").trim().to_string();
-            let gender = if own.is_empty() {
-                raw_str(d, "gender").trim().to_string()
-            } else {
-                own
-            };
-            p.push((format!("donors[{row}][discrimination]"), String::new()));
-            p.push((format!("donors[{row}][name]"), comp.clone()));
-            p.push((
-                format!("donors[{row}][gender]"),
-                gender_code(&serde_json::json!({ "gender": gender })),
-            ));
-            row += 1;
+    // صفوف المتبرعين من نفس مصدر الكارت والرفع من المتصفح (card::site_rows)،
+    // عشان المسارين ما يختلفوش تاني: المرافق اللي على نفس السطر بيتزق في الاسم،
+    // واللي في سطر لوحده بيبقى صف متبرع مستقل، والتمييز من `profession`.
+    // (كان بيقرا `title2` — اسم قديم اتشال من السجل، فكان بيتبعت فاضي دايمًا.)
+    for (row, r) in crate::card::site_rows(record).iter().enumerate() {
+        let field = |k: &str| {
+            r.get(k)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        };
+        p.push((format!("donors[{row}][discrimination]"), field("title2")));
+        p.push((format!("donors[{row}][name]"), field("name")));
+        p.push((format!("donors[{row}][gender]"), gender_code(r)));
+        // زي البايثون: `if d.get("sook")` — الصفر والفراغ ما بيتبعتوش
+        let sook = field("sook");
+        if !sook.is_empty() && sook != "0" {
+            // اسم الحقل على الموقع quota مش sook
+            p.push((format!("donors[{row}][quota]"), sook));
         }
     }
     Ok(p)
@@ -1519,10 +1495,46 @@ mod tests {
         assert_eq!(get("donors[0][quota]"), "3");
         assert_eq!(get("donors[0][gender]"), "1");
         assert_eq!(get("donors[1][gender]"), "2");
+        // التمييز لازم يوصل بقيمته: كان بيتبعت فاضي لأن الكود بيقرا `title2`
+        // والسجل بيخزن التمييز في `profession`.
+        assert_eq!(get("donors[0][discrimination]"), "د.");
+        assert_eq!(get("donors[1][discrimination]"), "أ.");
         assert_eq!(
             get("on_behalf"),
             "أضحية بنية الوالد عن كلا من الحاج محمد المغفور بإذن الله"
         );
+    }
+
+    #[test]
+    fn old_records_with_title2_still_send_the_discrimination() {
+        let c = SiteClient::new("u", "p");
+        let rec = json!({
+            "category": "ذبائح امه واحده",
+            "animal": "خروف",
+            "purpose": "عقيقة",
+            "donors": [{"title2": "الحاجة", "name": "نادية", "gender": "أنثى"}]
+        });
+        let p = build_payload(&rec, "TOK", &c).expect("payload");
+        let get = |k: &str| p.iter().find(|(kk, _)| kk == k).map(|(_, v)| v.clone()).unwrap_or_default();
+        assert_eq!(get("donors[0][discrimination]"), "الحاجة");
+        assert_eq!(get("donors[0][name]"), "نادية");
+    }
+
+    #[test]
+    fn a_companion_row_goes_up_with_an_empty_discrimination() {
+        let c = SiteClient::new("u", "p");
+        let rec = json!({
+            "category": "ذبائح امه واحده",
+            "animal": "خروف",
+            "purpose": "عقيقة",
+            "donors": [{"profession": "د.", "name": "محمد", "gender": "ذكر", "companion": "و ال بيته"}]
+        });
+        let p = build_payload(&rec, "TOK", &c).expect("payload");
+        let get = |k: &str| p.iter().find(|(kk, _)| kk == k).map(|(_, v)| v.clone()).unwrap_or_default();
+        assert_eq!(get("donors[0][discrimination]"), "د.");
+        assert_eq!(get("donors[0][name]"), "محمد");
+        assert_eq!(get("donors[1][discrimination]"), "");
+        assert_eq!(get("donors[1][name]"), "و ال بيته");
     }
 
     #[test]

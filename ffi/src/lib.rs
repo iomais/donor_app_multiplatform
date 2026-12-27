@@ -235,11 +235,16 @@ pub extern "C" fn donor_pdf_render(records_json: *const c_char, out_len: *mut us
         Ok(v) => v,
         Err(_) => return std::ptr::null_mut(),
     };
-    let records: Vec<serde_json::Value> = match parsed {
+    let mut records: Vec<serde_json::Value> = match parsed {
         serde_json::Value::Array(a) => a,
         serde_json::Value::Object(_) => vec![parsed],
         _ => return std::ptr::null_mut(),
     };
+    // نفس اللي بيحصل في الطباعة على الكمبيوتر: سطور العرض بتتعاد من بيانات
+    // السجل قبل الرسم، فالتمييز يظهر على الورق حتى لو السجل محفوظ بسطور قديمة.
+    for rec in records.iter_mut() {
+        donor_core::refresh_card_lines(rec);
+    }
     let (fonts, logos) = {
         let guard = match PDF_ASSETS.lock() {
             Ok(g) => g,

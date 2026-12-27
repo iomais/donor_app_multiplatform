@@ -1034,3 +1034,52 @@ impl<'a> Sheet<'a> {
         self.finish_page();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn rec_without_lines() -> serde_json::Value {
+        json!({
+            "category": "ذبائح امه واحده",
+            "quantity": "1",
+            "animal": "خروف",
+            "purpose": "عقيقة",
+            "donors": [
+                {"name": "محمد السيد أحمد", "profession": "الحاج", "gender": "ذكر"}
+            ]
+        })
+    }
+
+    // التمييز لازم يظهر في سطر المتبرع اللي الـPDF بيرسمه
+    #[test]
+    fn the_discrimination_is_part_of_the_printed_donor_line() {
+        let lines = display_lines(&rec_without_lines());
+        let donor: Vec<&str> = lines
+            .iter()
+            .filter(|l| l.kind == "donor")
+            .map(|l| l.text.as_str())
+            .collect();
+        assert_eq!(donor, vec!["الحاج/ محمد السيد أحمد"]);
+    }
+
+    // سطور محفوظة قديمة (من غير تمييز) هي اللي بتتطبع لو السجل ما اتحدّثش،
+    // وده سبب إن print_pdf بيعيد حساب السطور قبل الرسم
+    #[test]
+    fn stored_lines_win_until_they_are_refreshed() {
+        let mut rec = rec_without_lines();
+        rec["card_lines"] = json!([{"kind": "donor", "text": "محمد السيد أحمد", "donor": 0}]);
+        let donors = |lines: Vec<DLine>| -> Vec<String> {
+            lines
+                .iter()
+                .filter(|l| l.kind == "donor")
+                .map(|l| l.text.clone())
+                .collect()
+        };
+        assert_eq!(donors(display_lines(&rec)), vec!["محمد السيد أحمد"]);
+
+        donor_core::refresh_card_lines(&mut rec);
+        assert_eq!(donors(display_lines(&rec)), vec!["الحاج/ محمد السيد أحمد"]);
+    }
+}

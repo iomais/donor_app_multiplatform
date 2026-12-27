@@ -586,7 +586,10 @@ fn is_companion_phrase(toks: &[&str]) -> bool {
         return false;
     }
     let body = &toks[start..];
-    if !body.iter().all(|t| is_rel_word(t) || is_title2_word(t)) {
+    // «ال» لوحدها بعد «و» جزء من العبارة: «و ال بيته» = «وال بيته».
+    // من غير كده كانت بتتقري «بيته» بس، والاسم يخلص بـ«و ال».
+    let filler = |t: &str| norm(t) == "ال";
+    if !body.iter().all(|t| is_rel_word(t) || is_title2_word(t) || filler(t)) {
         return false;
     }
     body.iter().any(|t| is_rel_word(t))
