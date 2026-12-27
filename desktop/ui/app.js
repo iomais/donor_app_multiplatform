@@ -3117,8 +3117,19 @@ async function saveEditedMessage(msg) {
     const dropped = (state.listen.dropped || {})[newKey] || [];
     const parts = list.length;
     const items = [];
+    // الترويسة (الوكيل + المتعاون) كانت في الرسالة الأصلية ومش بالضرورة في النص
+    // اللي بيتعدل: نص الكارت هو جزء السجل من غير سطر الوكيل. فلو التحليل الجديد
+    // طلع ترويسة فاضية، بناخدها من السجل القديم — وإلا الكارت يفضل من غير ترويسة.
+    const prev = msg.rec || {};
+    const keep = (value, fallback) => {
+      const v = String(value === undefined || value === null ? '' : value).trim();
+      return v || String(fallback === undefined || fallback === null ? '' : fallback).trim();
+    };
     list.forEach((rec, k) => {
       if (dropped.indexOf(recPrint(rec)) >= 0) return;
+      rec.category = keep(rec.category, prev.category);
+      rec.coop = keep(rec.coop, prev.coop);
+      if (!rec.title && prev.title && rec.no === prev.no) rec.title = prev.title;
       items.push(Object.assign({}, base, {
         msgId: newKey, part: k, parts: parts, coop: rec.coop || '', rec: rec, recs: [rec],
       }));
@@ -4464,7 +4475,7 @@ async function installListener(path) {
   }
 }
 
-// المجموعة المختارة بتتحفظ في options.json (مفتاح listen_group) وبتبقى هي الافتراضية
+// المجموعة المختارة بتتحفظ في ملف الخيارات (lists.json، مفتاح listen_group) وبتبقى هي الافتراضية
 function savedGroup() {
   const g = state.options && state.options.listen_group;
   if (!g || typeof g !== 'object') return null;

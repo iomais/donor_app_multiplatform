@@ -55,7 +55,7 @@ impl Default for SiteState {
 }
 
 impl SiteState {
-    /// `dir` = مجلد البيانات (نفس اللي فيه code_counters.json و options.json).
+    /// `dir` = مجلد البيانات (نفس اللي فيه code_counters.json و lists.json).
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         SiteState {
             dir: dir.into(),

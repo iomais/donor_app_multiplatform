@@ -44,7 +44,16 @@ impl Store {
         self.dir.join("archive.json")
     }
 
+    /// ملف الخيارات: نفس الاسم اللي الأندرويد بيكتب فيه (`lists.json`)، عشان
+    /// إعدادات الوكلاء اللي اتعملت على الموبايل تبان على الكمبيوتر والعكس.
+    /// (الكمبيوتر كان بيكتب في `options.json` لوحده، فالإعدادات اللي في
+    /// lists.json ماكانتش بتظهر خالص.)
     pub fn options_path(&self) -> PathBuf {
+        self.dir.join("lists.json")
+    }
+
+    /// اسم الملف القديم اللي الكمبيوتر كان بيكتب فيه — بيتنقل مرة واحدة.
+    pub fn legacy_options_path(&self) -> PathBuf {
         self.dir.join("options.json")
     }
 
@@ -53,7 +62,7 @@ impl Store {
         codes::Codes::new(&self.dir)
     }
 
-    /// إعدادات التكويد (agent_settings / code_rules) من options.json.
+    /// إعدادات التكويد (agent_settings / code_rules) من ملف الخيارات (lists.json).
     fn code_options(&self) -> Value {
         self.load_options().unwrap_or_else(|_| json!({}))
     }
@@ -152,7 +161,66 @@ impl Store {
     }
 
     /// خيارات الواجهة (أنواع، أغراض، وكلاء، متعاونين). بتتولد بقيم افتراضية أول مرة.
+    /// نقل options.json القديم على lists.json مرة واحدة: لو lists.json مش موجود
+    /// بيتنسخ، ولو الاتنين موجودين بيتضم اللي في القديم من غير ما يمسح حاجة في
+    /// الجديد (ملف الموبايل هو الأصل)، وبعد كده القديم بيتغيّر اسمه عشان ما يتكررش.
+    fn migrate_options_file(&self) {
+        let new_path = self.options_path();
+        let old_path = self.legacy_options_path();
+        if !old_path.exists() {
+            return;
+        }
+        let old = fs::read_to_string(&old_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
+        let Some(old) = old else {
+            let _ = fs::rename(&old_path, self.dir.join("options.json.broken"));
+            return;
+        };
+        if !new_path.exists() {
+            let _ = fs::copy(&old_path, &new_path);
+            let _ = fs::rename(&old_path, self.dir.join("options.json.migrated"));
+            return;
+        }
+        // الاتنين موجودين: بنضم الناقص بس (مفاتيح من برّه، ووكلاء من جوه)
+        if let Ok(raw) = fs::read_to_string(&new_path) {
+            if let Ok(mut new) = serde_json::from_str::<Value>(&raw) {
+                if let (Some(src), Some(dst)) = (old.as_object(), new.as_object_mut()) {
+                    for (k, v) in src.iter() {
+                        if k == "agent_settings" {
+                            continue;
+                        }
+                        if dst.get(k).map(|x| x.is_null()).unwrap_or(true) {
+                            dst.insert(k.clone(), v.clone());
+                        }
+                    }
+                    if let (Some(src_agents), Some(dst_agents)) = (
+                        old.get("agent_settings").and_then(|v| v.as_object()),
+                        new.get_mut("agent_settings").and_then(|v| v.as_object_mut()),
+                    ) {
+                        for (name, body) in src_agents.iter() {
+                            if !dst_agents.contains_key(name) {
+                                dst_agents.insert(name.clone(), body.clone());
+                            }
+                        }
+                    } else if old.get("agent_settings").is_some()
+                        && new.get("agent_settings").is_none()
+                    {
+                        let agents = old.get("agent_settings").cloned();
+                        new.as_object_mut()
+                            .map(|o| o.insert("agent_settings".to_string(), agents.unwrap()));
+                    }
+                }
+                if let Ok(body) = serde_json::to_string_pretty(&new) {
+                    let _ = fs::write(&new_path, body);
+                }
+            }
+        }
+        let _ = fs::rename(&old_path, self.dir.join("options.json.migrated"));
+    }
+
     pub fn load_options(&self) -> Result<Value, String> {
+        self.migrate_options_file();
         let path = self.options_path();
         if path.exists() {
             let raw = fs::read_to_string(&path).map_err(|e| format!("تعذر قراءة الخيارات: {e}"))?;
