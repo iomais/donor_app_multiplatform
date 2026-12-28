@@ -195,7 +195,8 @@ pub fn parse_record(
         } else {
             let (left, left_int) = process_start_leftover(&st.leftover);
             if !left_int.is_empty() {
-                ctx.int_new_r(&left_int);
+                // نية صريحة بلام التعليل: بتتثبّت زي ما هي
+                ctx.pinned_intention = Some(left_int);
             }
             if !left.is_empty() {
                 ctx.note_add(&left);
@@ -312,6 +313,12 @@ pub fn parse_record(
         ctx.note_at_int(&s);
     }
 
+    // النية المثبّتة (بلام التعليل) بتغلب أي اختيار تاني وبتفضل بنصها الكامل
+    if let Some(p) = ctx.pinned_intention.clone() {
+        if !p.trim().is_empty() {
+            intention = p;
+        }
+    }
     // نية مكتوبة في سطر ملاحظة لوحدها («لتفريج الكرب»): تتحول للنية وتتشال من الملاحظات
     if intention.trim().is_empty() {
         let found = ctx

@@ -129,6 +129,46 @@ pub fn intention_only_note(note: &str) -> Option<String> {
     None
 }
 
+/// نية مكتوبة بلام التعليل في سطر («لشفاء» / «للستر والتيسير والرزق الحلال» /
+/// «لتفريج الكرب») → نص النية، وإلا فاضي. بتشيل اللام (مرة أو مرتين) وبتضيف «ال»
+/// لأول كلمة لو محتاجة، عشان تطلع زي ما البرنامج القديم بيكتبها.
+pub fn intention_after_lam(line: &str) -> Option<String> {
+    let nn = norm(line);
+    let t = nn.trim();
+    if !t.starts_with('ل') {
+        return None;
+    }
+    let mut body = t;
+    let mut n = 0;
+    while let Some(rest) = body.strip_prefix('ل') {
+        body = rest.trim();
+        n += 1;
+        if n >= 2 {
+            break;
+        }
+    }
+    if body.is_empty() {
+        return None;
+    }
+    let words: Vec<&str> = body.split_whitespace().collect();
+    let first = words[0];
+    let with_al = if first.starts_with("ال") {
+        first.to_string()
+    } else {
+        format!("ال{}", first)
+    };
+    if regexes::INTENT_LINE_PHRASES.contains(&with_al.as_str()) {
+        let mut out = with_al;
+        if words.len() > 1 {
+            out.push(' ');
+            out.push_str(&words[1..].join(" "));
+        }
+        return Some(out);
+    }
+    // «لتفريج الكرب» وأمثالها: القاعدة العامة (عبارة نية كاملة)
+    intention_only_note(t)
+}
+
 pub fn resolve_intention(
     groups: &[String],
     flags: &mut Vec<String>,

@@ -125,9 +125,9 @@ pub fn parse_record_post_lines(
             continue;
         }
         // سطر «لتفريج الكرب» بعد اسم المتبرع = النية، مش اسم متبرع تاني ومش ملاحظة
-        if !ctx.state.in_int && !ctx.donors.is_empty() && nl.trim_start().starts_with('ل') {
-            if let Some(it) = super::intent_extra::intention_only_note(&nl) {
-                ctx.int_new_r(&it);
+        if !ctx.state.in_int && !ctx.donors.is_empty() {
+            if let Some(it) = super::intent_extra::intention_after_lam(&nl) {
+                ctx.pinned_intention = Some(it);
                 continue;
             }
         }

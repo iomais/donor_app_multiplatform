@@ -233,6 +233,10 @@ pub fn process_start_leftover(left: &str) -> (String, String) {
             .collect::<Vec<_>>()
             .join(" ")
     };
+    // «للستر والتيسير والرزق الحلال» / «لشفاء» = النية مش ملاحظة
+    if let Some(it) = super::intent_extra::intention_after_lam(&rest_n(&keep)) {
+        return (String::new(), it);
+    }
     if is_match(regexes::_start_thanks_re(), &rest_n(&keep)) {
         return (String::new(), "الشكر".to_string());
     }

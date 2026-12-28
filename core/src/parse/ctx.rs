@@ -41,6 +41,9 @@ pub struct RecordCtx {
     pub name_tails_heads: HashMap<String, String>,
     pub rest_keys: Vec<String>,
     pub thanks_int: Vec<String>,
+    /// نية صريحة اتكتبت بلام التعليل («لشفاء» / «للستر والتيسير والرزق الحلال»):
+    /// بتفضل زي ما هي، من غير تقسيم ولا حد أقصى نيتين.
+    pub pinned_intention: Option<String>,
     pub sticky_t1: String,
     pub sticky_t2: String,
     pub pending_t1: String,
