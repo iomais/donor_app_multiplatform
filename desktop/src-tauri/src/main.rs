@@ -377,6 +377,13 @@ fn save_options(state: tauri::State<'_, AppState>, options: Value) -> Result<(),
 /// أكواد الوكلاء الفعلية (كود الوكيل من إعدادات الوكيل، وإلا المدمج) — نفس
 /// `codes::agent_code_for` اللي مولّد الأكواد بيستخدمها، عشان تاب القوائم يعرض
 /// نفس الكود اللي هيطلع في السجل.
+/// إعدادات الوكلاء المدمجة (كود/أرقام/تعاون) — نافذة إعدادات الوكيل بتفتح
+/// على القيم دي لما المستخدم مايكونش حفظ قيم بنفسه.
+#[tauri::command]
+fn agent_defaults() -> Value {
+    donor_core::agent_defaults()
+}
+
 #[tauri::command]
 fn agent_codes(names: Vec<String>, options: Value) -> Vec<Value> {
     names
@@ -1014,6 +1021,7 @@ fn main() {
             load_options,
             save_options,
             agent_codes,
+            agent_defaults,
             save_agent_logo,
             parse_txt_text, parse_whatsapp_text, parse_whatsapp_report, remember_gender,
             set_status,

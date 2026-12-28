@@ -394,6 +394,23 @@ pub fn default_options() -> Value {
     })
 }
 
+/// إعدادات الوكلاء المدمجة (كود + أرقام + تعاون افتراضي) لكل وكيل معروف.
+/// نفس اللي السكريبت القديم بيعرضه في نافذة إعدادات الوكيل، عشان النافذة تفتح
+/// على قيم حقيقية بدل ما تبقى فاضية لما المستخدم مايكونش حفظ حاجة بنفسه.
+pub fn agent_defaults() -> Value {
+    lists::agent_phones()
+        .into_iter()
+        .map(|(name, phones, coop)| {
+            json!({
+                "name": name,
+                "code": lists::agent_code(name).unwrap_or(""),
+                "phones": phones,
+                "coop": coop,
+            })
+        })
+        .collect()
+}
+
 /// مفاتيح القوائم. القوائم دي اتكتبت مرة في options.json بقيم مؤقتة في نسخة قديمة
 /// من التطبيق (مؤسسة الخير / مسجد الرحمة / الحاج)، وبعد كده بقى الناقص بس هو اللي
 /// بيتكمّل — فالقوائم فضلت قصيرة على أجهزة كتير. دلوقتي أي قيمة افتراضية ناقصة
@@ -1198,6 +1215,12 @@ fn record_value(r: &parse::all::Record) -> Value {
         "source": r.source,
         // الترويسة اتضافت من وكيل الباتش المختار (الواجهة بتطلع عليها شيب).
         "agent_from_batch": r.agent_from_batch,
+        // الترويسة (وكيل/تعاون) مكتوبة في نص الرسالة؟ «تعديل» بيعتمد عليها عشان
+        // مايضيّعش الوكيل والمتعاون لما نص السجل مافيهوش ترويسة.
+        "agent_from_text": r.agent_from_text,
+        // هل اسم الوكيل/التعاون مكتوب في نص الرسالة نفسها؟ (مش الافتراضي)
+        "agent_name_from_text": r.agent_name_from_text,
+        "agent_coop_from_text": r.agent_coop_from_text,
         "donors": r.donors.iter().map(|d| json!({
             "title1": d.title1, "title2": d.title2, "name": d.name,
             "gender": d.gender, "hint": d.hint, "sook": d.sook,

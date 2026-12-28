@@ -12,7 +12,7 @@ use super::notes::{is_detail_line, process_start_leftover, restore_notes};
 use super::post_lines::parse_record_post_lines;
 use super::record::{finalize_record_donors, Donor, Memory};
 use super::regexes;
-use super::settings::{parse_record_header, ParseSettings};
+use super::settings::{parse_record_header_full, ParseSettings};
 use super::slaughter;
 use super::start::parse_start;
 use super::text::norm;
@@ -128,6 +128,12 @@ pub struct ParsedRecord {
     pub slaughter: Vec<String>,
     /// الترويسة (الوكيل/التعاون) جت من وكيل الباتش المختار، مش من نص الرسالة.
     pub agent_from_batch: bool,
+    /// الترويسة (وكيل/تعاون/مؤسسة) مكتوبة في نص الرسالة نفسها.
+    pub agent_from_text: bool,
+    /// اسم الوكيل نفسه مكتوب في نص الرسالة (مش الافتراضي).
+    pub agent_name_from_text: bool,
+    /// «بالتعاون مع» مكتوبة في نص الرسالة.
+    pub agent_coop_from_text: bool,
 }
 
 /// يحلل سجل واحد: سطور قبل سطر البداية، سطر البداية، والسطور اللي بعده.
@@ -157,8 +163,13 @@ pub fn parse_record(
         }
     }
 
-    let (category, coop, agent_from_batch, agent_from_text) =
-        parse_record_header(&pre_lines, settings, &mut ctx.notes);
+    let header = parse_record_header_full(&pre_lines, settings, &mut ctx.notes);
+    let category = header.category.clone();
+    let coop = header.coop.clone();
+    let agent_from_batch = header.from_batch;
+    let agent_from_text = header.from_text;
+    let agent_name_from_text = header.name_from_text;
+    let agent_coop_from_text = header.coop_from_text;
     // الوكيل اللي مش متقرأ من ترويسة الرسالة = تخمين، لازم سبب مراجعة
     if agent_from_batch {
         ctx.flags.push(format!(
@@ -333,6 +344,9 @@ pub fn parse_record(
         category,
         coop,
         agent_from_batch,
+        agent_from_text,
+        agent_name_from_text,
+        agent_coop_from_text,
         quantity: st.count.to_string(),
         animal: st.animal.clone(),
         purpose,

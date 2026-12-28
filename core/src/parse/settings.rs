@@ -211,18 +211,34 @@ fn tidy_coop(coop: &str) -> String {
         .join(" ")
 }
 
-/// استخراج الفئة والتعاون من مقدمة السجل، مع ملاحظات المكان.
-/// القيمة التالتة = الترويسة اتضافت من وكيل الباتش المختار (مش من نص الرسالة).
-/// الرابعة = فيه ترويسة (وكيل/تعاون/مؤسسة) مكتوبة في الرسالة نفسها.
-pub fn parse_record_header(
+/// نتيجة قراءة ترويسة السجل.
+#[derive(Clone, Debug, Default)]
+pub struct Header {
+    pub category: String,
+    pub coop: String,
+    /// الترويسة جت من وكيل الباتش المختار.
+    pub from_batch: bool,
+    /// فيه ترويسة (وكيل/تعاون/مؤسسة) مكتوبة في نص الرسالة.
+    pub from_text: bool,
+    /// اسم الوكيل نفسه مكتوب في نص الرسالة (اسم فئة أو رقم وكيل/قاعدة أرقام).
+    pub name_from_text: bool,
+    /// «بالتعاون مع» مكتوبة في نص الرسالة.
+    pub coop_from_text: bool,
+}
+
+/// نفس parse_record_header بس بالتفصيل: الواجهة محتاجة تعرف هل الوكيل جاي من
+/// نص الرسالة ولا لأ، عشان «تعديل» مايضيّعش الوكيل اللي في السجل القديم.
+pub fn parse_record_header_full(
     pre_lines: &[String],
     settings: &ParseSettings,
     notes: &mut Vec<String>,
-) -> (String, String, bool, bool) {
+) -> Header {
     let mut category = settings.default_category.clone();
     let (cat_text, mut coop, coop_used) = resolve_pre(pre_lines);
     // ترويسة من نص الرسالة نفسها؟ (تعاون / وكيل معروف / رقم وكيل / مؤسسة)
-    let mut from_text = !coop.trim().is_empty();
+    let mut coop_from_text = !coop.trim().is_empty();
+    let mut name_from_text = false;
+    let mut from_text = coop_from_text;
     let pre_joined = cmp_text(&cat_text);
     let mut cats: Vec<&str> = regexes::CATEGORIES.to_vec();
     cats.sort_by_key(|c| std::cmp::Reverse(c.chars().count()));
@@ -230,6 +246,7 @@ pub fn parse_record_header(
         if pre_joined.contains(&cmp_text(cat)) {
             category = cat.to_string();
             from_text = true;
+            name_from_text = true;
             break;
         }
     }
@@ -245,8 +262,10 @@ pub fn parse_record_header(
                 category = name.clone();
                 if !agent_coop.is_empty() {
                     coop = agent_coop.clone();
+                    coop_from_text = true;
                 }
                 from_text = true;
+                name_from_text = true;
                 break;
             }
         }
@@ -263,6 +282,8 @@ pub fn parse_record_header(
             category = rule.category.clone();
             coop = rule.coop.clone();
             from_text = true;
+            name_from_text = true;
+            coop_from_text = true;
         }
     }
 
@@ -274,12 +295,15 @@ pub fn parse_record_header(
                 || regexes::coop_re().is_match(&nl).unwrap_or(false)
             {
                 from_text = true;
+                coop_from_text = true;
                 break;
             }
         }
     }
 
     coop = tidy_coop(&coop);
+    // العلم معناه «النص أدّى تعاون فعلي» — مش مجرد إن المقدمة فيها حاجة
+    coop_from_text = coop_from_text && !coop.trim().is_empty();
 
     for (li, l) in pre_lines.iter().enumerate() {
         if coop_used.contains(&li) {
@@ -317,5 +341,22 @@ pub fn parse_record_header(
         category = "ذبائح نور البخاري".to_string();
     }
     let _ = (&is_coop_text, &tidy_side);
-    (category, coop, from_batch, from_text)
+    Header {
+        category,
+        coop,
+        from_batch,
+        from_text,
+        name_from_text,
+        coop_from_text,
+    }
+}
+
+/// الشكل القديم (فئة، تعاون، من الباتش، فيه ترويسة في النص).
+pub fn parse_record_header(
+    pre_lines: &[String],
+    settings: &ParseSettings,
+    notes: &mut Vec<String>,
+) -> (String, String, bool, bool) {
+    let h = parse_record_header_full(pre_lines, settings, notes);
+    (h.category, h.coop, h.from_batch, h.from_text)
 }

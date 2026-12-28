@@ -294,6 +294,7 @@ async function loadAll() {
   }
   state.records = await tauri.invoke('list_records');
   state.options = await tauri.invoke('load_options');
+  await loadAgentDefaults();
   // «بالتعاون مع» اللي المستخدم غيّره بنفسه بيفضل للجلسة بس: أول تشغيل جديد
   // بيرجع لافتراضي الوكيل. فالاختيار القديم بيتشال من الملف هنا.
   if (state.options && typeof state.options === 'object' && 'batch_coop' in state.options) {
@@ -1812,6 +1813,60 @@ function agentSettingsAll() {
   return all;
 }
 
+// الافتراضيات المدمجة من الكور: {الاسم: {code, phones, coop}}
+function agentDefaultsAll() {
+  return state.agentDefaults || {};
+}
+
+async function loadAgentDefaults() {
+  if (demo || !tauri) {
+    state.agentDefaults = {};
+    return;
+  }
+  try {
+    const list = await tauri.invoke('agent_defaults');
+    const map = {};
+    (Array.isArray(list) ? list : []).forEach((d) => {
+      if (d && d.name) map[String(d.name)] = d;
+    });
+    state.agentDefaults = map;
+  } catch (err) {
+    console.error('agent_defaults', err);
+    state.agentDefaults = {};
+  }
+}
+
+// إعدادات الوكيل اللي نافذة الترس والقايمة بيعرضوها: المحفوظ الأول، والفاضي
+// بيتملا من الافتراضي المدمج — نفس سلوك نسخة البايثون والأندرويد. البحث
+// بالتطابق التام، وبعد التطبيع، وبعدين «نور البخاري» بأي صيغة.
+function agentSettingsOf(name) {
+  const all = agentSettingsAll();
+  const key = String(name || '').trim();
+  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  let saved = isObj(all[key]) ? all[key] : null;
+  const nk = normWords(key);
+  if (!saved) {
+    for (const k of Object.keys(all)) {
+      if (isObj(all[k]) && normWords(k) === nk) { saved = all[k]; break; }
+    }
+  }
+  const noor = normWords('نور البخاري');
+  if (!saved && nk.indexOf(noor) >= 0) {
+    for (const k of Object.keys(all)) {
+      if (isObj(all[k]) && normWords(k).indexOf(noor) >= 0) { saved = all[k]; break; }
+    }
+  }
+  const st = Object.assign({}, saved || {});
+  const d = agentDefaultsAll()[key] || {};
+  if (String(st.code_letter || '').trim().length < 2 && d.code) st.code_letter = d.code;
+  const phones = Array.isArray(st.phones)
+    ? st.phones.map((p) => String(p === undefined || p === null ? '' : p).trim()).filter((p) => p !== '')
+    : [];
+  if (!phones.length && Array.isArray(d.phones) && d.phones.length) st.phones = d.phones.slice();
+  if (!String(st.default_coop || '').trim() && d.coop) st.default_coop = d.coop;
+  return st;
+}
+
 // أكواد الوكلاء من الكور (نفس الدالة اللي مولّد الأكواد بيستخدمها)
 async function loadAgentCodes(names) {
   if (demo || !tauri || !names.length) return;
@@ -1835,7 +1890,7 @@ function agentCodeOf(name) {
 }
 
 function agentSub(name) {
-  const st = agentSettingsAll()[name] || {};
+  const st = agentSettingsOf(name);
   const phones = Array.isArray(st.phones) ? st.phones.join('، ') : '';
   const coop = String(st.default_coop || '');
   let out = 'الكود: ' + agentCodeOf(name);
@@ -2044,7 +2099,7 @@ function openAgentDialog(name, kind) {
   dlgAgent = name;
   dlgKind = kind;
   dlgKind0 = kind;
-  const st = agentSettingsAll()[name] || {};
+  const st = agentSettingsOf(name);
   dlgLogo = String(st.logo_path || '');
   el('agent-dlg-title').textContent = 'إعدادات الوكيل: ' + name;
   document.querySelectorAll('#agent-dlg-kind .pill').forEach((b) => {
@@ -3071,6 +3126,9 @@ function deleteMessage(msg) {
 
 // تعديل كارت = تعديل نص الرسالة الأصلية: بعد الحفظ بنعيد تحليل الرسالة كلها
 // ونعيد تقسيمها لكروت (مش جزء واحد).
+// نص العلم اللي الكور بيحطه للسجل اللي مافيهوش ترويسة وكيل
+const NO_AGENT_FLAG = 'مفيش ترويسة وكيل في الرسالة';
+
 async function saveEditedMessage(msg) {
   const text = (msg.draft !== undefined ? msg.draft : msg.text) || '';
   const at = Math.max(0, state.listen.feed.indexOf(msg));
@@ -3127,8 +3185,17 @@ async function saveEditedMessage(msg) {
     };
     list.forEach((rec, k) => {
       if (dropped.indexOf(recPrint(rec)) >= 0) return;
-      rec.category = keep(rec.category, prev.category);
-      rec.coop = keep(rec.coop, prev.coop);
+      // الوكيل الافتراضي («ذبائح امه واحده») بيتحط لأي سجل من غير ترويسة، فمقارنة
+      // الفاضي مش كفاية: بنسأل الكور هل اسم الوكيل/التعاون مكتوب في النص نفسه.
+      // لو مش مكتوب، بناخدهم من السجل القديم — إلا لو المستخدم كتب ترويسة جديدة.
+      if (rec.agent_name_from_text !== true) {
+        rec.category = keep(prev.category, rec.category);
+        // العلم بقى مش صح بعد ما الوكيل رجع من السجل القديم
+        if (Array.isArray(rec.flags)) {
+          rec.flags = rec.flags.filter((f) => String(f).indexOf(NO_AGENT_FLAG) !== 0);
+        }
+      }
+      if (rec.agent_coop_from_text !== true) rec.coop = keep(prev.coop, rec.coop);
       if (!rec.title && prev.title && rec.no === prev.no) rec.title = prev.title;
       items.push(Object.assign({}, base, {
         msgId: newKey, part: k, parts: parts, coop: rec.coop || '', rec: rec, recs: [rec],

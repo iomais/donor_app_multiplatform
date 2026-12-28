@@ -46,6 +46,12 @@ pub struct Record {
     pub source: String,
     /// الوكيل/التعاون جايين من وكيل الباتش المختار (مش من ترويسة الرسالة).
     pub agent_from_batch: bool,
+    /// الترويسة (وكيل/تعاون/مؤسسة) مكتوبة في نص الرسالة نفسها.
+    pub agent_from_text: bool,
+    /// اسم الوكيل نفسه مكتوب في نص الرسالة.
+    pub agent_name_from_text: bool,
+    /// «بالتعاون مع» مكتوبة في نص الرسالة.
+    pub agent_coop_from_text: bool,
 }
 
 impl Record {
@@ -64,6 +70,9 @@ impl Record {
             slaughter: p.slaughter,
             source: String::new(),
             agent_from_batch: p.agent_from_batch,
+            agent_from_text: p.agent_from_text,
+            agent_name_from_text: p.agent_name_from_text,
+            agent_coop_from_text: p.agent_coop_from_text,
         }
     }
 }
