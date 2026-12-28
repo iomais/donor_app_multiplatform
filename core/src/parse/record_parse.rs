@@ -312,6 +312,25 @@ pub fn parse_record(
         ctx.note_at_int(&s);
     }
 
+    // نية مكتوبة في سطر ملاحظة لوحدها («لتفريج الكرب»): تتحول للنية وتتشال من الملاحظات
+    if intention.trim().is_empty() {
+        let found = ctx
+            .notes
+            .iter()
+            .position(|n| super::intent_extra::intention_only_note(n).is_some());
+        if let Some(i) = found {
+            let note = ctx.notes.remove(i);
+            if let Some(t) = super::intent_extra::intention_only_note(&note) {
+                intention = t;
+                ctx.flags.push(format!(
+                    "النية «{}» اتاخدت من سطر الملاحظة «{}» - راجعها",
+                    intention,
+                    note.trim()
+                ));
+            }
+        }
+    }
+
     finalize_record_donors(
         &mut ctx.donors,
         &mut ctx.notes,

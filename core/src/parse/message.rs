@@ -190,7 +190,10 @@ pub fn split_messages(text: &str) -> Vec<String> {
 /// هل السطر ده سطر بداية سجل (نوع + غرض)؟
 pub fn is_start_line(line: &str) -> bool {
     let nl = norm(line);
-    let has_purpose = is_match(regexes::purpose_re(), &nl) || is_match(regexes::eat_re(), &nl);
+    // «وفاء بالنذر / وفاء بندر / بالندز» سطر بداية برضه (الغرض نذر)
+    let has_purpose = is_match(regexes::purpose_re(), &nl)
+        || is_match(regexes::eat_re(), &nl)
+        || is_match(regexes::nazr_wa_re(), &nl);
     if is_match(regexes::animal_re(), &nl) {
         return has_purpose;
     }

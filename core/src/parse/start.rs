@@ -161,6 +161,10 @@ pub fn parse_start(line: &str) -> StartLine {
     }
     out.animal = if animal.is_empty() { "خروف".to_string() } else { animal };
 
+    // «وفاء بالنذر» وكل صيغها (بندر / بالندر / بالندز) = الغرض نذر
+    if is_match(regexes::nazr_wa_re(), &nl) && !out.purposes.contains(&"نذر".to_string()) {
+        out.purposes.push("نذر".to_string());
+    }
     for caps in regexes::purpose_start_re().captures_iter(&nl).flatten() {
         if let Some(g) = caps.get(1) {
             if let Some(p) = canon(regexes::PURPOSE_CANON, g.as_str()) {
@@ -293,6 +297,7 @@ fn leftover_of(head: &str, fida: bool, fidya_siyam: bool, typo: bool, typo_spans
         regexes::org_re(),
         regexes::urgent_re(),
         regexes::filler_re(),
+        regexes::nazr_wa_re(),
     ];
     let extra = [
         (fida, regexes::fida_purpose_re()),

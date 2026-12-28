@@ -124,6 +124,13 @@ pub fn parse_record_post_lines(
                 .push("فيه ملاحظة \"ورقتين منفصلين\" - راجعها".to_string());
             continue;
         }
+        // سطر «لتفريج الكرب» بعد اسم المتبرع = النية، مش اسم متبرع تاني ومش ملاحظة
+        if !ctx.state.in_int && !ctx.donors.is_empty() && nl.trim_start().starts_with('ل') {
+            if let Some(it) = super::intent_extra::intention_only_note(&nl) {
+                ctx.int_new_r(&it);
+                continue;
+            }
+        }
         let pointer = is_match(regexes::pointer_start(), &s)
             && (s.chars().take(6).collect::<String>().contains('\u{1F448}')
                 || s.chars().take(6).collect::<String>().contains('\u{1F449}'));

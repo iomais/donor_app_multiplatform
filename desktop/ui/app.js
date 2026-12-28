@@ -2381,7 +2381,11 @@ async function parseReport(text) {
   try {
     const out = await tauri.invoke('parse_whatsapp_report', { text: text || '' });
     if (out && Array.isArray(out.records)) {
-      return { records: out.records, reasons: Array.isArray(out.reasons) ? out.reasons : [] };
+      return {
+        records: out.records,
+        reasons: Array.isArray(out.reasons) ? out.reasons : [],
+        looks_record: out.looks_record === true,
+      };
     }
   } catch (err) {
     // الأمر مش موجود في النسخة المتسطبة: بنكمل بالتحليل العادي
@@ -2448,10 +2452,22 @@ async function parseAndQueue(p) {
   const list = res.records || [];
   if (!list.length) {
     // مش سجل تبرع: كلام بين الناس في الجروب، أو رسالة مفيهاش سطر «عدد ونوع».
-    // نفس قاعدة السكريبت القديم (home_record_from_message): البطاقة بتتعمل بس
-    // لو التحليل طلّع سجل، والكور أصلاً بيرمي أي سجل من غير أسماء متبرعين.
-    // فمفيش كارت ولا «فشل التحليل» هنا — النص الخام بيفضل في سجل الاستماع.
-    if (!res.failed) return;
+    // لكن لو شكلها رسالة سجل (ترويسة مؤسسة أو سطر عدد/نوع) وفشل تحليلها،
+    // لازم تبان كارت «فشل التحليل» بسبب واضح — مش ترمى بصمت. الكارت ده
+    // بيتفتح بـ«تعديل»، والنص بيتصلح ويترجع يتحلل عند الحفظ.
+    if (!res.failed && !res.looks_record) return;
+    if (!res.failed && res.looks_record) {
+      st.feed.push({
+        id: p.id || '', time: p.time, name: p.name, number: p.number, text: text, raw: text,
+        failed: true,
+        reasons: (res.reasons && res.reasons.length)
+          ? res.reasons
+          : ['شكلها رسالة سجل لكن مفيش سطر بداية واضح (عدد ونوع) — عدّل النص وجرب تاني'],
+      });
+      if (st.feed.length > 300) st.feed.shift();
+      if (state.view === 'approve') renderApprove();
+      return;
+    }
     // التحليل نفسه وقع (الأمر مش موجود أو خطأ داخلي): كارت أحمر عشان ماتضيعش
     st.feed.push({
       id: p.id || '', time: p.time, name: p.name, number: p.number, text: text, raw: text,

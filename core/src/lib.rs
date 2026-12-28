@@ -1275,7 +1275,44 @@ pub fn parse_whatsapp_report_with(text: &str, options: &Value, memory: &Value) -
         "records": records,
         "reasons": reasons,
         "ignored": out.ignored,
+        // شكلها رسالة سجل؟ الواجهة بتعرض كارت فشل التحليل بدل ما ترميها
+        "looks_record": looks_like_record(text),
     })
+}
+
+/// هل الرسالة شكلها سجل تبرع — ترويسة مؤسسة، أو سطر بداية (عدد/نوع)، أو سطر فيه
+/// نوع حيوان مع عدد — حتى لو التحليل فشل؟ الواجهة بتستخدمها عشان تعرض كارت
+/// «فشل التحليل» بسبب واضح بدل ما ترمي الرسالة بصمت.
+pub fn looks_like_record(text: &str) -> bool {
+    let cleaned = parse::message::clean_text(text);
+    for blk in parse::message::split_messages(&cleaned) {
+        for line in blk.split('\n') {
+            let l = line.trim();
+            if l.is_empty() {
+                continue;
+            }
+            if parse::message::is_start_line(l) {
+                return true;
+            }
+            let nl = parse::text::norm(l);
+            if parse::regexes::org_re().is_match(&nl).unwrap_or(false) {
+                return true;
+            }
+            // سطر بيبدأ باسم مؤسسة/جمعية (حتى بالشرطات زي «مؤسسة سفراء-خير-أمة»)
+            for word in ["مؤسسه", "مؤسسة", "جمعيه", "جمعية", "فريق"] {
+                if nl.starts_with(word) {
+                    return true;
+                }
+            }
+            if parse::regexes::animal_re().is_match(&nl).unwrap_or(false)
+                && (parse::regexes::keycap_re().is_match(l).unwrap_or(false)
+                    || parse::regexes::int_re().is_match(&nl).unwrap_or(false))
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]

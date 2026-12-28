@@ -104,6 +104,31 @@ fn note_intention(note: &str) -> Option<(String, bool)> {
     Some((canon.to_string(), rest.split_whitespace().count() == 0))
 }
 
+/// ملاحظة هي نية وبس («لتفريج الكرب» / «بنية الشفاء») → نص النية، وإلا فاضي.
+/// لازم يكون فيها عبارة نية معروفة بالنص، عشان مانحوّلش كلام تاني لنية.
+pub fn intention_only_note(note: &str) -> Option<String> {
+    let nn = norm(note);
+    let n = nn.trim();
+    if n.is_empty() {
+        return None;
+    }
+    if !regexes::INTENT_LINE_PHRASES.iter().any(|p| n.contains(p)) {
+        return None;
+    }
+    // لام التعليل في أول السطر («لتفريج الكرب»)
+    let body = n.strip_prefix('ل').unwrap_or(n).trim().to_string();
+    if body.is_empty() || !note_is_only_intentions(&body) {
+        return None;
+    }
+    if let Some((intent, _)) = note_intention(&body) {
+        let t = intent.trim().to_string();
+        if !t.is_empty() {
+            return Some(t);
+        }
+    }
+    None
+}
+
 pub fn resolve_intention(
     groups: &[String],
     flags: &mut Vec<String>,
