@@ -2864,69 +2864,12 @@ function renderApproveMessages() {
     // تعديل نص الرسالة: نفس صندوق الكتابة اللي بيظهر لما التحليل يفشل،
     // وبقى بيشتغل على الكارت العادي كمان — الحفظ بيعيد تحليل النص.
     if (m.editing) {
-      // تعديل الكارت في مكانه: الترويسة (الوكيل + «بالتعاون مع») وأسماء المتبرعين
-      // والملاحظات كلها خانات قابلة للتعديل، بنفس قوايم تبويب «إضافة».
-      if (!m.failed && m.rec) {
-        const rec0 = m.rec;
-        const donors = Array.isArray(rec0.donors) ? rec0.donors : [];
-        const one = donors.length <= 1;
-        const donorFields = donors.map((d, k) => {
-          const label = one ? 'اسم المتبرع' : 'المتبرع ' + arabicNumeral(k + 1);
-          const companion = String(d.companion || '').trim()
-            ? `
-          <label class="field">
-            <span>المرافق</span>
-            <input data-f="companion" data-i="${k}" value="${escapeHtml(d.companion || '')}" />
-          </label>`
-            : '';
-          return `
-          <label class="field">
-            <span>${label}</span>
-            <input data-f="donor" data-i="${k}" value="${escapeHtml(d.name || '')}" />
-          </label>${companion}`;
-        }).join('');
-        card.innerHTML = `
-          <div class="msg-head">
-            <div class="msg-who"><span class="msg-serial">${i + 1}</span><span class="muted small">تعديل السجل</span></div>
-            <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
-          </div>
-          <div class="field-row">
-            <label class="field">
-              <span>الوكيل</span>
-              <input data-f="category" data-list="categories" value="${escapeHtml(rec0.category || '')}" placeholder="اسم الوكيل أو الجهة" />
-            </label>
-            <label class="field">
-              <span>بالتعاون مع</span>
-              <input data-f="coop" data-list="coops" value="${escapeHtml(rec0.coop || '')}" placeholder="اختياري" />
-            </label>
-          </div>
-          <p class="msg-title-line">${escapeHtml(recordTitleSentence(rec0))}</p>
-          ${donorFields}
-          <label class="field">
-            <span>الملاحظات</span>
-            <textarea data-f="notes" rows="3" placeholder="أي تفاصيل إضافية…">${escapeHtml(notesLines(rec0).join('\n'))}</textarea>
-          </label>
-          <div class="msg-actions solo">
-            <span class="msg-actions-btns">
-              <button class="primary small" data-act="save">حفظ</button>
-              <button class="secondary small" data-act="cancel">إلغاء</button>
-            </span>
-          </div>`;
-        card.querySelector('[data-act="save"]').addEventListener('click', () => saveEditedCard(m, card));
-        card.querySelector('[data-act="cancel"]').addEventListener('click', () => {
-          m.editing = false;
-          renderApprove();
-        });
-        grid.appendChild(card);
-        return;
-      }
-      // رسالة فشل التحليل: مفيش سجل يتعدّل، فالتعديل على النص الخام زي الأول
       card.innerHTML = `
         <div class="msg-head">
           <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}</div>
           <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
         </div>
-        <p class="msg-fail">فشل التحليل${whyPart}</p>
+        ${m.failed ? `<p class="msg-fail">فشل التحليل${whyPart}</p>` : ''}
         <textarea class="msg-edit" rows="7"></textarea>
         <div class="msg-actions solo">
           <span class="msg-actions-btns">
@@ -3271,47 +3214,6 @@ async function saveEditedMessage(msg) {
   }
   renderApprove();
 }
-// حفظ تعديل الكارت من خاناته: الترويسة والمتبرعين والملاحظات بتتكتب في السجل
-// مباشرة (مفيش إعادة تحليل)، وسطور العرض بتتبني تاني من الكور.
-async function saveEditedCard(msg, card) {
-  const prev = msg.rec || {};
-  const read = (sel) => {
-    const n = card.querySelector(sel);
-    return n ? String(n.value === undefined || n.value === null ? '' : n.value).trim() : '';
-  };
-  const rec = JSON.parse(JSON.stringify(prev));
-  rec.category = read('[data-f="category"]');
-  rec.coop = read('[data-f="coop"]');
-  const donors = Array.isArray(rec.donors) ? rec.donors : [];
-  card.querySelectorAll('[data-f="donor"]').forEach((inp) => {
-    const k = Number(inp.getAttribute('data-i'));
-    if (donors[k]) donors[k].name = String(inp.value || '').trim();
-  });
-  card.querySelectorAll('[data-f="companion"]').forEach((inp) => {
-    const k = Number(inp.getAttribute('data-i'));
-    if (donors[k]) donors[k].companion = String(inp.value || '').trim();
-  });
-  const notes = read('[data-f="notes"]');
-  rec.body_text = notes;
-  rec.notes = notes ? notes.split('\n').map((x) => x.trim()).filter(Boolean) : [];
-  let fresh = rec;
-  if (!demo) {
-    try {
-      fresh = await tauri.invoke('refresh_record_lines', { record: rec });
-    } catch (err) {
-      console.error('refresh_record_lines', err);
-      fresh = rec;
-    }
-  }
-  msg.rec = fresh;
-  msg.recs = [fresh];
-  msg.coop = fresh.coop || '';
-  msg.editing = false;
-  msg.draft = undefined;
-  renderApprove();
-  toast('تم تعديل السجل. يمكنك اعتماده الآن.');
-}
-
 const WEEKDAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 // اسم اليوم + التاريخ الرقمي d/m/yyyy
