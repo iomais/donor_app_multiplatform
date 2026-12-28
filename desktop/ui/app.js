@@ -2870,7 +2870,7 @@ function renderApproveMessages() {
           <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
         </div>
         ${m.failed ? `<p class="msg-fail">فشل التحليل${whyPart}</p>` : ''}
-        <textarea class="msg-edit" rows="7"></textarea>
+        <textarea class="msg-edit" rows="9"></textarea>
         <div class="msg-actions solo">
           <span class="msg-actions-btns">
             <button class="primary small" data-act="save">حفظ</button>
@@ -2878,9 +2878,7 @@ function renderApproveMessages() {
           </span>
         </div>`;
       const ta = card.querySelector('.msg-edit');
-      ta.value = (m.draft !== undefined
-        ? m.draft
-        : (m.raw !== undefined ? m.raw : m.text)) || '';
+      ta.value = (m.draft !== undefined ? m.draft : editTextOf(m)) || '';
       ta.addEventListener('input', () => { m.draft = ta.value; });
       card.querySelector('[data-act="save"]').addEventListener('click', () => saveEditedMessage(m));
       card.querySelector('[data-act="cancel"]').addEventListener('click', () => {
@@ -2935,8 +2933,8 @@ function renderApproveMessages() {
     card.querySelector('[data-act="approve"]').addEventListener('click', () => approveMessage(m));
     card.querySelector('[data-act="edit"]').addEventListener('click', () => {
       m.editing = true;
-      // نص الرسالة الأصلي زي ما وصل، مش النص المحلَّل اللي على الكارت
-      m.draft = (m.raw !== undefined ? m.raw : m.text) || '';
+      // الترويسة (الوكيل + المتعاون) بقت جزء من النص اللي بيتعدل
+      m.draft = editTextOf(m);
       renderApprove();
     });
     card.querySelector('[data-act="delete"]').addEventListener('click', () => deleteMessage(m));
@@ -3128,6 +3126,20 @@ function deleteMessage(msg) {
 // ونعيد تقسيمها لكروت (مش جزء واحد).
 // نص العلم اللي الكور بيحطه للسجل اللي مافيهوش ترويسة وكيل
 const NO_AGENT_FLAG = 'مفيش ترويسة وكيل في الرسالة';
+
+// نص وضع التعديل: ترويسة السجل (الوكيل + «بالتعاون مع») وبعدها سطور السجل نفسها،
+// عشان يعدّل الوكيل والمتعاون كنص، والحفظ يعيد التحليل فيقراهم من النص.
+function editTextOf(msg) {
+  const rec = msg.rec || {};
+  const lines = [];
+  const cat = String(rec.category || '').trim();
+  if (cat) lines.push(cat);
+  const coop = String(rec.coop || '').trim();
+  if (coop) lines.push('بالتعاون مع: ' + coop);
+  const body = String(msg.raw !== undefined ? msg.raw : (msg.text || '')).trim();
+  if (body) lines.push(body);
+  return lines.join('\n');
+}
 
 async function saveEditedMessage(msg) {
   const text = (msg.draft !== undefined ? msg.draft : msg.text) || '';
