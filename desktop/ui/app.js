@@ -2864,23 +2864,12 @@ function renderApproveMessages() {
     // تعديل نص الرسالة: نفس صندوق الكتابة اللي بيظهر لما التحليل يفشل،
     // وبقى بيشتغل على الكارت العادي كمان — الحفظ بيعيد تحليل النص.
     if (m.editing) {
-      // وضع التعديل بيعرض السجل كامل (الوكيل، «بالتعاون مع»، سطر اللقب، المتبرعين،
-      // الملاحظات، أسباب المراجعة) وتحته صندوق النص اللي بيتعدل. النص اللي بيتفتح
-      // هو سطور السجل بس (rec.source) — من غير العرض ده الوكيل والمتعاون بيبقوا
-      // مستخبيين وهو بيكتب، والكارت بيرجع من غيرهم لو الحفظ ضيّعهم.
-      const shown = m.rec || {};
       card.innerHTML = `
         <div class="msg-head">
           <div class="msg-who"><span class="msg-serial">${i + 1}</span>${agentPart}</div>
           <span class="muted small msg-stamp">${escapeHtml(msgStamp(m.time))}</span>
         </div>
-        ${m.failed ? `<p class="msg-fail">فشل التحليل${whyPart}</p>` : `
-        ${coopLine(shown)}
-        <p class="msg-title-line">${escapeHtml(recordTitleSentence(shown))}</p>
-        ${donorsBlock(shown)}
-        ${notesBlock(shown)}
-        ${reviewBlock(shown)}`}
-        <p class="muted small msg-edit-note">اللي فوق هو السجل الحالي (الوكيل والمتعاون واللقب والمتبرعين والملاحظات) — النص اللي تحت بيتحلّل من جديد عند الحفظ.</p>
+        ${m.failed ? `<p class="msg-fail">فشل التحليل${whyPart}</p>` : ''}
         <textarea class="msg-edit" rows="7"></textarea>
         <div class="msg-actions solo">
           <span class="msg-actions-btns">
@@ -2898,15 +2887,6 @@ function renderApproveMessages() {
         m.editing = false;
         m.draft = undefined;
         renderApprove();
-      });
-      // مفاتيح النوع بتشتغل في وضع التعديل كمان، والنص اللي بيكتبه بيفضل زي ما هو
-      card.querySelectorAll('.msg-gender').forEach((box) => {
-        box.addEventListener('click', (e) => {
-          const btn = e.target.closest('button[data-g]');
-          if (!btn) return;
-          e.stopPropagation();
-          setDonorGender(m, Number(box.getAttribute('data-donor')), btn.getAttribute('data-g'));
-        });
       });
       grid.appendChild(card);
       return;
