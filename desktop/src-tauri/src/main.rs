@@ -829,8 +829,11 @@ async fn site_print_download(
     };
     let path = dir.join(format!("ذبائح_{}.pdf", stamp_compact()));
     std::fs::write(&path, &bytes).map_err(|e| format!("تعذر حفظ ملف الطباعة: {e}"))?;
+    let path_text = path.to_string_lossy().to_string();
+    // زي زر «إنشاء PDF» بالظبط: بعد الحفظ بنفتح الملف في المتصفح/البرنامج الافتراضي
+    open_path(&path_text);
     Ok(json!({
-        "path": path.to_string_lossy().to_string(),
+        "path": path_text,
         "count": count,
         "pdf": true,
         "preview_url": url,
