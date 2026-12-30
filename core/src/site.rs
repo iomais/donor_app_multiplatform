@@ -15,6 +15,10 @@ use serde_json::{json, Value};
 pub const SITE: &str = "https://app.ommah-waheda.org";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
+/// مقدمة سبب الفشل لما الموقع يرفض الاتصال من الشبكة (403/429).
+/// سطح المكتب بيحوّلها لعلامة `blocked` في الواجهة عشان يوقف الدفعة.
+pub const NET_BLOCKED: &str = "NET_BLOCKED:";
+
 /// خريطة الفئة اللي في البايثون.
 const CATEGORY_MAP: &[(&str, &str)] = &[("مؤسسة أمة_واحدة", "ذبائح امه واحده")];
 
@@ -26,6 +30,8 @@ pub struct Resp {
     pub body: Vec<u8>,
     pub content_type: String,
     pub disposition: String,
+    /// هيدر `server` — بيظهر في لوج الفشل عشان نعرف مين اللي رد (الاستضافة/فايروول).
+    pub server: String,
 }
 
 impl Resp {
@@ -37,6 +43,19 @@ impl Resp {
     }
     pub fn is_create(&self) -> bool {
         self.final_url.contains("/sacrifices/create")
+    }
+
+    /// وصف قصير للفشل: الحالة + السيرفر + أول 300 حرف من الرد.
+    pub fn failure_detail(&self) -> String {
+        let body = self.text();
+        let flat: String = body.split_whitespace().collect::<Vec<_>>().join(" ");
+        let snippet: String = flat.chars().take(300).collect();
+        let who = if self.server.is_empty() {
+            String::new()
+        } else {
+            format!(" · server: {}", self.server)
+        };
+        format!("HTTP {}{} — {}", self.status, who, snippet)
     }
 }
 
@@ -90,6 +109,9 @@ pub struct SiteClient {
     purpose_map: BTreeMap<String, Option<String>>,
     pub default_code: String,
     pub logged_in: bool,
+    /// آخر خطأ دخول. موجود = محاولة الدخول اتجرّبت في الدفعة دي وفضلت تفشل،
+    /// فمفيش داعي نكررها مع كل سجل (ده اللي بيغذي حجب الـIP على الاستضافة).
+    login_error: Option<String>,
     /// مولّد الكود لو السجل جاي من غير كود (نفس make_code بتاع البايثون).
     code_gen: Option<Arc<dyn Fn(&Value) -> String + Send + Sync>>,
     cancel: Arc<AtomicBool>,
@@ -112,6 +134,7 @@ impl SiteClient {
             purpose_map: crate::lists::site_map_defaults(crate::lists::SITE_PURPOSES),
             default_code: String::new(),
             logged_in: false,
+            login_error: None,
             code_gen: None,
             cancel: Arc::new(AtomicBool::new(false)),
             agent: ureq::AgentBuilder::new().redirects(0).build(),
@@ -212,11 +235,37 @@ impl SiteClient {
     }
 
     /// الجلسة المحفوظة لسه مقبولة من الموقع؟ (طلب خفيف على صفحة السجلات)
+    /// ملاحظة: خطأ شبكة أو رفض 403/429 مش معناه إن الجلسة بطلت — بنسيبها زي ما هي
+    /// عشان ما نمسحش جلسة المستخدم بسبب حجب مؤقت.
     pub fn session_alive(&mut self) -> bool {
         match self.get(&format!("{SITE}/sacrifices")) {
-            Ok(r) => !r.is_login() && r.status < 400,
-            Err(_) => false,
+            Ok(r) => !r.is_login() && (r.status < 400 || matches!(r.status, 403 | 429)),
+            Err(_) => true,
         }
+    }
+
+    /// تركيب كوكيز جاهزة (جاية من بروفايل المتصفح بعد ما المستخدم يعدّي التحقق).
+    /// بيحدّث XSRF كمان، فالدخول بالـAPI يبقى شغال من غير متصفح.
+    pub fn set_cookies(&mut self, pairs: Vec<(String, String)>) {
+        for (k, v) in pairs {
+            if k.trim().is_empty() || v.is_empty() {
+                continue;
+            }
+            self.cookies.insert(k, v);
+        }
+        if let Some(v) = self.cookies.get("XSRF-TOKEN").cloned() {
+            let tok = url_decode(&v).trim().to_string();
+            if !tok.is_empty() {
+                self.xsrf = tok;
+            }
+        }
+        self.logged_in = true;
+        self.login_error = None;
+    }
+
+    /// بداية دفعة جديدة: بنسمح بمحاولة دخول واحدة تانية.
+    pub fn reset_login(&mut self) {
+        self.login_error = None;
     }
 
     /// مسح الجلسة من الذاكرة (إلغاء الاتصال).
@@ -310,29 +359,31 @@ impl SiteClient {
                 Some((ctype, text)) => req.set("Content-Type", &ctype).send_string(&text),
                 None => req.call(),
             };
-            let (status, location, ctype, disposition, cookies, body_bytes) = match result {
+            let (status, location, ctype, disposition, server, cookies, body_bytes) = match result {
                 Ok(r) => {
                     let status = r.status();
                     let location = r.header("location").map(|s| s.to_string());
                     let ctype = r.header("content-type").unwrap_or("").to_string();
                     let disposition = r.header("content-disposition").unwrap_or("").to_string();
+                    let server = r.header("server").unwrap_or("").to_string();
                     let cookies: Vec<String> =
                         r.all("set-cookie").iter().map(|s| s.to_string()).collect();
                     let mut buf: Vec<u8> = Vec::new();
                     r.into_reader()
                         .read_to_end(&mut buf)
                         .map_err(|e| format!("تعذر قراءة رد الموقع: {e}"))?;
-                    (status, location, ctype, disposition, cookies, buf)
+                    (status, location, ctype, disposition, server, cookies, buf)
                 }
                 Err(ureq::Error::Status(status, r)) => {
                     let location = r.header("location").map(|s| s.to_string());
                     let ctype = r.header("content-type").unwrap_or("").to_string();
                     let disposition = r.header("content-disposition").unwrap_or("").to_string();
+                    let server = r.header("server").unwrap_or("").to_string();
                     let cookies: Vec<String> =
                         r.all("set-cookie").iter().map(|s| s.to_string()).collect();
                     let mut buf: Vec<u8> = Vec::new();
                     let _ = r.into_reader().read_to_end(&mut buf);
-                    (status, location, ctype, disposition, cookies, buf)
+                    (status, location, ctype, disposition, server, cookies, buf)
                 }
                 Err(e) => return Err(format!("تعذر الاتصال بالموقع: {e}")),
             };
@@ -355,6 +406,7 @@ impl SiteClient {
                 body: body_bytes,
                 content_type: ctype,
                 disposition,
+                server,
             });
         }
         Err("أعاد الموقع تحويلات كثيرة.".to_string())
@@ -406,7 +458,7 @@ impl SiteClient {
         if res.is_login() || res.status == 419 {
             // زي _load_form_metadata: يعيد الدخول ويجرب مرة تانية
             self.logged_in = false;
-            self.login()?;
+            self.ensure_login()?;
             res = self.get(&format!("{SITE}/sacrifices/create"))?;
             if res.is_login() {
                 self.logged_in = false;
@@ -414,7 +466,7 @@ impl SiteClient {
             }
         }
         if res.status >= 400 {
-            return Err(format!("صفحة الإنشاء رجّعت {}.", res.status));
+            return Err(self.http_fail("صفحة الإنشاء", &res));
         }
         let html = res.text();
         let token = self.page_token(&html);
@@ -443,12 +495,12 @@ impl SiteClient {
     /// بترجع {"types": {اسم: رقم}, "purposes": {اسم: رقم}} زي ما الموقع بيعرضها دلوقتي.
     pub fn fetch_site_options(&mut self) -> Result<Value, String> {
         if !self.logged_in {
-            self.login()?;
+            self.ensure_login()?;
         }
         let mut res = self.get(&format!("{SITE}/sacrifices/create"))?;
         if res.is_login() || res.status == 419 {
             self.logged_in = false;
-            self.login()?;
+            self.ensure_login()?;
             res = self.get(&format!("{SITE}/sacrifices/create"))?;
             if res.is_login() {
                 self.logged_in = false;
@@ -456,7 +508,7 @@ impl SiteClient {
             }
         }
         if res.status >= 400 {
-            return Err(format!("صفحة الإنشاء رجّعت {}.", res.status));
+            return Err(self.http_fail("صفحة الإنشاء", &res));
         }
         let html = res.text();
         let types = select_options(&html, "type");
@@ -601,14 +653,19 @@ impl SiteClient {
     pub fn login(&mut self) -> Result<(), String> {
         let page = self.get(&format!("{SITE}/login"))?;
         if page.status >= 400 {
-            return Err(format!("صفحة الدخول رجّعت {}.", page.status));
+            let msg = self.http_fail("صفحة الدخول", &page);
+            self.login_error = Some(msg.clone());
+            return Err(msg);
         }
         let token = self.page_token(&page.text());
         if !token.is_empty() {
             self.csrf = token;
         }
         let mut saw_password_error = false;
-        for field in ["email", "username", "login"] {
+        // اسم الحقل واحد بس: الموقع بيقرا `email` (اتأكد من رد الموقع نفسه).
+        // تجربة أسماء حقول تانية كانت بتزوّد محاولات الدخول الفاشلة
+        // (ورا حجب الـIP على الاستضافة).
+        for field in ["email"] {
             if self.cancelled() {
                 return Err("توقف.".to_string());
             }
@@ -639,6 +696,7 @@ impl SiteClient {
                     continue;
                 }
                 self.logged_in = true;
+                self.login_error = None;
                 // زي البايثون: الدخول بينجح من غير قراءة صفحة الإنشاء.
                 // قراءة الخرايط هنا للراحة بس، وفشلها مش فشل دخول.
                 let _ = self.load_create_page();
@@ -646,9 +704,13 @@ impl SiteClient {
             }
         }
         if saw_password_error {
-            Err("كلمة المرور غير مقبولة، راجع بيانات الدخول في الإعدادات.".to_string())
+            let msg = "كلمة المرور غير مقبولة، راجع بيانات الدخول في الإعدادات.".to_string();
+            self.login_error = Some(msg.clone());
+            Err(msg)
         } else {
-            Err("تعذر تسجيل الدخول: تحقق من اسم المستخدم وكلمة المرور.".to_string())
+            let msg = "تعذر تسجيل الدخول: تحقق من اسم المستخدم وكلمة المرور.".to_string();
+            self.login_error = Some(msg.clone());
+            Err(msg)
         }
     }
 
@@ -656,7 +718,25 @@ impl SiteClient {
         if self.logged_in {
             return Ok(());
         }
+        // محاولة دخول واحدة لكل دفعة: لو فشلت مرة، بنرجع نفس السبب
+        // بدل ما نعيد الطلب مع كل سجل.
+        if let Some(e) = self.login_error.clone() {
+            return Err(e);
+        }
         self.login()
+    }
+
+    /// سبب فشل طلب: بيميّز رفض الشبكة (403/429) عشان الواجهة توقف الدفعة.
+    fn http_fail(&self, what: &str, res: &Resp) -> String {
+        let detail = res.failure_detail();
+        if matches!(res.status, 403 | 429) {
+            format!(
+                "{NET_BLOCKED}{what} رجّعت {} — الموقع رافض الاتصال من الشبكة دي. عدّي التحقق من «حساب الموقع» في الإعدادات، أو جرّب شبكة تانية، أو كلّم مسؤول الموقع. ({detail})",
+                res.status
+            )
+        } else {
+            format!("{what} رجّعت {}. ({detail})", res.status)
+        }
     }
 
     /// الخرايط اللي اتقرت من صفحة الإنشاء (للعرض في الواجهة).
@@ -719,7 +799,7 @@ impl SiteClient {
             if res.status == 419 {
                 self.logged_in = false;
                 last = "الموقع يرفض قبول الجلسة (419).".to_string();
-                let _ = self.login();
+                let _ = self.ensure_login();
                 continue;
             }
             if res.status == 422 {
@@ -733,7 +813,7 @@ impl SiteClient {
             if res.is_login() {
                 self.logged_in = false;
                 last = "الجلسة انتهت أثناء الرفع.".to_string();
-                let _ = self.login();
+                let _ = self.ensure_login();
                 continue;
             }
             let body = res.text();
@@ -750,7 +830,7 @@ impl SiteClient {
                     reason: String::new(),
                 };
             }
-            return fail(format!("السيرفر أعاد حالة ({}).", res.status));
+            return fail(self.http_fail("الرفع", &res));
         }
         if last.is_empty() {
             fail("الموقع يرفض قبول الجلسة (419).".to_string())

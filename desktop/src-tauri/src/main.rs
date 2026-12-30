@@ -443,6 +443,34 @@ async fn site_login(
     Ok(json!({ "ok": true }))
 }
 
+/// بداية دفعة رفع: محاولة دخول واحدة جديدة مسموحة (بدل ما نكررها لكل سجل).
+#[tauri::command]
+async fn site_begin_batch(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
+    site.begin_batch()?;
+    Ok(json!({ "ok": true }))
+}
+
+/// يفتح متصفح ظاهر مرة واحدة عشان المستخدم يعدّي تحقق الموقع بإيده،
+/// وبعدها بينقل كوكيز الجلسة لبروفايل الـAPI (site_session.json)
+/// فالرفع بالـAPI يبقى شغال من غير متصفح.
+#[tauri::command]
+async fn site_verify_browser(
+    site: tauri::State<'_, site::SiteState>,
+    br: tauri::State<'_, std::sync::Arc<browser::BrowserState>>,
+    user: String,
+    pass: String,
+) -> Result<Value, String> {
+    let arc = br.inner().clone();
+    let (u, p) = (user.clone(), pass.clone());
+    let cookies = tauri::async_runtime::spawn_blocking(move || {
+        arc.verify_and_collect(&u, &p, 240)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let count = site.adopt_cookies(&user, &pass, cookies).await?;
+    Ok(json!({ "ok": true, "cookies": count }))
+}
+
 /// حالة الاتصال بالموقع من الجلسة المحفوظة (من غير ما يطلب دخول تاني).
 #[tauri::command]
 async fn site_session(site: tauri::State<'_, site::SiteState>) -> Result<Value, String> {
@@ -603,12 +631,16 @@ async fn site_upload_one(
             Err(e) => {
                 // مفيش تسجيل دخول: الواجهة بتوقف الرفع كله وتوري خانات الدخول
                 let needs_login = e.starts_with("NEEDS_LOGIN:");
+                // الموقع رافض الشبكة (403/429): الواجهة بتوقف الدفعة كلها
+                let blocked = e.starts_with(donor_core::site::NET_BLOCKED);
                 let reason = if needs_login {
                     e["NEEDS_LOGIN:".len()..].trim().to_string()
+                } else if blocked {
+                    e[donor_core::site::NET_BLOCKED.len()..].trim().to_string()
                 } else {
                     e
                 };
-                Ok(json!({ "ok": false, "reason": reason, "needs_login": needs_login }))
+                Ok(json!({ "ok": false, "reason": reason, "needs_login": needs_login, "blocked": blocked }))
             }
         };
     }
@@ -617,7 +649,15 @@ async fn site_upload_one(
     }
     match site.upload_one(&record, &user, &pass).await {
         Ok(code) => Ok(json!({ "ok": true, "code": code })),
-        Err(e) => Ok(json!({ "ok": false, "reason": e })),
+        Err(e) => Ok(site_error_json(e)),
+    }
+}
+
+/// خطأ الموقع في شكل الواجهة: `blocked` لما الموقع يرفض الاتصال من الشبكة (403/429).
+fn site_error_json(e: String) -> Value {
+    match e.strip_prefix(donor_core::site::NET_BLOCKED) {
+        Some(rest) => json!({ "ok": false, "reason": rest.trim(), "blocked": true }),
+        None => json!({ "ok": false, "reason": e }),
     }
 }
 
@@ -1029,6 +1069,8 @@ fn main() {
             record_card,
             refresh_record_lines,
             site_login,
+            site_begin_batch,
+            site_verify_browser,
             site_session,
             site_logout,
             site_options,

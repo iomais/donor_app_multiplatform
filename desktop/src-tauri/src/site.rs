@@ -156,6 +156,39 @@ impl SiteState {
         .await
     }
 
+    /// تركيب كوكيز جلسة جاية من بروفايل المتصفح (بعد ما المستخدم يعدّي التحقق).
+    /// بتتحفظ في site_session.json زي الدخول العادي، فالرفع بالـAPI يبقى شغال
+    /// من غير متصفح ومن غير تحقق تاني.
+    pub async fn adopt_cookies(
+        &self,
+        user: &str,
+        pass: &str,
+        cookies: Vec<(String, String)>,
+    ) -> Result<usize, String> {
+        let dir = self.dir.clone();
+        let count = cookies.len();
+        self.run(user, pass, move |client| {
+            client.set_cookies(cookies);
+            if !client.session_alive() {
+                return Err("الكوكيز اتقرأت لكن الموقع لسه بيرجّع صفحة الدخول — جرّب التحقق تاني."
+                    .to_string());
+            }
+            write_session(&dir, &client.session_snapshot());
+            Ok(count)
+        })
+        .await
+    }
+
+    /// بداية دفعة رفع جديدة: بنسمح بمحاولة دخول واحدة جديدة بدل ما نحبس
+    /// خطأ الدفعة اللي فاتت.
+    pub fn begin_batch(&self) -> Result<(), String> {
+        let mut guard = self.session.lock().map_err(|e| e.to_string())?;
+        if let Some(c) = guard.client.as_mut() {
+            c.reset_login();
+        }
+        Ok(())
+    }
+
     /// استرجاع الجلسة المحفوظة عند فتح التطبيق. بيرجّع true لو لسه شغالة.
     pub async fn restore(&self) -> Result<bool, String> {
         let snap = match read_session(&self.dir) {

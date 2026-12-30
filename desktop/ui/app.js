@@ -3779,6 +3779,35 @@ async function siteLogin() {
   }
 }
 
+// عدّي تحقق الموقع مرة واحدة: بيفتح متصفح ظاهر، المستخدم يعدّي التحقق بإيده،
+// وبعدها بنسجّل الدخول وننقل كوكيز الجلسة لبروفايل الـAPI.
+async function siteVerify() {
+  const { user, pass } = siteCreds();
+  if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة المرور أولًا.', true);
+  const st = el('site-verify-state');
+  if (demo) {
+    if (st) st.textContent = 'وضع المعاينة: لا يوجد اتصال بالموقع.';
+    return;
+  }
+  state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass, site_signed_out: false });
+  if (st) st.textContent = 'اتفتح متصفح — عدّي التحقق فيه، وبعدها هنسجّل الدخول لوحدنا…';
+  toast('اتفتح نافذة المتصفح — عدّي التحقق فيها.');
+  try {
+    await tauri.invoke('save_options', { options: state.options });
+    const res = await tauri.invoke('site_verify_browser', { user, pass });
+    siteSignedOut = false;
+    setSiteConnected(true);
+    if (st) st.textContent = 'تم. الجلسة اتحفظت (' + ((res && res.cookies) || 0) + ' كوكي).';
+    uploadLog('تم التحقق وحفظ جلسة الموقع — الرفع بالـAPI شغال دلوقتي.', 'ok');
+    toast('تم التحقق وحفظ الجلسة.');
+    try { await tauri.invoke('site_browser_stop'); } catch (e) { /* المتصفح ممكن يكون مقفول */ }
+  } catch (err) {
+    if (st) st.textContent = 'فشل: ' + err;
+    uploadLog('التحقق فشل: ' + err, 'bad');
+    toast('التحقق فشل: ' + err, true);
+  }
+}
+
 // حساب الموقع: اللي مكتوب في تاب الرفع الأول، وبعده اللي في الإعدادات
 function uploadCreds() {
   const opts = state.options || {};
@@ -3864,6 +3893,8 @@ async function uploadStart() {
   upload.running = true;
   upload.stop = false;
   if (!demo) { try { await tauri.invoke('site_cancel', { cancel: false }); } catch (e) { /* ignore */ } }
+  // دفعة جديدة: محاولة دخول واحدة جديدة مسموحة (مش خطأ الدفعة اللي فاتت)
+  if (!demo) { try { await tauri.invoke('site_begin_batch'); } catch (e) { /* ignore */ } }
   uploadRefreshButtons();
   const eng = uploadEngine();
   uploadLog('=== بدء رفع ' + list.length + ' سجل ===');
@@ -3873,6 +3904,7 @@ async function uploadStart() {
   let bad = 0;
   let stoppedAfter = 0;
   let needLogin = false;
+  let blockedNet = false;
   for (const rec of list) {
     if (upload.stop) {
       uploadLog('توقف بناءً على طلبك عند ' + done + ' من ' + list.length + '.', 'dim');
@@ -3935,6 +3967,8 @@ async function uploadStart() {
         uploadSiteDetail(res, rec);
         // الباسورد اترفض؟ نرجّع فورم الدخول في شاشة الحساب
         if (res && /كلمة المرور غير مقبولة/.test(String(res.reason || ''))) setSiteConnected(false);
+        // الموقع رافض الاتصال من الشبكة (403): بنوقف الدفعة كلها من أول مرة
+        if (res && res.blocked) { blockedNet = true; break; }
         // مفيش تسجيل دخول: بنوقف الرفع كله من أول محاولة بدل ما نلف على السجلات
         if (res && res.needs_login) { needLogin = true; break; }
       }
@@ -3949,6 +3983,13 @@ async function uploadStart() {
     try { await tauri.invoke('site_browser_stop'); } catch (e) { /* المتصفح ممكن يكون مقفول */ }
   }
   uploadRefreshButtons();
+  if (blockedNet) {
+    el('upload-progress').textContent = 'متوقف: الموقع رافض الاتصال من الشبكة دي.';
+    renderUpload();
+    uploadLog('=== توقف الرفع: الموقع رافض الاتصال من الشبكة دي (403) ===', 'bad');
+    uploadLog('الحل: عدّي التحقق من «الإعدادات ← الحساب» (زر «تخطي التحقق»)، أو جرّب شبكة تانية، أو كلّم مسؤول الموقع.', 'dim');
+    return toast('الموقع رافض الاتصال من الشبكة دي — عدّي التحقق أو جرّب شبكة تانية أو كلّم مسؤول الموقع.', true);
+  }
   if (needLogin) {
     uploadNeedLogin();
     el('upload-progress').textContent = 'متوقف: يتطلب تسجيل الدخول.';
@@ -5069,6 +5110,7 @@ function wireEvents() {
   el('btn-upload-pdf').addEventListener('click', uploadCreatePdf);
   el('btn-site-login').addEventListener('click', siteLogin);
   el('btn-site-logout').addEventListener('click', siteLogout);
+  if (el('btn-site-verify')) el('btn-site-verify').addEventListener('click', siteVerify);
   el('btn-upload-login').addEventListener('click', uploadLogin);
   el('btn-upload-log-clear').addEventListener('click', uploadClearLog);
   el('use-api').addEventListener('change', uploadSyncChecks);

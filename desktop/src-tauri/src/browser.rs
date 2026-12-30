@@ -104,6 +104,36 @@ impl BrowserState {
             if headless { "في الخلفية" } else { "ظاهر" }))
     }
 
+    /// يفتح متصفح ظاهر مرة واحدة عشان المستخدم يعدّي تحقق الموقع بإيده،
+    /// وبعدها بيسجّل الدخول ويرجّع كوكيز الموقع عشان تتحفظ للـAPI.
+    /// البروفايل ثابت في مجلد بيانات التطبيق، فالتحقق بيتحفظ فيه
+    /// والمرات الجاية بتعدّي لوحدها.
+    pub fn verify_and_collect(
+        &self,
+        user: &str,
+        pass: &str,
+        timeout_secs: u64,
+    ) -> Result<Vec<(String, String)>, String> {
+        let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
+        if let Some(mut old) = guard.take() {
+            old.shutdown();
+        }
+        let profile = self.dir.join("browser-profile");
+        let mut b = Browser::launch_at(false, Some(profile))?;
+        b.navigate(&format!("{}/login", site()))?;
+        // هنا المستخدم بيعدّي التحقق بإيده في النافذة الظاهرة.
+        b.wait_password_form(timeout_secs)?;
+        // الدخول بعد التحقق: لو فشل (مثلًا المستخدم دخل بنفسه) بنكمل بالكوكيز.
+        let _ = b.login(user, pass);
+        let cookies = b.site_cookies()?;
+        if cookies.is_empty() {
+            let _ = b.shutdown();
+            return Err("لم أجد كوكيز جلسة بعد التحقق — جرّب تاني.".to_string());
+        }
+        *guard = Some(b);
+        Ok(cookies)
+    }
+
     /// يفتح معاينة ذبائح اليوم على الموقع بالمتصفح ويرجّع عددهم.
     pub fn open_preview(&self, codes: &[String]) -> Result<(String, usize), String> {
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
@@ -313,7 +343,34 @@ impl Browser {
     }
 
     /// تنفيذ JS في الصفحة وترجيع القيمة كـ JSON.
+    /// لو الصفحة كانت بتتنقل وقت التنفيذ («Inspected target navigated or closed»)،
+    /// بنستنى تحميلها ونجرب مرة واحدة كمان بدل ما السجل يفشل.
     fn eval(&mut self, script: &str) -> Result<Value, String> {
+        match self.eval_once(script) {
+            Ok(v) => Ok(v),
+            Err(e) if e.contains("navigated or closed") => {
+                self.wait_ready(10);
+                self.eval_once(script)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// استنى لحد ما الصفحة تخلص تحميل (أو الوقت يخلص).
+    fn wait_ready(&mut self, secs: u64) {
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        while Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(300));
+            if let Ok(v) = self.eval_once("document.readyState") {
+                if v.as_str() == Some("complete") {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// تنفيذ JS مرة واحدة من غير أي إعادة محاولة.
+    fn eval_once(&mut self, script: &str) -> Result<Value, String> {
         let res = self.call(
             "Runtime.evaluate",
             json!({ "expression": script, "awaitPromise": true, "returnByValue": true,
@@ -340,13 +397,62 @@ impl Browser {
         let deadline = Instant::now() + Duration::from_secs(45);
         while Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(300));
-            if let Ok(v) = self.eval("document.readyState") {
+            // eval_once مش eval: أثناء التنقل مش عايزين إعادة المحاولة
+            // تستنى الـreadyState عشر ثواني في كل لفة.
+            if let Ok(v) = self.eval_once("document.readyState") {
                 if v.as_str() == Some("complete") {
                     return Ok(());
                 }
             }
         }
         Err(format!("لم تُفتح الصفحة {url} في الوقت المحدد."))
+    }
+
+    /// استنى لحد ما تظهر خانة كلمة المرور في الصفحة الحالية.
+    /// في مسار التحقق: المستخدم بيعدّي تحقق الموقع بإيده في النافذة الظاهرة،
+    /// ولما تظهر خانات الدخول بنكمل لوحدنا.
+    pub fn wait_password_form(&mut self, secs: u64) -> Result<(), String> {
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        while Instant::now() < deadline {
+            if !self.alive() {
+                return Err("المتصفح اتقفل قبل ما التحقق يخلص.".to_string());
+            }
+            if let Ok(v) =
+                self.eval_once("document.querySelector('input[type=password]') ? 'pwd' : 'wait'")
+            {
+                if v.as_str() == Some("pwd") {
+                    return Ok(());
+                }
+            }
+            std::thread::sleep(Duration::from_millis(700));
+        }
+        Err("لم تظهر صفحة الدخول في الوقت المحدد — اقفل المتصفح وجرّب تاني.".to_string())
+    }
+
+    /// كوكيز الموقع من بروفايل المتصفح (بعد التحقق أو الدخول).
+    pub fn site_cookies(&mut self) -> Result<Vec<(String, String)>, String> {
+        let v = match self.call("Storage.getCookies", json!({})) {
+            Ok(v) => v,
+            Err(_) => self.call("Network.getAllCookies", json!({}))?,
+        };
+        let mut out: Vec<(String, String)> = Vec::new();
+        let list = v.get("cookies").and_then(|c| c.as_array()).cloned().unwrap_or_default();
+        for c in list {
+            let domain = c.get("domain").and_then(|d| d.as_str()).unwrap_or("");
+            if !domain.contains("ommah-waheda") {
+                continue;
+            }
+            let name = c.get("name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            let value = c.get("value").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            if name.is_empty() || value.is_empty() {
+                continue;
+            }
+            match out.iter_mut().find(|(n, _)| *n == name) {
+                Some(slot) => slot.1 = value,
+                None => out.push((name, value)),
+            }
+        }
+        Ok(out)
     }
 
     pub fn login(&mut self, user: &str, pass: &str) -> Result<String, String> {
@@ -508,7 +614,51 @@ impl Browser {
             serde_json::to_string(&rec).map_err(|e| e.to_string())?,
             serde_json::to_string(on_behalf).map_err(|e| e.to_string())?
         );
-        let v = self.eval(&script)?;
+        let v = match self.eval(&script) {
+            Ok(v) => v,
+            Err(e) if e.contains("navigated or closed") => {
+                // الصفحة اتنقلت أثناء تعبئة الفورم: ممكن تكون الحفظ اتبعت خلاص.
+                // بنراجع الموقع قبل أي إعادة رفع عشان السجل مايتكررش.
+                let _ = self.install();
+                let code = record
+                    .get("code")
+                    .and_then(|c| c.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if !code.is_empty() {
+                    let want = crate::site::norm_code(&code);
+                    if let Ok(rows) = self.remote_rows() {
+                        if let Some((site_code, _)) = rows
+                            .into_iter()
+                            .find(|(c, _)| crate::site::norm_code(c) == want)
+                        {
+                            if last {
+                                self.before_codes = None;
+                            }
+                            return Ok(json!({
+                                "ok": true,
+                                "settled": true,
+                                "site_code": site_code,
+                                "message": "",
+                            }));
+                        }
+                    }
+                }
+                if let Ok(p) = self.eval("location.pathname") {
+                    if p.as_str().map(|s| s.contains("/login")).unwrap_or(false) {
+                        return Err(
+                            "NEEDS_LOGIN:انتهت الجلسة وطلب الموقع تسجيل الدخول مرة أخرى.".into()
+                        );
+                    }
+                }
+                return Err(
+                    "الصفحة اتنقلت أثناء تعبئة الفورم ولم أجد السجل على الموقع — راجع السجلات على الموقع قبل ما تعيد الرفع."
+                        .into(),
+                );
+            }
+            Err(e) => return Err(e),
+        };
         if v.get("filled").and_then(|b| b.as_bool()) != Some(true) {
             return Ok(v);
         }
