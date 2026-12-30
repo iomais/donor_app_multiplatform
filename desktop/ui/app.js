@@ -5405,13 +5405,13 @@ function wireEvents() {
   // الحقول المقفولة (readonly) — زي خانة «الصك» وخانة مسار الملف وعدد السجلات:
   // ممنوع تحديد النص جواها بالماوس أو باللمس. كروم بيتجاهل user-select على الـinput
   // نفسه، فبنمنع بداية التحديد من أصله. الحقل نفسه بيفضل شغال (الضغط عليه بيلفّ الرقم).
-  const isReadonlyField = (t) => !!t && t.tagName === 'INPUT' && t.readOnly;
+  const isReadonlyField = (t) => !!t && t.tagName === 'INPUT' && t.readOnly && !t.dataset.selectable;
   // التحديد ممكن يبدأ من الـlabel الحاوية مش من الـinput نفسه، فبنغطي الحاوية كمان
   const inReadonlyField = (t) => {
     if (!t || !t.closest) return false;
     if (isReadonlyField(t)) return true;
     const holder = t.closest('.field');
-    return !!(holder && holder.querySelector('input[readonly]'));
+    return !!(holder && holder.querySelector('input[readonly]:not([data-selectable])'));
   };
   ['mousedown', 'selectstart', 'dragstart'].forEach((ev) => {
     document.addEventListener(ev, (e) => {
@@ -5427,7 +5427,7 @@ function wireEvents() {
     const holder = node && (node.nodeType === 1 ? node : node.parentElement);
     if (!holder || !holder.closest) return;
     const field = holder.closest('.field');
-    if (field && field.querySelector('input[readonly]')) sel.removeAllRanges();
+    if (field && field.querySelector('input[readonly]:not([data-selectable])')) sel.removeAllRanges();
   });
 
   // إعادة رصف كروت الرسائل لما عرض الشبكة يتغير (تكبير النافذة أو ظهور التبويب)
