@@ -349,6 +349,46 @@ fn open_path(path: &str) {
     }
 }
 
+/// طابور الاعتماد (رسائل واتس اب اللي مستنية موافقة): بيتحفظ على القرص
+/// عشان ما يضيعش مع قفل البرنامج أو كراش أو قطع كهربا.
+#[tauri::command]
+fn load_listen_feed(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    let dir = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        store.dir().to_path_buf()
+    };
+    let path = dir.join("listen_feed.json");
+    if !path.exists() {
+        return Ok(json!([]));
+    }
+    let raw = std::fs::read_to_string(&path)
+        .map_err(|e| format!("تعذر قراءة طابور الاعتماد: {e}"))?;
+    // ملف تالف أو مش قائمة: بنرجّع طابور فاضي بدل ما نكسر فتح البرنامج،
+    // والملف بيتشال عشان ما يفضلش يتحاول كل مرة.
+    match serde_json::from_str::<Value>(&raw) {
+        Ok(Value::Array(items)) => Ok(Value::Array(items)),
+        _ => {
+            let _ = std::fs::remove_file(&path);
+            Ok(json!([]))
+        }
+    }
+}
+
+#[tauri::command]
+fn save_listen_feed(state: tauri::State<'_, AppState>, feed: Vec<Value>) -> Result<(), String> {
+    let dir = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        store.dir().to_path_buf()
+    };
+    let body = serde_json::to_string_pretty(&Value::Array(feed)).map_err(|e| e.to_string())?;
+    // ملف مؤقت ثم استبدال: الكتابة المقطوعة ما بتضيّعش الطابور القديم.
+    let path = dir.join("listen_feed.json");
+    let tmp = dir.join("listen_feed.json.tmp");
+    std::fs::write(&tmp, body).map_err(|e| format!("تعذر حفظ طابور الاعتماد: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("تعذر حفظ طابور الاعتماد: {e}"))?;
+    Ok(())
+}
+
 /// يفتح مجلد البيانات في مستكشف الملفات (ويندوز) أو مدير الملفات (لينكس).
 #[tauri::command]
 fn open_data_dir(state: tauri::State<'_, AppState>) -> Result<Value, String> {
@@ -1104,6 +1144,8 @@ fn main() {
             site_begin_batch,
             site_verify_browser,
             open_data_dir,
+            load_listen_feed,
+            save_listen_feed,
             site_session,
             site_logout,
             site_options,

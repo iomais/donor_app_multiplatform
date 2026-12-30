@@ -778,6 +778,8 @@ impl SiteClient {
             return fail(e);
         }
         let mut last = String::new();
+        // تجاوز فحص التكرار بيتفعّل بس في المحاولة التانية بعد رفض «مكرر» صريح.
+        let mut allow_duplicate = false;
         for attempt in 1..=2 {
             if self.cancelled() {
                 return fail("توقف.".to_string());
@@ -786,7 +788,7 @@ impl SiteClient {
                 return fail(e);
             }
             let token = self.csrf.clone();
-            let payload = match build_payload(record, &token, self) {
+            let payload = match build_payload(record, &token, self, allow_duplicate) {
                 Ok(p) => p,
                 Err(e) => return fail(e),
             };
@@ -804,6 +806,13 @@ impl SiteClient {
             }
             if res.status == 422 {
                 let msg = create_errors(&res.text());
+                // الموقع رفض السجل لأنه مكرر: بنعيد المحاولة مرة واحدة بتجاوز
+                // فحص التكرار (بدل ما نبعته دايمًا ونفتح باب التكرار).
+                if attempt == 1 && is_duplicate_error(&msg) {
+                    last = msg;
+                    allow_duplicate = true;
+                    continue;
+                }
                 return fail(if msg.is_empty() {
                     "الموقع رفض السجل (422).".to_string()
                 } else {
@@ -822,12 +831,19 @@ impl SiteClient {
                 return fail(errors);
             }
             if matches!(res.status, 200 | 201) {
-                // زي البايثون: الكود اللي اتبعت هو اللي بيتخزن.
-                return UploadOutcome {
-                    ok: true,
-                    code: code.clone(),
-                    site_code: None,
-                    reason: String::new(),
+                // 200/201 لوحدهم مش دليل على إن السجل اتحفظ: لازم الكود يظهر
+                // في صفحة السجلات على الموقع. مش ظاهر = مش نجاح.
+                return match self.confirm_uploaded(&code) {
+                    Some(site_code) => UploadOutcome {
+                        ok: true,
+                        code: site_code.clone(),
+                        site_code: Some(site_code),
+                        reason: String::new(),
+                    },
+                    None => fail(
+                        "الموقع رجّع 200 لكن الكود مش ظاهر في صفحة السجلات — راجع السجل على الموقع قبل ما تعيد الرفع."
+                            .to_string(),
+                    ),
                 };
             }
             return fail(self.http_fail("الرفع", &res));
@@ -904,12 +920,49 @@ impl SiteClient {
                 token,
                 15,
             );
-            match res {
-                Ok(r) if matches!(r.status, 200 | 204 | 302) => deleted.push(row.clone()),
-                _ => failed.push(row.clone()),
+            // 200/204/302 لوحدهم مش دليل: بنتأكد إن الرد مش صفحة دخول،
+            // وبعدها بنتأكد إن الصف اختفى فعلاً من صفحة السجلات.
+            let accepted = match res {
+                Ok(r) => !r.is_login() && matches!(r.status, 200 | 204 | 302),
+                Err(_) => false,
+            };
+            if accepted && self.row_gone(row.id) {
+                deleted.push(row.clone());
+            } else {
+                failed.push(row.clone());
             }
         }
         (deleted, failed)
+    }
+
+    /// بيتأكد إن صف بالـid مش موجود في صفحة السجلات (بعد طلب الحذف).
+    fn row_gone(&mut self, id: i64) -> bool {
+        for attempt in 0..2u64 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(600 * attempt));
+            }
+            if let Ok((rows, _)) = self.page_rows() {
+                return !rows.iter().any(|r| r.id == id);
+            }
+        }
+        false
+    }
+
+    /// تأكيد إن الكود بقى ظاهر في صفحة السجلات بعد الحفظ، ويرجّع الكود
+    /// بهيئته على الموقع (أو None لو مش ظاهر — يعني الرد مش دليل حفظ).
+    fn confirm_uploaded(&mut self, code: &str) -> Option<String> {
+        let want = norm_code(code);
+        for attempt in 0..2u64 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(900));
+            }
+            if let Ok(rows) = self.search_rows(&[code.to_string()]) {
+                if let Some(r) = rows.iter().find(|r| norm_code(&r.code) == want) {
+                    return Some(r.code.trim().to_string());
+                }
+            }
+        }
+        None
     }
 
     /// حذف بالأكواد (فاضي = كل اللي في الصفحة) زي `delete_all_sacrifices`.
@@ -920,6 +973,45 @@ impl SiteClient {
             .filter(|c| !c.is_empty())
             .collect();
         let all = wanted.is_empty();
+        // حماية من مسح صف مش بتاعنا: لو كود مختار ظاهر أكتر من مرة على الموقع
+        // (نفس الكود ممكن يتولد على جهازين)، الحذف بيتوقف كله بدل ما يمسح
+        // كل الصفوف المطابقة — نفس حماية الأندرويد.
+        if !all {
+            let mut counts: std::collections::HashMap<String, usize> =
+                std::collections::HashMap::new();
+            let (page, _) = self.page_rows()?;
+            for r in page.iter() {
+                let c = norm_code(&r.code);
+                if wanted.contains(&c) {
+                    *counts.entry(c).or_insert(0) += 1;
+                }
+            }
+            let missing: Vec<String> = wanted
+                .iter()
+                .filter(|c| !counts.contains_key(*c))
+                .cloned()
+                .collect();
+            if !missing.is_empty() {
+                for r in self.search_rows(&missing)? {
+                    let c = norm_code(&r.code);
+                    if wanted.contains(&c) {
+                        *counts.entry(c).or_insert(0) += 1;
+                    }
+                }
+            }
+            let mut dup: Vec<String> = counts
+                .iter()
+                .filter(|(_, n)| **n > 1)
+                .map(|(c, _)| c.clone())
+                .collect();
+            if !dup.is_empty() {
+                dup.sort();
+                return Err(format!(
+                    "اتوقف الحذف: الأكواد دي ظاهرة أكتر من مرة على الموقع — {} — راجعها واحذف الصف الصح من الموقع بنفسك.",
+                    dup.join(" ، ")
+                ));
+            }
+        }
         let mut out = DeleteOutcome::default();
         let mut matched: Vec<String> = Vec::new();
         let mut finish = |out: DeleteOutcome, matched: &[String]| -> DeleteOutcome {
@@ -1399,11 +1491,18 @@ fn strip_tags(s: &str) -> String {
     out.replace("&amp;", "&").replace("&nbsp;", " ")
 }
 
+/// هل رسالة الموقع معناها إن السجل مكرر؟ (فحص التكرار هو اللي رفض)
+fn is_duplicate_error(msg: &str) -> bool {
+    let m = msg.to_lowercase();
+    m.contains("مكرر") || m.contains("تكرار") || m.contains("duplicate")
+}
+
 /// حقول الفورم بالحرف زي `payload` في البايثون.
 pub fn build_payload(
     record: &Value,
     token: &str,
     client: &SiteClient,
+    allow_duplicate: bool,
 ) -> Result<Vec<(String, String)>, String> {
     let cat_name = raw_str(record, "category");
     let cat_id = client.resolve_category_id(&cat_name);
@@ -1440,8 +1539,13 @@ pub fn build_payload(
         "prayer".to_string(),
         if body_text == "??" { String::new() } else { body_text },
     ));
-    p.push(("confirm_duplicate".to_string(), "1".to_string()));
-    p.push(("force".to_string(), "1".to_string()));
+    // فحص التكرار على الموقع بيفضل شغال في المحاولة العادية. التجاوز
+    // (confirm_duplicate + force) بيتبعت بس لما نعيد المحاولة بعد ما الموقع
+    // يرفض السجل كمكرر — مش على طول، عشان مايتعملش تكرار لو الرد ضاع.
+    if allow_duplicate {
+        p.push(("confirm_duplicate".to_string(), "1".to_string()));
+        p.push(("force".to_string(), "1".to_string()));
+    }
     // صفوف المتبرعين على الموقع بنفس شكل الكارت (نفس قرار الكور):
     // المرافق اللي مع الاسم بيتزق في خانة الاسم، واللي في سطر لوحده بيتبعت
     // صف متبرع مستقل بنوعه. اللقب (التمييز) بيفضل في خانته زي الأول.
@@ -1554,13 +1658,13 @@ mod tests {
     #[test]
     fn payload_keys_match_python() {
         let c = SiteClient::new("u", "p");
-        let p = build_payload(&record(), "TOK", &c).expect("payload");
+        let p = build_payload(&record(), "TOK", &c, false).expect("payload");
         assert_eq!(
             keys(&p),
             vec![
                 "_token", "code", "category", "category_id", "type", "type_id", "purpose",
-                "purpose_id", "coop", "count", "on_behalf", "prayer", "confirm_duplicate",
-                "force", "donors[0][discrimination]", "donors[0][name]", "donors[0][gender]",
+                "purpose_id", "coop", "count", "on_behalf", "prayer",
+                "donors[0][discrimination]", "donors[0][name]", "donors[0][gender]",
                 "donors[0][quota]", "donors[1][discrimination]", "donors[1][name]",
                 "donors[1][gender]"
             ]
@@ -1578,7 +1682,9 @@ mod tests {
         assert_eq!(get("count"), "2");
         assert_eq!(get("coop"), " coop1 ");
         assert_eq!(get("prayer"), "");
-        assert_eq!(get("confirm_duplicate"), "1");
+        // المحاولة العادية من غير تجاوز فحص التكرار
+        assert_eq!(get("confirm_duplicate"), "");
+        assert_eq!(get("force"), "");
         assert_eq!(get("donors[0][quota]"), "3");
         assert_eq!(get("donors[0][gender]"), "1");
         assert_eq!(get("donors[1][gender]"), "2");
@@ -1593,6 +1699,24 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_override_only_on_retry() {
+        let c = SiteClient::new("u", "p");
+        let p = build_payload(&record(), "TOK", &c, true).expect("payload");
+        let get = |k: &str| {
+            p.iter()
+                .find(|(kk, _)| kk == k)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        assert_eq!(get("confirm_duplicate"), "1");
+        assert_eq!(get("force"), "1");
+        // رسالة الموقع اللي معناها «مكرر» هي اللي بتفعّل التجاوز
+        assert!(is_duplicate_error("هذا السجل مكرر"));
+        assert!(is_duplicate_error("Duplicate record"));
+        assert!(!is_duplicate_error("الإسم مطلوب"));
+    }
+
+    #[test]
     fn old_records_with_title2_still_send_the_discrimination() {
         let c = SiteClient::new("u", "p");
         let rec = json!({
@@ -1601,7 +1725,7 @@ mod tests {
             "purpose": "عقيقة",
             "donors": [{"title2": "الحاجة", "name": "نادية", "gender": "أنثى"}]
         });
-        let p = build_payload(&rec, "TOK", &c).expect("payload");
+        let p = build_payload(&rec, "TOK", &c, false).expect("payload");
         let get = |k: &str| p.iter().find(|(kk, _)| kk == k).map(|(_, v)| v.clone()).unwrap_or_default();
         assert_eq!(get("donors[0][discrimination]"), "الحاجة");
         assert_eq!(get("donors[0][name]"), "نادية");
@@ -1616,7 +1740,7 @@ mod tests {
             "purpose": "عقيقة",
             "donors": [{"profession": "د.", "name": "محمد", "gender": "ذكر", "companion": "و ال بيته"}]
         });
-        let p = build_payload(&rec, "TOK", &c).expect("payload");
+        let p = build_payload(&rec, "TOK", &c, false).expect("payload");
         let get = |k: &str| p.iter().find(|(kk, _)| kk == k).map(|(_, v)| v.clone()).unwrap_or_default();
         assert_eq!(get("donors[0][discrimination]"), "د.");
         assert_eq!(get("donors[0][name]"), "محمد");
@@ -1657,7 +1781,7 @@ mod tests {
             "purpose": "صدقة",
             "donors": [{"name": "أحمد", "gender": "ذكر"}]
         });
-        let err = build_payload(&rec, "TOK", &c).expect_err("جمل مش متسجل");
+        let err = build_payload(&rec, "TOK", &c, false).expect_err("جمل مش متسجل");
         assert!(err.contains("جمل"), "{err}");
         assert!(err.contains("مش متسجل على الموقع"), "{err}");
     }
@@ -1696,7 +1820,7 @@ mod tests {
                 {"name": "منى", "gender": "أنثى", "hint": ""}
             ]
         });
-        let p = build_payload(&rec, "TOK", &c).expect("payload");
+        let p = build_payload(&rec, "TOK", &c, false).expect("payload");
         let get = |k: &str| {
             p.iter()
                 .find(|(kk, _)| kk == k)
@@ -1711,7 +1835,7 @@ mod tests {
     #[test]
     fn quota_never_sent_as_sook() {
         let c = SiteClient::new("u", "p");
-        let p = build_payload(&record(), "TOK", &c).expect("payload");
+        let p = build_payload(&record(), "TOK", &c, false).expect("payload");
         assert!(!keys(&p).iter().any(|k| k.contains("sook")));
     }
 

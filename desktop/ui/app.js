@@ -57,6 +57,63 @@ const state = {
   listen: { mode: 'approve', running: false, status: 'offline', stopped: false, loggedOut: false, linked: false, startAfterConnect: false, checked: false, paused: false, awaitQr: false, qr: '', installed: false, supported: true, fileName: 'donor_listener.exe', count: 0, excluded: [], feed: [], dropped: {}, groups: [], groupId: '', groupName: '', groupSent: false, pendingStart: false, setupLines: [], pairCode: '', pairPhone: '', pairBusy: false, qrRefreshing: false },
 };
 
+// ---------- طابور الاعتماد محفوظ على القرص ----------
+// أي تعديل على مصفوفة feed (إضافة/حذف/ترتيب) بيعلمها «متغيّرة»، والحفظ بيحصل
+// بعد لحظة قصيرة في ملف listen_feed.json جوه مجلد البيانات — فالرسائل اللي ما
+// اتعتمدتش بتفضل موجودة بعد قفل البرنامج أو كراش أو قطع كهربا.
+let feedDirty = false;
+let feedSaveTimer = null;
+
+function saveListenFeedNow() {
+  if (!feedDirty || demo || !tauri) return;
+  feedDirty = false;
+  tauri.invoke('save_listen_feed', { feed: state.listen.feed }).catch(() => {
+    // فشل الحفظ: بنرجّع العلامة عشان أول تعديل بعده يحاول تاني
+    feedDirty = true;
+  });
+}
+
+function markFeedDirty() {
+  feedDirty = true;
+  if (demo || !tauri) return;
+  clearTimeout(feedSaveTimer);
+  feedSaveTimer = setTimeout(saveListenFeedNow, 300);
+}
+
+function trackedFeed(list) {
+  const arr = Array.isArray(list) ? list : [];
+  return new Proxy(arr, {
+    set(target, key, value) { target[key] = value; markFeedDirty(); return true; },
+    deleteProperty(target, key) { delete target[key]; markFeedDirty(); return true; },
+  });
+}
+
+// feed بيتقرا زي أي مصفوفة، وأي إسناد لمصفوفة جديدة بيرجع يتلفّ تاني
+(function trackListenFeed() {
+  let feed = trackedFeed(state.listen.feed);
+  Object.defineProperty(state.listen, 'feed', {
+    configurable: true,
+    enumerable: true,
+    get() { return feed; },
+    set(value) { feed = trackedFeed(value); markFeedDirty(); },
+  });
+})();
+
+async function loadListenFeed() {
+  if (demo || !tauri) return;
+  try {
+    const saved = await tauri.invoke('load_listen_feed');
+    if (Array.isArray(saved)) {
+      state.listen.feed = saved;
+      // التحميل مش تعديل: بنصفّر العلامة عشان ما نكتبش نفس الحاجة على الفاضي
+      feedDirty = false;
+      clearTimeout(feedSaveTimer);
+    }
+  } catch (err) {
+    console.error('listen feed load', err);
+  }
+}
+
 const STATUS_CYCLE = ['معتمد', 'مراجعة', 'مرفوع', 'محذوف', 'الكل'];
 const TYPE_CYCLE = ['الكل', 'ذبائح', 'أضاحي'];
 
@@ -5530,6 +5587,7 @@ function wireEvents() {
 }
 
 async function boot() {
+  await loadListenFeed();
   await loadAll();
   renderSelects();
   wireEvents();

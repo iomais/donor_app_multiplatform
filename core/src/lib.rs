@@ -154,7 +154,7 @@ impl Store {
         let mut archived = load_list(&self.archive_path())?;
         archived.extend(records.iter().cloned());
         let body = serde_json::to_string_pretty(&Value::Array(archived)).map_err(|e| e.to_string())?;
-        fs::write(self.archive_path(), body).map_err(|e| format!("تعذر الأرشفة: {e}"))?;
+        write_atomic(&self.archive_path(), &body).map_err(|e| format!("تعذر الأرشفة: {e}"))?;
         let kept: Vec<Value> = Vec::new();
         self.save(&kept)?;
         Ok((kept, self.archive_path().to_string_lossy().to_string()))
@@ -224,8 +224,13 @@ impl Store {
         let path = self.options_path();
         if path.exists() {
             let raw = fs::read_to_string(&path).map_err(|e| format!("تعذر قراءة الخيارات: {e}"))?;
-            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
-                return Ok(merge_defaults(v));
+            match serde_json::from_str::<Value>(&raw) {
+                Ok(v) => return Ok(merge_defaults(v)),
+                // الملف تالف: بنحتفظ بنسخة منه (.corrupt) قبل ما نكتب الافتراضي
+                // مكانه، عشان الوكلاء والقوائم اللي جواه ما يضيعوش بلا رجعة.
+                Err(_) => {
+                    let _ = backup_corrupt(&path);
+                }
             }
         }
         let defaults = default_options();
@@ -236,9 +241,37 @@ impl Store {
 
     pub fn save_options(&self, options: &Value) -> Result<(), String> {
         let body = serde_json::to_string_pretty(options).map_err(|e| e.to_string())?;
-        fs::write(self.options_path(), body).map_err(|e| format!("تعذر حفظ الخيارات: {e}"))?;
+        // كتابة آمنة: الملف القديم ما يتلمسش لو الكتابة اتقطعت في النص.
+        write_atomic(&self.options_path(), &body).map_err(|e| format!("تعذر حفظ الخيارات: {e}"))?;
         Ok(())
     }
+}
+
+/// كتابة آمنة لأي ملف: ملف مؤقت جنبه ثم استبدال — الكتابة المقطوعة ما بتلمسش
+/// الملف الأصلي خالص (نفس أسلوب حفظ السجلات).
+fn write_atomic(path: &Path, body: &str) -> Result<(), String> {
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    fs::write(&tmp, body).map_err(|e| format!("تعذر الكتابة على القرص: {e}"))?;
+    fs::rename(&tmp, path).map_err(|e| format!("تعذر حفظ الملف: {e}"))?;
+    Ok(())
+}
+
+/// نسخة من ملف تالف جانب الملف الأصلي قبل ما نكتب مكانه (`x.json.corrupt`)،
+/// ولو فيه نسخة قديمة بنفس الاسم بناخد اسم بالتاريخ عشان ما نضيّعش القديمة.
+fn backup_corrupt(path: &Path) -> Option<PathBuf> {
+    let base = format!("{}.corrupt", path.to_string_lossy());
+    let mut target = PathBuf::from(&base);
+    if target.exists() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        target = PathBuf::from(format!("{base}-{stamp}"));
+    }
+    fs::copy(path, &target).ok()?;
+    Some(target)
 }
 
 pub fn parse_records(text: &str) -> Result<Vec<Value>, String> {
