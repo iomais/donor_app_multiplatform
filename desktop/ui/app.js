@@ -3749,7 +3749,6 @@ async function siteLogout() {
     await tauri.invoke('site_logout');
     siteSignedOut = true;
     setSiteConnected(false);
-    el('upload-login-state').textContent = '';
     toast('تم تسجيل الخروج. الرفع هيطلب منك تسجيل الدخول تاني.');
   } catch (err) {
     toast('تعذر تسجيل الخروج: ' + err, true);
@@ -3819,44 +3818,9 @@ function uploadCreds() {
   };
 }
 
-// مفيش تسجيل دخول: بنوقف الرفع كله وبانوري خانات الدخول في تاب الرفع
-function uploadNeedLogin() {
-  const box = el('upload-login');
-  if (!box) return;
-  box.hidden = false;
-  const { user, pass } = siteCreds();
-  if (!el('upload-user').value) el('upload-user').value = user || '';
-  if (!el('upload-pass').value) el('upload-pass').value = pass || '';
-  el('upload-login-state').textContent = 'لم يتم تسجيل الدخول بعد.';
-  if (typeof box.scrollIntoView === 'function') box.scrollIntoView({ block: 'nearest' });
-  el('upload-user').focus();
-}
-
-async function uploadLogin() {
-  const { user, pass } = uploadCreds();
-  if (!user || !pass) return toast('اكتب اسم المستخدم وكلمة المرور أولًا.', true);
-  state.options = Object.assign({}, state.options || {}, { site_user: user, site_pass: pass, site_signed_out: false });
-  el('upload-login-state').textContent = 'جارٍ الدخول…';
-  if (demo) {
-    el('upload-login-state').textContent = 'وضع المعاينة: الدخول يعمل في التطبيق.';
-    return;
-  }
-  try {
-    await tauri.invoke('save_options', { options: state.options });
-    await tauri.invoke('site_login', { user, pass });
-    siteSignedOut = false;
-    el('upload-login-state').textContent = 'متصل بالموقع.';
-    setSiteConnected(true);
-    el('site-user').value = user;
-    el('site-pass').value = pass;
-    el('upload-login').hidden = true;
-    uploadLog('تم الدخول إلى الموقع — اضغط «بدء الرفع» مرة أخرى.', 'ok');
-    toast('تم الدخول. ابدأ الرفع مرة أخرى.');
-  } catch (err) {
-    el('upload-login-state').textContent = 'الدخول فشل: ' + err;
-    uploadLog('الدخول فشل: ' + err, 'bad');
-    toast('الدخول فشل: ' + err, true);
-  }
+// مفيش تسجيل دخول: سطر واحد في اللوج، من غير أي بوكس ولا نافذة
+function uploadNotLogged() {
+  uploadLog('لا يمكن رفع السجلات — لم تقم بتسجيل الدخول بعد إلى أي حساب', 'bad');
 }
 
 // كلام الموقع من الرد: رسايل الفلاش (نجاح/تنبيه) لو موجودة
@@ -3882,12 +3846,10 @@ async function uploadStart() {
   const list = uploadTargets();
   if (!list.length) return toast('لا توجد سجلات في المدى المختار.', true);
   const { user, pass } = uploadCreds();
-  if (!user || !pass) return toast('اكتب حساب الموقع أولًا.', true);
-  // بعد «تسجيل الخروج» مفيش دخول تلقائي بالبيانات المحفوظة: لازم يدخل بنفسه الأول.
-  if (siteSignedOut) {
-    uploadNeedLogin();
-    el('upload-login-state').textContent = 'سجّل الدخول الأول، وبعدها ابدأ الرفع.';
-    return toast('سجّل الدخول الأول، وبعدها ابدأ الرفع.', true);
+  // مفيش تسجيل دخول: سطر أحمر في اللوج وبس — مفيش بوكس ولا نافذة
+  if (!user || !pass || siteSignedOut) {
+    uploadNotLogged();
+    return;
   }
   upload.mode = 'upload';
   upload.running = true;
@@ -3991,11 +3953,10 @@ async function uploadStart() {
     return toast('الموقع رافض الاتصال من الشبكة دي — عدّي التحقق أو جرّب شبكة تانية أو كلّم مسؤول الموقع.', true);
   }
   if (needLogin) {
-    uploadNeedLogin();
     el('upload-progress').textContent = 'متوقف: يتطلب تسجيل الدخول.';
     renderUpload();
-    uploadLog('=== توقف الرفع: لا يوجد تسجيل دخول للموقع ===', 'bad');
-    return toast('توقف الرفع: سجّل الدخول إلى الموقع من تبويب الرفع ثم ابدأ مرة أخرى.', true);
+    uploadNotLogged();
+    return;
   }
   el('upload-progress').textContent = 'انتهى: ' + ok + ' ناجح، ' + bad + ' فاشل.' +
     (stoppedAfter ? ' (' + stoppedAfter + ' منهم إيقاف بعد الحفظ)' : '');
@@ -5111,7 +5072,6 @@ function wireEvents() {
   el('btn-site-login').addEventListener('click', siteLogin);
   el('btn-site-logout').addEventListener('click', siteLogout);
   if (el('btn-site-verify')) el('btn-site-verify').addEventListener('click', siteVerify);
-  el('btn-upload-login').addEventListener('click', uploadLogin);
   el('btn-upload-log-clear').addEventListener('click', uploadClearLog);
   el('use-api').addEventListener('change', uploadSyncChecks);
   el('run-background').addEventListener('change', () => {});
