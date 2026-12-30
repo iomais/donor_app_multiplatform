@@ -167,11 +167,13 @@ fn save_record(state: tauri::State<'_, AppState>, mut record: Value) -> Result<V
         records.push(record);
     } else {
         let mut replaced = false;
+        // المقارنة بالكود المنظّف ومن غير حساسية لحالة الأحرف — الكود نفسه بيتحفظ زي ما هو.
+        let want = donor_core::site::norm_code(&code);
         for existing in records.iter_mut() {
             let same = existing
                 .get("code")
                 .and_then(|v| v.as_str())
-                .map(|c| c == code)
+                .map(|c| donor_core::site::norm_code(c) == want)
                 .unwrap_or(false);
             if same {
                 // القفل بيتحفظ: سجل مستورد بكوده يفضل مقفول حتى بعد التعديل
@@ -208,10 +210,13 @@ fn replace_record_code(
     if new_code.is_empty() {
         return Err("الكود الجديد فاضي.".into());
     }
+    // المقارنة بحالة أحرف موحّدة، والكود بيتحفظ بهيئته زي ما الموقع عرضه.
+    let want = donor_core::site::norm_code(&new_code);
+    let was = donor_core::site::norm_code(&old_code);
     let clash = records.iter().any(|r| {
         r.get("code")
             .and_then(|v| v.as_str())
-            .map(|c| c.trim() == new_code && c.trim() != old_code)
+            .map(|c| donor_core::site::norm_code(c) == want && donor_core::site::norm_code(c) != was)
             .unwrap_or(false)
     });
     if clash {
@@ -222,7 +227,7 @@ fn replace_record_code(
         let same = rec
             .get("code")
             .and_then(|v| v.as_str())
-            .map(|c| c.trim() == old_code)
+            .map(|c| donor_core::site::norm_code(c) == was)
             .unwrap_or(false);
         if same {
             if let Some(obj) = rec.as_object_mut() {

@@ -380,7 +380,7 @@ pub fn used_serials<'a>(
     let mut out = HashSet::new();
     for code in codes {
         if let Some((pre, _, code_mm, n)) = parse_new_code(code) {
-            if pre == agent && code_mm == mm {
+            if pre.eq_ignore_ascii_case(agent) && code_mm == mm {
                 out.insert(n);
             }
         }

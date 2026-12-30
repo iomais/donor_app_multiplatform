@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use donor_core::site::SiteClient;
 use serde_json::Value;
 
-pub use donor_core::site::{norm_code, on_behalf_text, site_code_text, SITE};
+pub use donor_core::site::{clean_code, norm_code, on_behalf_text, site_code_text, SITE};
 
 /// الجلسة المحفوظة: كوكيز + توكن، عشان التطبيق يفتح وهو داخل.
 const SESSION_FILE: &str = "site_session.json";

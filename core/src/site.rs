@@ -1234,8 +1234,9 @@ pub fn site_code_text(code: &str) -> String {
     format!("\u{2066}{joined}\u{2069}")
 }
 
-/// كود للمقارنة: من غير مسافات ولا محارف اتجاه، والأرقام العربية إنجليزية.
-pub fn norm_code(s: &str) -> String {
+/// كود منظّف من غير تحويل حالة الأحرف: نفس تنظيف `norm_code` بالظبط،
+/// بس الحروف بتفضل زي ما هي — ده اللي بيتحفظ وبيتعرض (كود الموقع بهيئته).
+pub fn clean_code(s: &str) -> String {
     let mut out = String::new();
     for ch in s.chars() {
         match ch {
@@ -1246,7 +1247,13 @@ pub fn norm_code(s: &str) -> String {
             c => out.push(c),
         }
     }
-    out.to_lowercase()
+    out
+}
+
+/// كود للمقارنة بس: من غير مسافات ولا محارف اتجاه، والأرقام العربية إنجليزية،
+/// وحروف صغيرة — ممنوع يستخدم للحفظ أو العرض (بيغيّر هيئة الكود).
+pub fn norm_code(s: &str) -> String {
+    clean_code(s).to_lowercase()
 }
 
 /// اللقب الأول المشترك زي `_record_title1`.
@@ -1715,6 +1722,18 @@ mod tests {
         assert!(t.ends_with('\u{2069}'));
         assert!(t.contains("\u{200E}-\u{200E}"));
         assert_eq!(norm_code(&t), "ag-0912-07");
+        // الكود اللي بيتحفظ وبيتعرض بيفضل بهيئة الموقع (من غير تصغير حروف)
+        assert_eq!(clean_code(&t), "AG-0912-07");
+    }
+
+    #[test]
+    fn clean_code_keeps_case() {
+        assert_eq!(clean_code(" AG-0912-07 "), "AG-0912-07");
+        assert_eq!(clean_code("ag-0912-07"), "ag-0912-07");
+        assert_eq!(clean_code("\u{2066}AG\u{200E}-\u{200E}0912\u{200E}-\u{200E}07\u{2069}"), "AG-0912-07");
+        // الأرقام العربية بتتحول إنجليزي في الحالتين
+        assert_eq!(clean_code("AG-٠٩١٢-٠٧"), "AG-0912-07");
+        assert_eq!(norm_code("AG-0912-07"), clean_code("AG-0912-07").to_lowercase());
     }
 
     #[test]

@@ -866,7 +866,8 @@ impl Browser {
                         Some(prefill_code.clone())
                     }
                 })
-                .map(|c| crate::site::norm_code(&c))
+                // الكود اللي بيتحفظ وبيتعرض: بهيئة الموقع بالظبط (من غير تصغير حروف)
+                .map(|c| crate::site::clean_code(&c))
                 .filter(|c| !c.is_empty())
         };
         let names_str = record
