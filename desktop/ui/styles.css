@@ -838,12 +838,30 @@ button.warn:hover { background: #ddb955; border-color: #c9a63f; }
 .copy-row { display: flex; align-items: stretch; gap: 8px; }
 .copy-row code { flex: 1; min-width: 0; }
 .icon-copy {
-  flex: 0 0 auto; width: 36px; display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #57606a; cursor: pointer; padding: 0;
+  flex: 0 0 auto; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: transparent; color: #57606a; cursor: pointer; padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
-.icon-copy:hover { background: #f3f4f6; color: var(--ink); }
+/* الوقوف على الأيقونة: خلفية دايرة بلون بس، من غير أي بوردر أو إطار */
+.icon-copy:hover { background: #eef0f3; color: var(--ink); border: 0; }
+.icon-copy:active { background: #e4e7ea; }
+.icon-copy:focus, .icon-copy:focus-visible, .icon-copy:focus-within {
+  outline: none; border: 0; box-shadow: none; background: transparent;
+}
+.icon-copy:hover:focus, .icon-copy:hover:focus-visible { background: #eef0f3; }
+/* أيقونتا النسخ وفتح المجلد: صف واحد في أعلى البلوك الأبيض على الشمال، جوه البلوك، من غير بوردر */
+.data-card { position: relative; }
+.data-icons { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: row; direction: ltr; gap: 4px; }
+/* أيقونة المجلد: نفس الدايرة بس خضرا عند الوقوف والضغط (من غير علامة صح) */
+#btn-open-dir:hover, #btn-open-dir:active, #btn-open-dir:hover:focus, #btn-open-dir:active:focus {
+  background: #e6f6ea; border: 0; outline: none; box-shadow: none;
+}
 .icon-copy .ic-check { display: none; }
-.icon-copy.copied { color: #1a7f37; border-color: #1a7f37; background: #f0fbf3; }
+/* بعد النسخ: علامة صح خضرا جوه دايرة خضرا فاتحة — الدايرة بتفضل ظاهرة حتى لو الماوس فوق الأيقونة أو عليها تركيز */
+.icon-copy.copied, .icon-copy.copied:hover, .icon-copy.copied:active,
+.icon-copy.copied:focus, .icon-copy.copied:focus-visible {
+  color: #15803d; border: 0; outline: none; box-shadow: none; background: #e6f6ea;
+}
 .icon-copy.copied .ic-copy { display: none; }
 .icon-copy.copied .ic-check { display: block; }
 

@@ -330,6 +330,16 @@ async function copyDataDir() {
   copyDataDir._t = setTimeout(() => { btn.classList.remove('copied'); btn.title = 'نسخ المسار'; }, 1000);
 }
 
+// فتح مجلد البيانات في مستكشف الملفات (ويندوز) أو مدير الملفات (لينكس)
+async function openDataDir() {
+  if (demo) return toast('وضع المعاينة: فتح المجلد يعمل في التطبيق.');
+  try {
+    await tauri.invoke('open_data_dir');
+  } catch (err) {
+    toast('تعذر فتح مجلد البيانات: ' + err, true);
+  }
+}
+
 async function refreshInfo() {
   if (demo) {
     el('data-dir').textContent = '(وضع المعاينة) مجلد بيانات التطبيق على ويندوز';
@@ -5093,6 +5103,7 @@ function wireEvents() {
     e.target.value = '';
   });
   el('btn-copy-dir').addEventListener('click', copyDataDir);
+  if (el('btn-open-dir')) el('btn-open-dir').addEventListener('click', openDataDir);
   el('btn-approve-all').addEventListener('click', approveAll);
   el('btn-approve-undo').addEventListener('click', undoLast);
   el('setup-text').addEventListener('input', setupResync);

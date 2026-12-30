@@ -344,6 +344,30 @@ fn open_path(path: &str) {
     }
 }
 
+/// يفتح مجلد البيانات في مستكشف الملفات (ويندوز) أو مدير الملفات (لينكس).
+#[tauri::command]
+fn open_data_dir(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    let dir = state.store.lock().map_err(|e| e.to_string())?.dir().to_path_buf();
+    if !dir.exists() {
+        return Err("مجلد البيانات مش موجود.".to_string());
+    }
+    let path = dir.to_string_lossy().to_string();
+    open_folder(&path);
+    Ok(json!({ "path": path }))
+}
+
+/// يفتح مجلد في مدير الملفات: ويندوز بـ explorer، ولينكس بـ xdg-open.
+fn open_folder(path: &str) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer").arg(path).spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
 #[tauri::command]
 fn import_records(state: tauri::State<'_, AppState>, text: String) -> Result<Value, String> {
     let store = state.store.lock().map_err(|e| e.to_string())?;
@@ -1071,6 +1095,7 @@ fn main() {
             site_login,
             site_begin_batch,
             site_verify_browser,
+            open_data_dir,
             site_session,
             site_logout,
             site_options,
