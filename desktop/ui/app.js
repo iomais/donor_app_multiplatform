@@ -3931,6 +3931,9 @@ async function uploadStart() {
   let done = 0;
   let ok = 0;
   let bad = 0;
+  // «غير مؤكد»: الموقع رجّع 200 بس التحقق مش قادر يأكد ظهور السجل — مش فشل
+  // ومش نجاح، ومالهاش رفع تلقائي تاني.
+  let unsure = 0;
   let stoppedAfter = 0;
   let needLogin = false;
   let blockedNet = false;
@@ -3990,6 +3993,9 @@ async function uploadStart() {
         // كلام الموقع نفسه لو قال حاجة (نجاح/تنبيه) — عشان يبان في السجل
         const said = uploadSiteSaid(res);
         if (said) uploadLog('الموقع قال: ' + said, 'dim');
+      } else if (res && res.unconfirmed) {
+        unsure += 1;
+        uploadLog('⚠️ سجل ' + pos + ' (كود ' + rec.code + '): اترفع بس مش متأكد — ' + ((res && res.reason) || 'راجع السجل على الموقع قبل ما تعيد الرفع.'), 'bad');
       } else {
         bad += 1;
         uploadLog('فشل سجل ' + pos + ' (كود ' + rec.code + '): ' + ((res && res.reason) || 'سبب غير معروف'), 'bad');
@@ -4026,10 +4032,13 @@ async function uploadStart() {
     return;
   }
   el('upload-progress').textContent = 'انتهى: ' + ok + ' ناجح، ' + bad + ' فاشل.' +
+    (unsure ? '، ' + unsure + ' غير مؤكد' : '') +
     (stoppedAfter ? ' (' + stoppedAfter + ' منهم إيقاف بعد الحفظ)' : '');
   renderUpload();
-  uploadLog('=== تم الانتهاء: رُفع ' + ok + ' من ' + list.length + ' ===');
+  uploadLog('=== تم الانتهاء: رُفع ' + ok + ' من ' + list.length + ' ===' +
+    (unsure ? ' (' + unsure + ' غير مؤكد — راجعهم على الموقع)' : ''));
   toast('انتهى الرفع: ' + ok + ' ناجح، ' + bad + ' فاشل.' +
+    (unsure ? '، ' + unsure + ' غير مؤكد — راجعهم على الموقع.' : '') +
     (stoppedAfter ? ' (' + stoppedAfter + ' إيقاف بعد الحفظ — راجعهم على الموقع)' : ''), bad > 0);
 }
 

@@ -722,12 +722,16 @@ async fn site_upload_one(
     }
 }
 
-/// خطأ الموقع في شكل الواجهة: `blocked` لما الموقع يرفض الاتصال من الشبكة (403/429).
+/// خطأ الموقع في شكل الواجهة: `blocked` لما الموقع يرفض الاتصال من الشبكة (403/429)،
+/// و`unconfirmed` لما الرد 200 بس التحقق مش قادر يأكد ظهور السجل.
 fn site_error_json(e: String) -> Value {
-    match e.strip_prefix(donor_core::site::NET_BLOCKED) {
-        Some(rest) => json!({ "ok": false, "reason": rest.trim(), "blocked": true }),
-        None => json!({ "ok": false, "reason": e }),
+    if let Some(rest) = e.strip_prefix(donor_core::site::NET_BLOCKED) {
+        return json!({ "ok": false, "reason": rest.trim(), "blocked": true });
     }
+    if let Some(rest) = e.strip_prefix(donor_core::site::UNCONFIRMED) {
+        return json!({ "ok": false, "unconfirmed": true, "reason": rest.trim() });
+    }
+    json!({ "ok": false, "reason": e })
 }
 
 /// حذف السجلات المختارة من الموقع بس: بنقارن كود كل صف على الموقع بالكود

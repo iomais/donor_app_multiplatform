@@ -19,6 +19,10 @@ const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (
 /// سطح المكتب بيحوّلها لعلامة `blocked` في الواجهة عشان يوقف الدفعة.
 pub const NET_BLOCKED: &str = "NET_BLOCKED:";
 
+/// مقدمة سبب الحالة «مش متأكد»: الموقع رجّع 200 بس تعذر التأكد إن السجل ظهر
+/// في صفحة السجلات (شبكة/جلسة/صفحة مش مفهومة). دي مش فشل حفظ، ومش نجاح.
+pub const UNCONFIRMED: &str = "UNCONFIRMED:";
+
 /// خريطة الفئة اللي في البايثون.
 const CATEGORY_MAP: &[(&str, &str)] = &[("مؤسسة أمة_واحدة", "ذبائح امه واحده")];
 
@@ -112,6 +116,9 @@ pub struct SiteClient {
     /// آخر خطأ دخول. موجود = محاولة الدخول اتجرّبت في الدفعة دي وفضلت تفشل،
     /// فمفيش داعي نكررها مع كل سجل (ده اللي بيغذي حجب الـIP على الاستضافة).
     login_error: Option<String>,
+    /// آخر خطأ شبكة كان «الجهاز مش متصل أصلًا» (DNS/الاتصال فشل) — يعني الطلب
+    /// ماراحش للسيرفر خالص، مش إنه راح وردّه اتقطع.
+    last_offline: bool,
     /// مولّد الكود لو السجل جاي من غير كود (نفس make_code بتاع البايثون).
     code_gen: Option<Arc<dyn Fn(&Value) -> String + Send + Sync>>,
     cancel: Arc<AtomicBool>,
@@ -135,6 +142,7 @@ impl SiteClient {
             default_code: String::new(),
             logged_in: false,
             login_error: None,
+            last_offline: false,
             code_gen: None,
             cancel: Arc::new(AtomicBool::new(false)),
             agent: ureq::AgentBuilder::new().redirects(0).build(),
@@ -330,6 +338,7 @@ impl SiteClient {
         let mut current = url.to_string();
         let mut verb = method.to_string();
         let mut payload = body;
+        self.last_offline = false;
         for _hop in 0..10 {
             let mut req = self
                 .agent
@@ -385,7 +394,11 @@ impl SiteClient {
                     let _ = r.into_reader().read_to_end(&mut buf);
                     (status, location, ctype, disposition, server, cookies, buf)
                 }
-                Err(e) => return Err(format!("تعذر الاتصال بالموقع: {e}")),
+                Err(e) => {
+                // DNS فشل أو الاتصال مااتفتحش أصلًا: الطلب ماراحش للسيرفر.
+                self.last_offline = is_offline_kind(e.kind());
+                return Err(format!("تعذر الاتصال بالموقع: {e}"));
+            }
             };
             for c in cookies.iter() {
                 self.store_set_cookie(c);
@@ -780,6 +793,8 @@ impl SiteClient {
         let mut last = String::new();
         // تجاوز فحص التكرار بيتفعّل بس في المحاولة التانية بعد رفض «مكرر» صريح.
         let mut allow_duplicate = false;
+        // المحاولة اللي فاتت اتقطعت بعد ما اتبعتت (مش offline).
+        let mut dropped = false;
         for attempt in 1..=2 {
             if self.cancelled() {
                 return fail("توقف.".to_string());
@@ -796,7 +811,23 @@ impl SiteClient {
             let url = self.create_url.clone();
             let res = match self.post_form(&url, &payload, &referer, &token, 20) {
                 Ok(r) => r,
-                Err(e) => return fail(e),
+                Err(e) => {
+                    // الجهاز مش متصل أصلًا: الطلب ماراحش للسيرفر، فمفيش محاولة
+                    // تانية ولا معنى لـ«مش متأكد».
+                    if self.last_offline {
+                        return fail(e);
+                    }
+                    // الاتصال اتقطع بعد ما الطلب اتبعت: ممكن يكون السجل اتحفظ
+                    // فعلًا. محاولة واحدة تانية، وبعدها «مش متأكد» مش «فشل».
+                    if attempt == 1 {
+                        last = e;
+                        dropped = true;
+                        continue;
+                    }
+                    return fail(format!(
+                        "{UNCONFIRMED}الاتصال بالموقع اتقطع أثناء الرفع ({e}) ومش قادر أتأكد إن السجل اتحفظ — راجع السجل على الموقع قبل ما تعيد الرفع."
+                    ));
+                }
             };
             if res.status == 419 {
                 self.logged_in = false;
@@ -812,6 +843,18 @@ impl SiteClient {
                     last = msg;
                     allow_duplicate = true;
                     continue;
+                }
+                // المحاولة اللي اتقطعت وصلت للسيرفر: «مكرر» هنا معناه إن السجل
+                // اتحفظ فعلًا — بنأكده ونعتبره ناجح، مش فشل.
+                if dropped && is_duplicate_error(&msg) {
+                    if let Confirm::Found(site_code) = self.confirm_uploaded(&code) {
+                        return UploadOutcome {
+                            ok: true,
+                            code: site_code.clone(),
+                            site_code: Some(site_code),
+                            reason: String::new(),
+                        };
+                    }
                 }
                 return fail(if msg.is_empty() {
                     "الموقع رفض السجل (422).".to_string()
@@ -834,16 +877,16 @@ impl SiteClient {
                 // 200/201 لوحدهم مش دليل على إن السجل اتحفظ: لازم الكود يظهر
                 // في صفحة السجلات على الموقع. مش ظاهر = مش نجاح.
                 return match self.confirm_uploaded(&code) {
-                    Some(site_code) => UploadOutcome {
+                    Confirm::Found(site_code) => UploadOutcome {
                         ok: true,
                         code: site_code.clone(),
                         site_code: Some(site_code),
                         reason: String::new(),
                     },
-                    None => fail(
-                        "الموقع رجّع 200 لكن الكود مش ظاهر في صفحة السجلات — راجع السجل على الموقع قبل ما تعيد الرفع."
-                            .to_string(),
-                    ),
+                    Confirm::Missing(reason) => fail(reason),
+                    // الحفظ اتبعت والموقع رجّع 200، بس التحقق مش قادر يأكد:
+                    // بنقولها صريحة بدل ما نعتبرها فشل أو نجاح.
+                    Confirm::Unconfirmed(reason) => fail(format!("{UNCONFIRMED}{reason}")),
                 };
             }
             return fail(self.http_fail("الرفع", &res));
@@ -858,18 +901,50 @@ impl SiteClient {
     // ------------------------------------------------ البحث والحذف
     /// أكواد الصفحة (id) زي `_extract_sacrifice_ids` + الصفوف نفسها.
     pub fn page_rows(&mut self) -> Result<(Vec<SiteRow>, String), String> {
+        let (rows, token, _last) = self.records_page(1)?;
+        Ok((rows, token))
+    }
+
+    /// صفحة من صفحة السجلات من غير أي فلتر — نفس الصفحة اللي الطباعة والحذف
+    /// بيقروا منها. بترجّع (الصفوف، توكن الصفحة، آخر رقم صفحة).
+    fn records_page(&mut self, page: usize) -> Result<(Vec<SiteRow>, String, usize), String> {
         self.ensure_login()?;
-        let res = self.get(&format!("{SITE}/sacrifices"))?;
+        let url = if page <= 1 {
+            format!("{SITE}/sacrifices")
+        } else {
+            format!("{SITE}/sacrifices?page={page}")
+        };
+        let res = self.get(&url)?;
         if res.is_login() {
             self.logged_in = false;
             return Err("انتهت الجلسة، سجّل الدخول إلى الموقع مرة أخرى.".to_string());
+        }
+        if res.status != 200 {
+            return Err(format!("صفحة السجلات رجّعت الحالة {}.", res.status));
         }
         let html = res.text();
         let token = self.page_token(&html);
         if !token.is_empty() {
             self.csrf = token.clone();
         }
-        Ok((sacrifice_rows(&html), token))
+        let last_page = sacrifice_last_page(&html);
+        Ok((sacrifice_rows(&html), token, last_page))
+    }
+
+    /// كل صفوف صفحة السجلات (كل صفحاتها، بحد أقصى) من غير أي فلتر.
+    fn all_rows(&mut self, max_pages: usize) -> Result<Vec<SiteRow>, String> {
+        let mut fetch = |page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            let (rows, _token, last_page) = self.records_page(page)?;
+            Ok((rows, last_page))
+        };
+        collect_rows_pages(max_pages, &mut fetch)
+    }
+
+    /// صفوف السجلات اللي كودها في `codes` — بقراءة صفحة السجلات ومطابقة محلية،
+    /// بدل فلتر `search` على الموقع (غير مجرّب وبيرجع فاضي).
+    pub fn rows_for_codes(&mut self, codes: &[String]) -> Result<Vec<SiteRow>, String> {
+        let rows = self.all_rows(ROWS_MAX_PAGES)?;
+        Ok(filter_rows_by_codes(&rows, codes))
     }
 
     /// بحث بالكود على الموقع (زي شاشة البحث في السجلات).
@@ -948,21 +1023,29 @@ impl SiteClient {
         false
     }
 
-    /// تأكيد إن الكود بقى ظاهر في صفحة السجلات بعد الحفظ، ويرجّع الكود
-    /// بهيئته على الموقع (أو None لو مش ظاهر — يعني الرد مش دليل حفظ).
-    fn confirm_uploaded(&mut self, code: &str) -> Option<String> {
-        let want = norm_code(code);
-        for attempt in 0..2u64 {
+    /// تأكيد إن الكود بقى ظاهر في صفحة السجلات بعد الحفظ. بيقرا نفس الصفحة
+    /// اللي الطباعة والحذف بيقروا منها (من غير فلتر بحث: فلتر `search` على
+    /// الموقع مش مجرّب وبيرجع فاضي)، ويمشي على الصفحات لو فيه أكتر من صفحة،
+    /// وبعيدها بيكرر المحاولة قبل ما يحكم.
+    fn confirm_uploaded(&mut self, code: &str) -> Confirm {
+        let mut last = Confirm::Unconfirmed("لم تُقرأ صفحة السجلات.".to_string());
+        for attempt in 0..CONFIRM_TRIES {
             if attempt > 0 {
-                std::thread::sleep(std::time::Duration::from_millis(900));
+                std::thread::sleep(std::time::Duration::from_millis(CONFIRM_WAIT_MS));
             }
-            if let Ok(rows) = self.search_rows(&[code.to_string()]) {
-                if let Some(r) = rows.iter().find(|r| norm_code(&r.code) == want) {
-                    return Some(r.code.trim().to_string());
-                }
+            let out = {
+                let mut fetch = |page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+                    let (rows, _token, last_page) = self.records_page(page)?;
+                    Ok((rows, last_page))
+                };
+                find_code_in_pages(code, CONFIRM_MAX_PAGES, &mut fetch)
+            };
+            match out {
+                Confirm::Found(site_code) => return Confirm::Found(site_code),
+                other => last = other,
             }
         }
-        None
+        last
     }
 
     /// حذف بالأكواد (فاضي = كل اللي في الصفحة) زي `delete_all_sacrifices`.
@@ -992,7 +1075,7 @@ impl SiteClient {
                 .cloned()
                 .collect();
             if !missing.is_empty() {
-                for r in self.search_rows(&missing)? {
+                for r in self.rows_for_codes(&missing)? {
                     let c = norm_code(&r.code);
                     if wanted.contains(&c) {
                         *counts.entry(c).or_insert(0) += 1;
@@ -1043,8 +1126,8 @@ impl SiteClient {
                 if all {
                     return Ok(finish(out, &matched));
                 }
-                // مفيش مطابق في الصفحة الأولى: ندور بالكود
-                let found = self.search_rows(codes)?;
+                // مفيش مطابق في الصفحة الأولى: ندور بالكود في صفحات السجلات
+                let found = self.rows_for_codes(codes)?;
                 if found.is_empty() {
                     return Ok(finish(out, &matched));
                 }
@@ -1097,7 +1180,7 @@ impl SiteClient {
         let rows: Vec<SiteRow> = if codes.is_empty() {
             self.page_rows()?.0
         } else {
-            self.search_rows(codes)?
+            self.rows_for_codes(codes)?
         };
         if rows.is_empty() {
             return Err(if codes.is_empty() {
@@ -1574,6 +1657,140 @@ pub fn build_payload(
     Ok(p)
 }
 
+/// الجهاز مش متصل أصلًا؟ (DNS فشل أو الاتصال مااتفتحش) — غير انقطاع وسط الرد.
+pub fn is_offline_kind(kind: ureq::ErrorKind) -> bool {
+    matches!(
+        kind,
+        ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed
+    )
+}
+
+/// عدد محاولات التحقق من ظهور السجل في صفحة السجلات بعد رد الحفظ.
+const CONFIRM_TRIES: usize = 3;
+/// أقصى عدد صفحات بنقراها من صفحة السجلات أثناء التحقق.
+const CONFIRM_MAX_PAGES: usize = 10;
+/// أقصى عدد صفحات بنقراها لما نجمع صفوف السجلات (حذف بالكود / طباعة المحدد).
+const ROWS_MAX_PAGES: usize = 10;
+/// انتظار بين محاولات التحقق (الموقع ممكن يعرض السجل بعد لحظة).
+const CONFIRM_WAIT_MS: u64 = 1000;
+
+/// نتيجة التحقق من ظهور السجل في صفحة السجلات بعد رد الحفظ.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Confirm {
+    /// الكود ظاهر — القيمة بهيئته على الموقع.
+    Found(String),
+    /// الصفحة اتقرأت كاملة والكود مش فيها: الرد مش دليل حفظ.
+    Missing(String),
+    /// تعذر التأكد (شبكة/جلسة/صفحة مش مفهومة) — مش معناه إن الحفظ فشل.
+    Unconfirmed(String),
+}
+
+/// البحث عن الكود في صفحات السجلات. `fetch(page)` بيرجّع (صفوف الصفحة، آخر
+/// رقم صفحة). الفصل ده بيخلي القاعدة قابلة للاختبار من غير شبكة.
+pub fn find_code_in_pages<F>(code: &str, max_pages: usize, fetch: &mut F) -> Confirm
+where
+    F: FnMut(usize) -> Result<(Vec<SiteRow>, usize), String>,
+{
+    let want = norm_code(code);
+    let mut page = 1usize;
+    let mut rows_seen = 0usize;
+    while page <= max_pages {
+        let (rows, last_page) = match fetch(page) {
+            Ok(v) => v,
+            Err(e) => return Confirm::Unconfirmed(e),
+        };
+        rows_seen += rows.len();
+        if let Some(r) = rows.iter().find(|r| norm_code(&r.code) == want) {
+            return Confirm::Found(r.code.trim().to_string());
+        }
+        let last_page = last_page.max(1);
+        if page >= last_page {
+            return Confirm::Missing(format!(
+                "الموقع رجّع 200 لكن السجل مش موجود في صفحة السجلات (اتقرأ {rows_seen} صف في {page} صفحة) — راجع السجل على الموقع قبل ما تعيد الرفع."
+            ));
+        }
+        page += 1;
+    }
+    Confirm::Unconfirmed(format!(
+        "الموقع رجّع 200 لكن السجل مش ظاهر في أول {max_pages} صفحة من السجلات (اتقرأ {rows_seen} صف) — راجع السجل على الموقع قبل ما تعيد الرفع."
+    ))
+}
+
+/// بيجمع صفوف صفحات السجلات لحد آخر صفحة (بحد أقصى max_pages)، من غير تكرار
+/// لنفس الـid. `fetch(page)` بيرجّع (صفوف الصفحة، آخر رقم صفحة).
+pub fn collect_rows_pages<F>(max_pages: usize, fetch: &mut F) -> Result<Vec<SiteRow>, String>
+where
+    F: FnMut(usize) -> Result<(Vec<SiteRow>, usize), String>,
+{
+    let mut out: Vec<SiteRow> = Vec::new();
+    let mut page = 1usize;
+    while page <= max_pages {
+        let (rows, last_page) = fetch(page)?;
+        for r in rows {
+            if !out.iter().any(|x| x.id == r.id) {
+                out.push(r);
+            }
+        }
+        if page >= last_page.max(1) {
+            break;
+        }
+        page += 1;
+    }
+    Ok(out)
+}
+
+/// صفوف من قائمة السجلات اللي كودها في `codes` (مطابقة بعد norm_code).
+pub fn filter_rows_by_codes(rows: &[SiteRow], codes: &[String]) -> Vec<SiteRow> {
+    let wanted: Vec<String> = codes
+        .iter()
+        .map(|c| norm_code(c))
+        .filter(|c| !c.is_empty())
+        .collect();
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    rows.iter()
+        .filter(|r| wanted.contains(&norm_code(&r.code)))
+        .cloned()
+        .collect()
+}
+
+/// آخر رقم صفحة في قائمة السجلات من props بتاعة Inertia، والافتراضي 1.
+pub fn sacrifice_last_page(html: &str) -> usize {
+    let page = match inertia_props(html) {
+        Some(p) => p,
+        None => return 1,
+    };
+    let sac = match page.get("props").and_then(|p| p.get("sacrifices")) {
+        Some(s) => s,
+        None => return 1,
+    };
+    let direct = sac
+        .get("last_page")
+        .or_else(|| sac.get("meta").and_then(|m| m.get("last_page")))
+        .and_then(|v| v.as_u64());
+    if let Some(n) = direct {
+        return (n as usize).max(1);
+    }
+    let mut last = 1usize;
+    let links = sac
+        .get("links")
+        .or_else(|| sac.get("meta").and_then(|m| m.get("links")));
+    if let Some(arr) = links.and_then(|l| l.as_array()) {
+        for link in arr {
+            let url = link.get("url").and_then(|u| u.as_str()).unwrap_or("");
+            for part in url.split(['&', '?']) {
+                if let Some(v) = part.strip_prefix("page=") {
+                    if let Ok(n) = v.parse::<usize>() {
+                        last = last.max(n);
+                    }
+                }
+            }
+        }
+    }
+    last
+}
+
 /// صفوف صفحة السجلات من props.sacrifices، وإلا من أزرار الحذف في HTML.
 pub fn sacrifice_rows(html: &str) -> Vec<SiteRow> {
     let mut rows: Vec<SiteRow> = Vec::new();
@@ -1944,5 +2161,201 @@ mod tests {
         let out = c.upload(&json!({"code": ""}));
         assert!(!out.ok);
         assert!(out.reason.contains("كود"));
+    }
+}
+
+#[cfg(test)]
+mod confirm_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn rows(codes: &[&str]) -> Vec<SiteRow> {
+        codes
+            .iter()
+            .enumerate()
+            .map(|(i, c)| SiteRow {
+                id: i as i64 + 1,
+                code: c.to_string(),
+                names: String::new(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn finds_code_on_first_page() {
+        let mut fetch = |page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            assert_eq!(page, 1);
+            Ok((rows(&["UW-3112-01", "UW-3112-02"]), 1))
+        };
+        assert_eq!(
+            find_code_in_pages("UW-3112-02", 10, &mut fetch),
+            Confirm::Found("UW-3112-02".to_string())
+        );
+    }
+
+    /// الكود على الموقع متخزّن بعلامات اتجاه وحروف صغيرة؛ المقارنة لازم تتخطى ده.
+    #[test]
+    fn finds_code_whatever_the_marks_and_case() {
+        let stored = "\u{2066}uw\u{200e}-\u{200e}3112\u{200e}-\u{200e}02\u{2069}";
+        let mut fetch = |_page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            Ok((rows(&[stored]), 1))
+        };
+        assert_eq!(
+            find_code_in_pages("UW-3112-02", 10, &mut fetch),
+            Confirm::Found(stored.trim().to_string())
+        );
+    }
+
+    #[test]
+    fn walks_to_the_next_page() {
+        let mut seen: Vec<usize> = Vec::new();
+        let mut fetch = |page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            seen.push(page);
+            Ok(match page {
+                1 => (rows(&["UW-3112-01"]), 2),
+                _ => (rows(&["UW-3112-02"]), 2),
+            })
+        };
+        assert_eq!(
+            find_code_in_pages("UW-3112-02", 10, &mut fetch),
+            Confirm::Found("UW-3112-02".to_string())
+        );
+        assert_eq!(seen, vec![1, 2]);
+    }
+
+    #[test]
+    fn missing_when_every_page_was_read() {
+        let mut fetch = |_page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            Ok((rows(&["UW-3112-01", "UW-3112-03"]), 1))
+        };
+        match find_code_in_pages("UW-3112-02", 10, &mut fetch) {
+            Confirm::Missing(msg) => {
+                assert!(msg.contains("اتقرأ 2 صف"), "الرسالة لازم تقول عدد الصفوف: {msg}");
+            }
+            other => panic!("المفروض Missing مش {other:?}"),
+        }
+    }
+
+    /// الجلسة وقعت أو الشبكة قطعت: مش فشل حفظ ومش نجاح.
+    #[test]
+    fn unconfirmed_when_the_page_cannot_be_read() {
+        let mut fetch = |_page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            Err("انتهت الجلسة، سجّل الدخول إلى الموقع مرة أخرى.".to_string())
+        };
+        match find_code_in_pages("UW-3112-02", 10, &mut fetch) {
+            Confirm::Unconfirmed(msg) => assert!(msg.contains("انتهت الجلسة")),
+            other => panic!("المفروض Unconfirmed مش {other:?}"),
+        }
+    }
+
+    /// صفحات أكتر من الحد: مينفعش نحكم إن السجل مش موجود.
+    #[test]
+    fn unconfirmed_when_there_are_more_pages_than_we_read() {
+        let mut fetch = |page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            Ok((rows(&["UW-0000-01"]), page + 50))
+        };
+        match find_code_in_pages("UW-3112-02", 2, &mut fetch) {
+            Confirm::Unconfirmed(msg) => assert!(msg.contains("أول 2 صفحة")),
+            other => panic!("المفروض Unconfirmed مش {other:?}"),
+        }
+    }
+
+    /// نفس شكل الصفحة الحقيقية: JSON جوه data-page="..." بعلامات &quot;
+    fn page_html(props: Value) -> String {
+        let page = json!({ "component": "Sacrifices/Index", "props": props });
+        let attr = page.to_string().replace('"', "&quot;");
+        format!("<div id=\"app\" data-page=\"{attr}\"></div>")
+    }
+
+    #[test]
+    fn last_page_from_links() {
+        let html = page_html(json!({
+            "sacrifices": {
+                "data": [],
+                "meta": { "links": [
+                    {"url": null, "label": "السابق", "active": false},
+                    {"url": "https://app.ommah-waheda.org/sacrifices?page=1", "label": "1", "active": true},
+                    {"url": "https://app.ommah-waheda.org/sacrifices?page=3", "label": "3", "active": false}
+                ]}
+            }
+        }));
+        assert_eq!(sacrifice_last_page(&html), 3);
+    }
+
+    #[test]
+    fn last_page_defaults_to_one() {
+        assert_eq!(sacrifice_last_page("<html><body>لا يوجد props</body></html>"), 1);
+        let html = page_html(json!({ "sacrifices": { "data": [{"id": 1, "code": "UW-3112-01"}] } }));
+        assert_eq!(sacrifice_last_page(&html), 1);
+    }
+
+    #[test]
+    fn offline_only_when_the_request_never_left() {
+        // الجهاز مش متصل / DNS فشل: الطلب ماراحش للسيرفر
+        assert!(is_offline_kind(ureq::ErrorKind::Dns));
+        assert!(is_offline_kind(ureq::ErrorKind::ConnectionFailed));
+        // انقطاع وسط الرد (زي Unexpected EOF): ممكن يكون السجل اتحفظ
+        assert!(!is_offline_kind(ureq::ErrorKind::Io));
+        assert!(!is_offline_kind(ureq::ErrorKind::BadStatus));
+        assert!(!is_offline_kind(ureq::ErrorKind::TooManyRedirects));
+    }
+
+    #[test]
+    fn collects_every_page_once() {
+        let mut seen: Vec<usize> = Vec::new();
+        let mut fetch = |page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            seen.push(page);
+            Ok(match page {
+                1 => (rows(&["UW-3112-01", "UW-3112-02"]), 2),
+                _ => (rows(&["UW-3112-02", "UW-3112-03"]), 2),
+            })
+        };
+        let all = collect_rows_pages(10, &mut fetch).expect("pages");
+        assert_eq!(seen, vec![1, 2]);
+        let codes: Vec<&str> = all.iter().map(|r| r.code.as_str()).collect();
+        // الصفوف بتتكرر بنفس الـid في الصفحتين، فبتتسجل مرة واحدة
+        assert_eq!(codes, vec!["UW-3112-01", "UW-3112-02"]);
+    }
+
+    #[test]
+    fn stops_at_the_page_limit() {
+        let mut seen: Vec<usize> = Vec::new();
+        let mut fetch = |page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            seen.push(page);
+            Ok((rows(&["UW-3112-01"]), 50))
+        };
+        collect_rows_pages(3, &mut fetch).expect("pages");
+        assert_eq!(seen, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn filters_rows_by_code_whatever_the_marks() {
+        let stored = "\u{2066}uw\u{200e}-\u{200e}3112\u{200e}-\u{200e}02\u{2069}";
+        let all = rows(&[stored, "UW-3112-03"]);
+        let got = filter_rows_by_codes(&all, &["UW-3112-02".to_string()]);
+        assert_eq!(got.len(), 1);
+        assert_eq!(norm_code(&got[0].code), norm_code("UW-3112-02"));
+        assert!(filter_rows_by_codes(&all, &["UW-9999-99".to_string()]).is_empty());
+        assert!(filter_rows_by_codes(&all, &[]).is_empty());
+    }
+
+    /// المسار كامل: صفحة السجلات زي ما الموقع بيرجّعها → الكود بيتلاقى.
+    #[test]
+    fn reads_code_from_the_records_page_props() {
+        let html = page_html(json!({
+            "csrf_token": "TOK",
+            "sacrifices": { "data": [
+                {"id": 41, "code": "\u{2066}UW\u{200e}-\u{200e}3112\u{200e}-\u{200e}02\u{2069}", "donors_names": "أحمد"}
+            ]}
+        }));
+        let parsed = sacrifice_rows(&html);
+        let mut fetch = |_page: usize| -> Result<(Vec<SiteRow>, usize), String> {
+            Ok((parsed.clone(), sacrifice_last_page(&html)))
+        };
+        match find_code_in_pages("UW-3112-02", 10, &mut fetch) {
+            // الموقع بيرجّع الكود بهيئته (بعلامات الاتجاه) — المقارنة بالنص المنضّف
+            Confirm::Found(site_code) => assert_eq!(norm_code(&site_code), norm_code("UW-3112-02")),
+            other => panic!("المفروض Found مش {other:?}"),
+        }
     }
 }
