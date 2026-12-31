@@ -349,8 +349,9 @@ jobs:
             echo "❌ الـAPK اتوقّع بمفتاح ديبج." >&2
             exit 1
           fi
-          EXPECTED="A8:15:D7:36:19:F1:0B:DB:8E:1D:92:16:83:7F:66:14:10:0A:F4:D2:AF:33:25:BF:D5:5B:29:6E:64:48:DD:31"
-          if ! grep -qi "$EXPECTED" /tmp/certs.txt; then
+          # apksigner بيطبع البصمة بحروف صغيرة ومن غير نقطتين، فبنوحّد الشكل قبل المقارنة
+          EXPECTED="a815d73619f10bdb8e1d9216837f6614100af4d2af3325bfd55b296e6448dd31"
+          if ! tr -d ':' < /tmp/certs.txt | tr 'A-F' 'a-f' | grep -q "$EXPECTED"; then
             echo "❌ بصمة شهادة الـAPK لا تطابق مفتاح الإصدار المعتمد." >&2
             grep -i 'SHA-256' /tmp/certs.txt >&2 || true
             exit 1
