@@ -991,6 +991,235 @@ List<String> recordTxtLines(Map<String, dynamic> record) {
 }
 
 // ---------------------------------------------------------------------
+// النسخة الكاملة: كل الأيام + الأرشيف + القوائم في ملف واحد
+// ---------------------------------------------------------------------
+
+/// صيغة ملف النسخة الكاملة، تُكتب داخل الملف ويُتحقق منها عند الاسترجاع.
+const String FULL_BACKUP_FORMAT = "sacrifices_full_backup";
+const int FULL_BACKUP_VERSION = 1;
+
+final RegExp _dailyRecordsName =
+    RegExp(r"^sacrifices_[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$");
+
+/// يقرأ ملف سجلات يوم واحد، ويرجع قائمة فارغة لو الملف مش موجود أو تالف.
+List<Map<String, dynamic>> _readRecordsList(String path) {
+  try {
+    if (!File(path).existsSync()) return <Map<String, dynamic>>[];
+    final raw = jsonDecode(File(path).readAsStringSync());
+    if (raw is! List) return <Map<String, dynamic>>[];
+    return _recordsFromJson(raw);
+  } catch (_) {
+    return <Map<String, dynamic>>[];
+  }
+}
+
+/// يحوّل قائمة JSON إلى سجلات بعد الترحيل.
+List<Map<String, dynamic>> _recordsFromJson(Object? raw) {
+  if (raw is! List) return <Map<String, dynamic>>[];
+  final out = <Map<String, dynamic>>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final record = Map<String, dynamic>.from(item);
+    migrateRecord(record);
+    out.add(record);
+  }
+  return out;
+}
+
+/// يقرأ ملف إعدادات (JSON) ويرجع خريطة، أو خريطة فارغة.
+Map<String, dynamic> _readJsonObject(String path) {
+  try {
+    if (!File(path).existsSync()) return <String, dynamic>{};
+    final raw = jsonDecode(File(path).readAsStringSync());
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+  } catch (_) {}
+  return <String, dynamic>{};
+}
+
+/// تصدير كل السجلات (كل الأيام + الأرشيف) مع القوائم والعدادات والقواعد في
+/// ملف JSON واحد يمكن استرجاعه.
+/// يرجع (نجاح، مسار الملف، رسالة الخطأ).
+(bool, String?, String?) exportFullBackup(String folder) {
+  final now = DateTime.now();
+  String two(int v) => v.toString().padLeft(2, "0");
+  final stamp =
+      "${now.year}-${two(now.month)}-${two(now.day)}_${two(now.hour)}-${two(now.minute)}-${two(now.second)}";
+  final jsonPath = "$folder/sacrifices_full_backup_$stamp.json";
+  try {
+    final paths = getPaths();
+    final days = <Map<String, dynamic>>[];
+    final archive = <Map<String, dynamic>>[];
+    final all = <Map<String, dynamic>>[];
+
+    final appDir = Directory(getAppDirectory());
+    if (appDir.existsSync()) {
+      final files = appDir
+          .listSync()
+          .where((e) => _dailyRecordsName.hasMatch(e.path.split("/").last))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+      for (final file in files) {
+        final records = _readRecordsList(file.path);
+        if (records.isEmpty) continue;
+        days.add({"file": file.path.split("/").last, "records": records});
+        all.addAll(records);
+      }
+    }
+
+    final archiveDir = Directory(paths["archive"]!);
+    if (archiveDir.existsSync()) {
+      final files = archiveDir
+          .listSync()
+          .where((e) => e.path.toLowerCase().endsWith(".json"))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+      for (final file in files) {
+        final records = _readRecordsList(file.path);
+        if (records.isEmpty) continue;
+        archive.add({"file": file.path.split("/").last, "records": records});
+        all.addAll(records);
+      }
+    }
+
+    if (all.isEmpty) return (false, null, "لا توجد سجلات لتصديرها.");
+
+    final data = <String, dynamic>{
+      "format": FULL_BACKUP_FORMAT,
+      "version": FULL_BACKUP_VERSION,
+      "exported_at": now.toIso8601String().split(".").first,
+      "records_count": all.length,
+      "records": all,
+      "days": days,
+      "archive": archive,
+      "lists": _readJsonObject(paths["options_json"]!),
+      "code_counters": _readJsonObject(paths["counters"]!),
+      "code_rules": _readJsonObject(paths["code_rules"]!),
+    };
+    File(jsonPath)
+        .writeAsStringSync(const JsonEncoder.withIndent("    ").convert(data));
+
+    // تحقق: الملف المكتوب يُقرأ مرة أخرى ويطابق ما كُتب
+    final back = jsonDecode(File(jsonPath).readAsStringSync());
+    if (back is! Map ||
+        str_(back["format"]) != FULL_BACKUP_FORMAT ||
+        (((back["records"] as List?) ?? const []).length != all.length)) {
+      throw const FormatException("فشل التحقق من ملف النسخة الكاملة");
+    }
+    return (true, jsonPath, null);
+  } catch (error) {
+    try {
+      File(jsonPath).deleteSync();
+    } catch (_) {}
+    return (false, null, error.toString());
+  }
+}
+
+/// دمج قيمة قديمة مع قيمة من النسخة: الأرقام تأخذ الأكبر، والقوائم تتحد،
+/// والخرائط تندمج بمفاتيحها. لا يُحذف أي شيء موجود على الجهاز.
+Object? _mergeBackupValue(Object? current, Object? incoming) {
+  if (current == null) return incoming;
+  if (current is num && incoming is num) {
+    return current >= incoming ? current : incoming;
+  }
+  if (current is List && incoming is List) {
+    final out = List<dynamic>.from(current);
+    for (final value in incoming) {
+      if (!out.contains(value)) out.add(value);
+    }
+    return out;
+  }
+  if (current is Map && incoming is Map) {
+    final out = <String, dynamic>{};
+    current.forEach((key, value) => out["$key"] = value);
+    incoming.forEach((key, value) {
+      final k = "$key";
+      out[k] = out.containsKey(k) ? _mergeBackupValue(out[k], value) : value;
+    });
+    return out;
+  }
+  return current;
+}
+
+/// يدمج محتوى النسخة داخل ملف إعدادات موجود.
+void _mergeBackupObject(String path, Map incoming) {
+  final merged = _readJsonObject(path);
+  incoming.forEach((key, value) {
+    final k = "$key";
+    merged[k] = merged.containsKey(k) ? _mergeBackupValue(merged[k], value) : value;
+  });
+  _atomicWriteJson(path, merged);
+}
+
+/// استرجاع ملف نسخة كاملة. لا يحذف أي سجل موجود، بل يضيف الناقص فقط.
+(bool, String) restoreFullBackup(Map<String, dynamic> data) {
+  if (str_(data["format"]) != FULL_BACKUP_FORMAT) {
+    return (false, "الملف ليس نسخة كاملة صحيحة.");
+  }
+  final appDir = getAppDirectory();
+  final archiveDir = getPaths()["archive"]!;
+  try {
+    var addedRecords = 0;
+    var addedDays = 0;
+    var addedArchive = 0;
+
+    for (final item in ((data["days"] as List?) ?? const [])) {
+      if (item is! Map) continue;
+      final name = str_(item["file"]);
+      if (!_dailyRecordsName.hasMatch(name)) continue;
+      final incoming = _recordsFromJson(item["records"]);
+      if (incoming.isEmpty) continue;
+      final path = "$appDir/$name";
+      final existing = _readRecordsList(path);
+      final fresh = filterNewRecords(existing, incoming).$1;
+      if (fresh.isEmpty) continue;
+      if (_saveRecordsFile(path, [...existing, ...fresh])) {
+        addedDays++;
+        addedRecords += fresh.length;
+      }
+    }
+
+    final archiveItems = (data["archive"] as List?) ?? const [];
+    if (archiveItems.isNotEmpty) {
+      Directory(archiveDir).createSync(recursive: true);
+    }
+    for (final item in archiveItems) {
+      if (item is! Map) continue;
+      final name = str_(item["file"]);
+      if (!name.toLowerCase().endsWith(".json")) continue;
+      final incoming = _recordsFromJson(item["records"]);
+      if (incoming.isEmpty) continue;
+      final path = "$archiveDir/$name";
+      final existing = _readRecordsList(path);
+      final fresh = filterNewRecords(existing, incoming).$1;
+      if (fresh.isEmpty) continue;
+      if (_saveRecordsFile(path, [...existing, ...fresh])) {
+        addedArchive++;
+        addedRecords += fresh.length;
+      }
+    }
+
+    final paths = getPaths();
+    if (data["lists"] is Map) {
+      _mergeBackupObject(paths["options_json"]!, data["lists"] as Map);
+    }
+    if (data["code_counters"] is Map) {
+      _mergeBackupObject(paths["counters"]!, data["code_counters"] as Map);
+    }
+    if (data["code_rules"] is Map) {
+      _mergeBackupObject(paths["code_rules"]!, data["code_rules"] as Map);
+      _rulesCache = null;
+    }
+    regenerateTxt();
+    return (
+      true,
+      "تم الاسترجاع: $addedRecords سجل في $addedDays يوم، و$addedArchive ملف أرشيف."
+    );
+  } catch (error) {
+    return (false, "تعذر الاسترجاع: $error");
+  }
+}
+
+// ---------------------------------------------------------------------
 // ذاكرة الأسماء
 // ---------------------------------------------------------------------
 
