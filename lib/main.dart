@@ -998,6 +998,68 @@ class RecordsTabState extends State<RecordsTab> {
     }
   }
 
+  /// تصدير كل السجلات (كل الأيام + الأرشيف) في ملف واحد يمكن استرجاعه.
+  Future<void> _exportFull() async {
+    final dir = await getTemporaryDirectory();
+    final res = exportFullBackup(dir.path);
+    if (!mounted) return;
+    if (res.$1) {
+      await Share.shareXFiles([XFile(res.$2!, mimeType: 'application/json')],
+          subject: 'نسخة كاملة من السجلات', text: 'نسخة كاملة من السجلات');
+    } else {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('فشل التصدير: ${res.$3}')));
+    }
+  }
+
+  /// استرجاع ملف نسخة كاملة: يضيف الناقص ولا يحذف شيئًا.
+  Future<void> _restoreFull() async {
+    try {
+      const group = XTypeGroup(label: 'JSON', extensions: ['json']);
+      final picked = await openFile(acceptedTypeGroups: const [group]);
+      if (picked == null) return;
+      final raw = await picked.readAsString();
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map || str_(decoded['format']) != FULL_BACKUP_FORMAT) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('هذا الملف ليس نسخة كاملة. استخدم زر استيراد للسجلات.')));
+        return;
+      }
+      final backup = Map<String, dynamic>.from(decoded);
+      final count = (backup['records'] as List?)?.length ?? 0;
+      final days = (backup['days'] as List?)?.length ?? 0;
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('استرجاع نسخة كاملة'),
+          content: Text(
+              'سيتم استرجاع $count سجل من $days يوم. السجلات الموجودة لن تُحذف، وسيُضاف الناقص فقط. متأكد؟'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('إلغاء')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('استرجاع')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      final res = restoreFullBackup(backup);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(res.$1 ? res.$2 : 'فشل الاسترجاع: ${res.$2}')));
+      if (res.$1) reload();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('فشل الاسترجاع: $e')));
+    }
+  }
+
   Future<void> _import() async {
     try {
       const group = XTypeGroup(label: 'JSON', extensions: ['json']);
@@ -1207,6 +1269,30 @@ class RecordsTabState extends State<RecordsTab> {
                     onPressed: _records.isEmpty ? null : _archive,
                     icon: const Icon(Icons.archive, size: 18),
                     label: const Text('أرشفة'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: _toolBtnStyle,
+                    onPressed: _exportFull,
+                    icon: const Icon(Icons.save_alt, size: 18),
+                    label: const Text('تصدير كامل'),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: _toolBtnStyle,
+                    onPressed: _restoreFull,
+                    icon: const Icon(Icons.settings_backup_restore, size: 18),
+                    label: const Text('استرجاع كامل'),
                   ),
                 ),
               ],
