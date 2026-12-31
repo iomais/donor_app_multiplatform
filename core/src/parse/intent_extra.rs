@@ -345,24 +345,9 @@ pub fn resolve_intention(
         }
     }
 
-    // نية من ملاحظة دعاء: «والدعاء لها بالشفاء ...» -> الشفاء.
-    // لو الملاحظة كلها نية بس بتتشال، ولو فيها أكتر من كده بتفضل كاملة.
-    if chosen.is_empty() && use_notes {
-        let mut hit: Option<(usize, String, bool)> = None;
-        for (ni, n) in notes.iter().enumerate() {
-            if let Some((canon, whole)) = note_intention(n) {
-                hit = Some((ni, canon, whole));
-                break;
-            }
-        }
-        if let Some((ni, canon, whole)) = hit {
-            chosen = vec![canon];
-            original_from_notes = Some(notes[ni].clone());
-            if whole {
-                notes.remove(ni);
-            }
-        }
-    }
+    // (اتشال) نية من ملاحظة دعاء: «والدعاء لها بالشفاء ...» -> الشفاء.
+    // ده كان استدلال من كلمات الدعاء (شفاء/فداء/بركة/ستر/حفظ) والنية لازم تفضل
+    // فاضية إلا لو مكتوبة صريحة («بنية ...» / «نية: ...» / لام التعليل).
 
     let mut fixed: Vec<String> = Vec::new();
     let mut seen_lab: Vec<String> = Vec::new();

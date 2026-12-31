@@ -152,7 +152,7 @@ pub fn rescue_donors(r: &mut Record, mem: &Memory) -> bool {
             continue;
         }
         let d = parse_donor_text(&n, mem);
-        if d.name.is_empty() {
+        if d.name.is_empty() || is_truncated_name(&d.name) {
             rest.push(n);
             continue;
         }
@@ -205,6 +205,31 @@ pub fn rescue_donors(r: &mut Record, mem: &Memory) -> bool {
     true
 }
 
+/// اسم متبرع ناقص: حرف عربي واحد بس بعد التطبيع (زي «ا» في «خروف صدقة بالاطعام عن ا»)
+/// = نص مقطوع مش اسم. بيتشال ويتحط عليه flag مراجعة بدل ما يتسجل متبرع وهمي.
+fn is_truncated_name(name: &str) -> bool {
+    let n = norm(name);
+    let mut letters = n
+        .chars()
+        .filter(|c| !c.is_whitespace() && !".,،:;-–—…()\"'".contains(*c));
+    match (letters.next(), letters.next()) {
+        (Some(c), None) => matches!(c as u32, 0x0621..=0x064A),
+        _ => false,
+    }
+}
+
+/// يشيل أسماء المتبرعين المقطوعة من السجل، وبيرجع true لو شال حاجة.
+fn drop_truncated_donors(r: &mut Record) -> bool {
+    let before = r.donors.len();
+    r.donors.retain(|d| !is_truncated_name(&d.name));
+    if r.donors.len() != before {
+        r.flags
+            .push("نص ناقص: اسم المتبرع مقطوع - راجعه".to_string());
+        return true;
+    }
+    false
+}
+
 /// النتيجة النهائية لرسالة كاملة.
 pub struct ParseAllResult {
     pub records: Vec<Record>,
@@ -245,6 +270,7 @@ pub fn parse_all(
     let mut excluded: Vec<Record> = Vec::new();
     let mut seen: Vec<((String, String, Vec<String>), i64)> = Vec::new();
     for mut r in raw {
+        drop_truncated_donors(&mut r);
         if r.donors.is_empty() && !rescue_donors(&mut r, mem) {
             r.flags.push("اتشال: مفيش أسماء متبرعين".to_string());
             excluded.push(r);

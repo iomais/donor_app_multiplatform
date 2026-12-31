@@ -71,11 +71,13 @@ fn ahl_bayt_next_to_named_donor_on_start_line_stays_note() {
 }
 
 #[test]
+// قرار المستخدم 31/12: مفيش استنتاج للنية من كلمات الدعاء، فالنية بتفضل فاضية
+// والملاحظة بتفضل زي ما جت.
 fn karb_in_dua_sets_intention_and_keeps_note() {
     let text = format!("{HEAD}1 خروف صدقه بالاطعام عن محمد جمال\n\nمع الدعاء بفك الكرب والستر لاهلي اجمعين\n");
     let out = parse(&text);
     assert_eq!(out.len(), 1, "{out:?}");
-    assert_eq!(out[0]["intention"].as_str().unwrap_or(""), "تفريج الكرب");
+    assert_eq!(out[0]["intention"].as_str().unwrap_or(""), "");
     assert_eq!(
         notes(&out[0]),
         vec!["مع الدعاء بفك الكرب والستر لاهلي اجمعين".to_string()]
@@ -83,10 +85,11 @@ fn karb_in_dua_sets_intention_and_keeps_note() {
 }
 
 #[test]
+// نفس القرار: «بتفريج الكرب» في الدعاء مش نية مستنتجة.
 fn tafreej_word_in_dua_also_counts() {
     let text = format!("{HEAD}1 خروف صدقه بالاطعام عن محمد جمال\n\nوالدعاء بتفريج الكرب والهم\n");
     let out = parse(&text);
     assert_eq!(out.len(), 1, "{out:?}");
-    assert_eq!(out[0]["intention"].as_str().unwrap_or(""), "تفريج الكرب");
+    assert_eq!(out[0]["intention"].as_str().unwrap_or(""), "");
     assert!(notes(&out[0]).contains(&"والدعاء بتفريج الكرب والهم".to_string()));
 }
