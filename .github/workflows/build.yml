@@ -294,6 +294,8 @@ jobs:
 
       # مفتاح التوقيع الثابت: كل APK لازم يتوقّع بنفس المفتاح عشان التحديث يركب
       # فوق اللي قبله. الملف مستثنى من git وبيتحفظ base64 في أسرار المستودع.
+      # الأسرار الأربعة إلزامية: لو أي واحد منها ناقص يتوقف البناء، ولا يكمل
+      # بمفتاح ديبج ينتج APK لا يُثبَّت فوق النسخة الموجودة.
       - name: تجهيز مفتاح التوقيع
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -301,11 +303,20 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "⚠️ مفيش مفتاح توقيع في الأسرار — الـAPK هيتوقّع بمفتاح ديبج ومش هيتثبّت فوق نسخة قديمة." >&2
-            exit 0
+          missing=""
+          [ -n "$KEYSTORE_B64" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$STORE_PASS" ]   || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KEY_PASS" ]     || missing="$missing ANDROID_KEY_PASSWORD"
+          [ -n "$KEY_ALIAS" ]    || missing="$missing ANDROID_KEY_ALIAS"
+          if [ -n "$missing" ]; then
+            echo "❌ أسرار مفتاح التوقيع ناقصة:$missing" >&2
+            echo "البناء توقف: بدون مفتاح الإصدار الثابت يخرج APK بتوقيع ديبج لا يُثبَّت فوق النسخة الموجودة." >&2
+            exit 1
           fi
           echo "$KEYSTORE_B64" | base64 -d > android/app/donors-release.jks
+          keytool -list -v -keystore android/app/donors-release.jks -storepass "$STORE_PASS" \
+            | grep -q "Alias name: $KEY_ALIAS" \
+            || { echo "❌ المفتاح لا يُفتح بكلمة السر المحفوظة أو لا يحتوي على الاسم $KEY_ALIAS." >&2; exit 1; }
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=donors-release.jks\n' \
             "$STORE_PASS" "$KEY_PASS" "$KEY_ALIAS" > android/key.properties
           ls -l android/app/donors-release.jks
@@ -327,14 +338,21 @@ jobs:
           cargo build --release -p donor_ffi
           LD_LIBRARY_PATH="$PWD/target/release" flutter test $(ls test/*_test.dart | grep -v -e widget_test -e golden)
 
-      # حارس: لو مفتاح الإصدار موجود والتوقيع طلع ديبج، البيلد يفشل بدل ما ينشر
-      # APK مش هيتثبّت فوق القديم.
+      # حارس: بصمة الشهادة في الـAPK لازم تطابق مفتاح الإصدار المعتمد (المحفوظ
+      # على المستودع الخاص donor_release_keys). أي اختلاف يعني مفتاحًا آخر،
+      # فالتحديث لن يُثبَّت فوق النسخة الموجودة.
       - name: التحقق من توقيع الـ APK
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/certs.txt
-          if [ -f android/key.properties ] && grep -qi 'CN=Android Debug' /tmp/certs.txt; then
-            echo "❌ الـAPK اتوقّع بمفتاح ديبج رغم وجود مفتاح الإصدار." >&2
+          if grep -qi 'CN=Android Debug' /tmp/certs.txt; then
+            echo "❌ الـAPK اتوقّع بمفتاح ديبج." >&2
+            exit 1
+          fi
+          EXPECTED="A8:15:D7:36:19:F1:0B:DB:8E:1D:92:16:83:7F:66:14:10:0A:F4:D2:AF:33:25:BF:D5:5B:29:6E:64:48:DD:31"
+          if ! grep -qi "$EXPECTED" /tmp/certs.txt; then
+            echo "❌ بصمة شهادة الـAPK لا تطابق مفتاح الإصدار المعتمد." >&2
+            grep -i 'SHA-256' /tmp/certs.txt >&2 || true
             exit 1
           fi
 
